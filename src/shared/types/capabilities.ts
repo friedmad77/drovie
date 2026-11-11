@@ -20,3 +20,6 @@ export interface Capabilities {
   /** An email provider. */
   email: boolean;
 }
+
+/** A setup-wizard step the owner skipped. Mirrors backend setupReminderService.ts. */
+export type SetupReminderItem = 'appUrl' | 'email' | 'integrations';

@@ -5,6 +5,9 @@ import { categories, CategoryId, SectionId, Category } from '../config/categorie
 import { getSettingsForSection } from '../utils/settingsGrouping';
 import { Setting } from '../../../shared/types/settings';
 import * as Icons from '../../../shared/components/ui/icons';
+import { useSetupReminders } from '../../../shared/hooks/useSetupReminders';
+import { ReminderDot } from '../../../shared/components/ui/ReminderDot';
+import { categoryHasReminder, remindersForSection } from '../../../shared/utils/setupPaths';
 
 type StackView = 'categories' | 'sections';
 
@@ -28,6 +31,8 @@ export const SettingsMenuStack: React.FC<SettingsMenuStackProps> = ({
 }) => {
   const location = useLocation();
   const params = useParams<{ category?: string; section?: string }>();
+  // Only admins reach the settings menu.
+  const { reminders } = useSetupReminders(true);
 
   // Stack state
   const [currentView, setCurrentView] = useState<StackView>('categories');
@@ -289,11 +294,16 @@ export const SettingsMenuStack: React.FC<SettingsMenuStackProps> = ({
             <div className="flex items-center min-w-0">
               {/* Icon with optional chevron */}
               <div className="flex-shrink-0 flex flex-col items-center">
-                {IconComponent && (
-                  <IconComponent className={`h-6 w-6 transition-all duration-200 ${
-                    hasActiveSection ? 'drop-shadow-[0_0_8px_rgba(229,160,13,0.5)]' : ''
-                  }`} />
-                )}
+                <span className="relative">
+                  {IconComponent && (
+                    <IconComponent className={`h-6 w-6 transition-all duration-200 ${
+                      hasActiveSection ? 'drop-shadow-[0_0_8px_rgba(229,160,13,0.5)]' : ''
+                    }`} />
+                  )}
+                  {categoryHasReminder(reminders, category.id) && (
+                    <ReminderDot label="Has a skipped setup step" className="absolute -top-0.5 -right-0.5" />
+                  )}
+                </span>
                 {/* Downward chevron when category has active section (collapsed) */}
                 {hasActiveSection && sidebarCollapsed && (
                   <ChevronDown className="h-3 w-3 text-plex-orange -mt-0.5" />
@@ -377,11 +387,14 @@ export const SettingsMenuStack: React.FC<SettingsMenuStackProps> = ({
                 {isActive && (
                   <div className="absolute -left-[7px] top-0 bottom-0 w-1 bg-plex-orange rounded-r" />
                 )}
-                <div className="flex-shrink-0">
+                <div className="relative flex-shrink-0">
                   {IconComponent && (
                     <IconComponent className={`h-6 w-6 transition-all duration-200 ${
                       isActive ? 'text-plex-orange drop-shadow-[0_0_8px_rgba(229,160,13,0.5)]' : ''
                     }`} />
+                  )}
+                  {remindersForSection(reminders, selectedCategory.id, section.id).length > 0 && (
+                    <ReminderDot label="Skipped setup step" className="absolute -top-0.5 -right-0.5" />
                   )}
                 </div>
                 {/* Text with fade transition */}

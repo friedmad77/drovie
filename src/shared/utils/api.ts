@@ -1,6 +1,7 @@
 import { apiClient } from './apiClient';
 import type { SettingUpdate } from '../types/settings';
 import { invalidateCapabilities } from '../hooks/useCapabilities';
+import { refreshSetupReminders } from '../hooks/useSetupReminders';
 
 // Legacy API interface for backward compatibility
 // All methods now use the new APIClient internally
@@ -437,6 +438,8 @@ export const api = {
     const result = await apiClient.updateSettings(settings);
     // An integration may have just been switched on or off.
     invalidateCapabilities();
+    // ...which may also clear a skipped-setup reminder dot.
+    refreshSetupReminders();
     return result;
   },
 

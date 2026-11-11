@@ -21,6 +21,8 @@ This document describes the REST API surface used by the web app and the PlexDro
 | Method | Path | Auth | Description | Used by |
 |--------|------|------|-------------|---------|
 | GET | `/api/capabilities` | Bearer (any user) | Which optional integrations are set up. Booleans only: `{ torrentSearch, downloads, ratings, artwork, trakt, aiSummaries, plexSync, email }` (Jackett, put.io, OMDb, Fanart.tv, Trakt, Anthropic, scheduled Plex sync, email provider). A check that fails reads as `false`. Clients show a "not set up" prompt for a feature whose flag is `false`, and keep normal behaviour while it's unknown. | Web |
+| GET | `/api/capabilities/reminders` | Admin | Setup steps the owner skipped in the wizard that still aren't set up: `{ reminders: Array<'appUrl' \| 'email' \| 'integrations'> }`. A step drops off by itself once set up (`appUrl`: an app URL is saved or `APP_URL` is set; `email`: an email provider is configured; `integrations`: any of Jackett, put.io, OMDb, Fanart.tv, Trakt or Anthropic is set up). The web client shows these as dots in the Settings menu. | Web |
+| POST | `/api/capabilities/reminders/:item/dismiss` | Admin | Stop reminding about one skipped step. 400 for an unknown item. Returns the same shape as GET. | Web |
 
 ---
 
@@ -57,6 +59,10 @@ Base path: **`/api/setup`**. Everything but `/status` needs an admin session and
 | POST | `/app-url` | Admin | `{ appUrl }` (http/https). Saved as the public address for email and push links. Returns `{ appUrl }` normalized. | Web |
 | GET | `/integrations` | Admin | Optional integrations: `{ omdb, fanart, trakt, anthropic, putio: { enabled, tokenConfigured }, jackett: { url, apiKeyConfigured }, plexSync: { enabled, intervalMinutes } }`. Booleans only; keys are never returned. | Web |
 | POST | `/integrations` | Admin | Any of `omdbApiKey`, `fanartApiKey`, `traktClientId`, `traktClientSecret`, `anthropicApiKey`, `putioOauthToken`, `jackettUrl`, `jackettApiKey` (strings), `putioEnabled`, `plexSyncEnabled` (booleans), `plexSyncIntervalMinutes` (integer ≥ 15). Absent or blank fields keep their stored value. `putioEnabled: true` needs a token. Changing library sync restarts it, which runs a first sync. Returns the same shape as GET. | Web |
+| GET | `/email` | Admin | `{ provider: 'smtp' \| 'resend', configured, smtp: { host, port, secure, username, passwordSet, fromAddress, fromName }, resend: { fromEmail, fromName, apiKeySet } }`. `configured` means email is switched on and the chosen provider has what it needs. The password and API key are never returned. | Web |
+| POST | `/email` | Admin | SMTP: `{ provider: 'smtp', smtpHost, smtpPort (1–65535), smtpSecure? (boolean; defaults to true on port 465), smtpUsername?, smtpPassword?, fromAddress, fromName? }`. Resend: `{ provider: 'resend', resendApiKey?, resendFromEmail, resendFromName? }`. A blank password or key keeps the stored one (Resend needs a key the first time). Everything is checked before anything is written; saving switches email notifications on. Returns the same shape as GET. | Web |
+| POST | `/email/test` | Admin | Checks the saved settings with the provider. Sends nothing. Returns `{ success, message }`, including when the provider can't be built from the settings. | Web |
+| POST | `/skip` | Admin | `{ step: 'appUrl' \| 'email' \| 'integrations' }`. Records an optional step the owner skipped, so Settings can remind them (see `/api/capabilities/reminders`). 400 for any other step. | Web |
 | POST | `/complete` | Admin | Marks setup complete. 400 until a Plex server and TMDB key are configured. | Web |
 
 ---
@@ -642,6 +648,7 @@ Poster/backdrop URLs returned by the API may be:
 
 ## Changelog / versioning
 
+- **2026-11-11** — **Additive: email in the setup wizard and skip reminders.** New `GET`/`POST /api/setup/email`, `POST /api/setup/email/test`, `POST /api/setup/skip`, `GET /api/capabilities/reminders` and `POST /api/capabilities/reminders/:item/dismiss`. Same email settings rows as the Settings page; no existing route changed.
 - **2026-11-11** — **Additive: `GET /api/capabilities`; behavioural: no fake torrent checks without Jackett.** When Jackett isn't set up, the background availability sweep no longer runs, so requests keep `torrent_last_checked = null` ("not checked") instead of being stamped with zero sources. `POST /api/movie-requests` returns `torrentAvailability: null` in that case, and `POST /api/movie-requests/:id/check-availability` (and `/api/availability/check/:requestId`) answer **409** with `code: "torrent_search_not_configured"` instead of reporting zero. Servers with Jackett configured are unaffected.
 
 - **2026-11-11** — **Additive: setup wizard integrations (`GET`/`POST /api/setup/integrations`).** The wizard can switch on OMDb, Fanart.tv, Trakt, Anthropic, Jackett, put.io and set the Plex library sync schedule. Same settings rows as the Settings page; no existing route changed.

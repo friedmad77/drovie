@@ -5,6 +5,7 @@ import plexAuthService from '../../plex/services/plexAuthService';
 import tasteSummaryService from '../../personalization/services/tasteSummaryService';
 import { getPlexSyncService } from '../../plex/services/plexSyncService';
 import { createServiceLogger } from '../../../utils/logger';
+import { getActiveProvider, clearAllProviderCaches } from '../../admin/services/emailProviders';
 import { getOwnerPlexId, isSetupCompleted, SETUP_COMPLETED_KEY } from './ownerService';
 
 const logger = createServiceLogger('Setup');
@@ -19,6 +20,45 @@ export class SetupError extends Error {
     this.name = 'SetupError';
   }
 }
+
+export type EmailProviderName = 'smtp' | 'resend';
+
+/** What the email step shows. Secrets come back only as "is one stored". */
+export interface EmailSetupStatus {
+  provider: EmailProviderName;
+  /** The chosen provider has everything it needs and email is switched on. */
+  configured: boolean;
+  smtp: {
+    host: string | null;
+    port: number;
+    secure: boolean;
+    username: string | null;
+    passwordSet: boolean;
+    fromAddress: string | null;
+    fromName: string | null;
+  };
+  resend: {
+    fromEmail: string | null;
+    fromName: string | null;
+    apiKeySet: boolean;
+  };
+}
+
+export interface EmailSetupInput {
+  provider?: unknown;
+  smtpHost?: unknown;
+  smtpPort?: unknown;
+  smtpSecure?: unknown;
+  smtpUsername?: unknown;
+  smtpPassword?: unknown;
+  fromAddress?: unknown;
+  fromName?: unknown;
+  resendApiKey?: unknown;
+  resendFromEmail?: unknown;
+  resendFromName?: unknown;
+}
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export interface PlexServerConnection {
   uri: string;
@@ -353,6 +393,117 @@ class SetupService {
     sync.stop();
     if (nextEnabled) await sync.startWithSettings(true, nextMinutes);
     logger.info(`Setup: Plex library sync ${nextEnabled ? `every ${nextMinutes} minutes` : 'off'}`);
+  }
+
+  async getEmail(): Promise<EmailSetupStatus> {
+    const [provider, enabled, host, port, secure, username, password, fromAddress, fromName, resendKey, resendFrom, resendName] = await Promise.all([
+      readSetting('email_provider'),
+      readSetting('email_notifications_enabled'),
+      readSetting('smtp_host'),
+      readSetting('smtp_port'),
+      readSetting('smtp_secure'),
+      readSetting('smtp_username'),
+      readSetting('smtp_password'),
+      readSetting('email_from_address'),
+      readSetting('email_from_name'),
+      readSetting('resend_api_key'),
+      readSetting('resend_from_email'),
+      readSetting('resend_from_name'),
+    ]);
+    const name: EmailProviderName = provider === 'resend' ? 'resend' : 'smtp';
+    const parsedPort = parseInt(port ?? '', 10);
+    const configured = enabled === 'true' && (
+      name === 'smtp' ? !!(host && fromAddress) : !!(resendKey && resendFrom)
+    );
+    return {
+      provider: name,
+      configured,
+      smtp: {
+        host,
+        port: Number.isFinite(parsedPort) ? parsedPort : 587,
+        secure: secure === 'true',
+        username,
+        passwordSet: !!password,
+        fromAddress,
+        fromName,
+      },
+      resend: { fromEmail: resendFrom, fromName: resendName, apiKeySet: !!resendKey },
+    };
+  }
+
+  /**
+   * Store the chosen email provider and switch email on. Everything is checked
+   * before anything is written; a blank password or API key keeps the stored one.
+   */
+  async saveEmail(input: EmailSetupInput): Promise<EmailSetupStatus> {
+    if (input.provider !== 'smtp' && input.provider !== 'resend') {
+      throw new SetupError('Choose SMTP or Resend.');
+    }
+    const current = await this.getEmail();
+    const writes: Array<[string, string, string, boolean]> = [];
+
+    if (input.provider === 'smtp') {
+      const host = filled(input.smtpHost);
+      if (!host) throw new SetupError('Enter your SMTP server, like smtp.gmail.com.');
+      const port = typeof input.smtpPort === 'number' ? input.smtpPort : parseInt(String(input.smtpPort ?? ''), 10);
+      if (!Number.isInteger(port) || port < 1 || port > 65535) {
+        throw new SetupError('Enter the SMTP port, usually 587 or 465.');
+      }
+      if (input.smtpSecure !== undefined && typeof input.smtpSecure !== 'boolean') {
+        throw new SetupError('smtpSecure must be true or false.');
+      }
+      const fromAddress = filled(input.fromAddress);
+      if (!fromAddress || !EMAIL_PATTERN.test(fromAddress)) {
+        throw new SetupError('Enter the address email is sent from, like requests@example.com.');
+      }
+      const secure = typeof input.smtpSecure === 'boolean' ? input.smtpSecure : port === 465;
+      writes.push(
+        ['smtp_host', host, 'SMTP server hostname (e.g., smtp.gmail.com)', false],
+        ['smtp_port', String(port), 'SMTP server port', false],
+        ['smtp_secure', String(secure), 'Use TLS from the start (port 465)', false],
+        ['smtp_username', filled(input.smtpUsername) ?? '', 'SMTP authentication username', false],
+        ['email_from_address', fromAddress, 'From email address for outgoing emails', false],
+      );
+      const password = filled(input.smtpPassword);
+      if (password) writes.push(['smtp_password', password, 'SMTP authentication password or app password', true]);
+      const fromName = filled(input.fromName);
+      if (fromName) writes.push(['email_from_name', fromName, 'From name for outgoing emails', false]);
+    } else {
+      const apiKey = filled(input.resendApiKey);
+      if (!apiKey && !current.resend.apiKeySet) {
+        throw new SetupError('Enter your Resend API key.');
+      }
+      const fromEmail = filled(input.resendFromEmail);
+      if (!fromEmail || !EMAIL_PATTERN.test(fromEmail)) {
+        throw new SetupError('Enter the address email is sent from. Its domain must be verified in Resend.');
+      }
+      writes.push(['resend_from_email', fromEmail, 'From email address for Resend (must be from verified domain)', false]);
+      if (apiKey) writes.push(['resend_api_key', apiKey, 'Resend.com API key for sending emails', true]);
+      const fromName = filled(input.resendFromName);
+      if (fromName) writes.push(['resend_from_name', fromName, 'From name for Resend emails', false]);
+    }
+
+    for (const [key, value, description, sensitive] of writes) {
+      await upsertSetting(key, value, description, 'email_config', sensitive);
+    }
+    await upsertSetting('email_provider', input.provider, 'Email provider: smtp or resend', 'email_config', false);
+    await upsertSetting('email_notifications_enabled', 'true', 'Enable email notifications for movie requests', 'email_config', false);
+    clearAllProviderCaches();
+    logger.info(`Setup: email set up with ${input.provider}`);
+    return this.getEmail();
+  }
+
+  /** Check the stored email settings against the provider without sending anything. */
+  async testEmail(): Promise<{ success: boolean; message: string }> {
+    clearAllProviderCaches();
+    try {
+      const provider = await getActiveProvider();
+      const result = await provider.testConnection();
+      return { success: result.success, message: result.message };
+    } catch (error) {
+      // A provider that can't even be built (missing settings) is a failed test, not a server error.
+      return { success: false, message: error instanceof Error ? error.message : 'Could not reach the email provider' };
+    }
   }
 
   async complete(): Promise<void> {
