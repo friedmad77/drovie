@@ -15,15 +15,59 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# ⚠️ A PUSH TO MAIN SKIPS EVERY TEST JOB WHEN A PR RUN ALREADY PASSED THE IDENTICAL TREE.
+# A pull_request run tests refs/pull/N/merge — the PR merged into main as main was then — so when
+# main has not moved between the PR's last green run and the merge (squash, merge commit or local
+# fast-forward alike), the commit that lands has a byte-identical tree and re-running the gates on it
+# proves nothing new. A fully green PR run uploads `checks-passed-<tree>` from its LAST job
+# (`record-pass`, which needs every gate); on push, `prior-pass` looks that up and every gate job is
+# conditional on the answer, so a skip is all-or-nothing. Main moved in between → different tree →
+# every gate runs, exactly as before. workflow_dispatch never skips (manual "re-check everything").
+# Read tools/ci/checks-already-passed.mjs's header for what the gate now means and the trust argument
+# before loosening what it accepts; tools/ci/__tests__/checks-already-passed.test.ts pins the wiring.
+
 # Least privilege: GITHUB_TOKEN only needs read access.
 permissions:
   contents: read
 
 jobs:
+  prior-pass:
+    name: Skip If Tree Already Passed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Listing artifacts and reading workflow runs needs actions: read.
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tree: ${{ steps.tree.outputs.tree }}
+      verified: ${{ steps.prior.outputs.verified }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      # The tree, not the commit, is what a PR run and its merge share. HEAD is refs/pull/N/merge on
+      # a PR and the pushed commit on main; a shallow checkout still has its own tree.
+      - name: Tree hash
+        id: tree
+        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+
+      # Push only: a PR always runs everything (it is what writes the marker), and workflow_dispatch
+      # is the manual escape hatch. Never fails the job — any doubt answers verified=false.
+      - name: Look for a passing PR run of this exact tree
+        id: prior
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/ci/checks-already-passed.mjs
+
   security-audit:
     name: Security Audit
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    needs: prior-pass
+    if: needs.prior-pass.outputs.verified != 'true'
 
     steps:
       - name: Checkout code
@@ -75,6 +119,8 @@ jobs:
     name: Frontend Tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    needs: prior-pass
+    if: needs.prior-pass.outputs.verified != 'true'
 
     steps:
       - name: Checkout code
@@ -105,21 +151,33 @@ jobs:
         id: build
         run: npm run build
 
-      - name: Smoke test production build
+      - name: Smoke test production build (root and /plex base paths)
         id: smoke
         run: |
-          # Start preview server in background
-          npm run preview -- --port 4173 &
-          PREVIEW_PID=$!
+          # The base path is a build-time setting (VITE_BASE_PATH, default '/').
+          # Check the default build at / and a /plex build at /plex/ (the base
+          # Dave's production image uses): the page loads AND its first JS asset
+          # resolves under the same base, which is what breaks when a literal
+          # base-path prefix sneaks back in.
+          smoke() {
+            local base="$1" dir="$2" port="$3"
+            VITE_BASE_PATH="$base" ./node_modules/.bin/vite preview --config configs/build/vite.config.ts \
+              --outDir "$dir" --host 127.0.0.1 --port "$port" --strictPort &
+            local pid=$!
+            sleep 5
+            local html asset
+            html=$(curl -fsS "http://127.0.0.1:${port}${base}") || { echo "❌ ${base} failed to load"; kill $pid; return 1; }
+            asset=$(printf '%s' "$html" | grep -o 'src="[^"]*assets/index-[^"]*\.js"' | head -1 | sed 's/^src="//; s/"$//')
+            case "$asset" in "${base}assets/"*) ;; *) echo "❌ ${base}: entry script '$asset' is not under the base"; kill $pid; return 1;; esac
+            curl -fsS -o /dev/null "http://127.0.0.1:${port}${asset}" || { echo "❌ ${base}: $asset 404"; kill $pid; return 1; }
+            curl -fsS -o /dev/null "http://127.0.0.1:${port}${base}sw.js" || { echo "❌ ${base}: sw.js 404"; kill $pid; return 1; }
+            echo "✅ ${base} loads; entry $asset and sw.js resolve"
+            kill $pid
+          }
 
-          # Wait for server to start
-          sleep 5
-
-          # Test that the app loads without errors
-          curl -f http://localhost:4173/plex/ || (echo "Production build failed to load" && kill $PREVIEW_PID && exit 1)
-
-          # Cleanup
-          kill $PREVIEW_PID
+          smoke / dist 4173
+          VITE_BASE_PATH=/plex/ npx vite build --config configs/build/vite.config.ts --outDir dist-plex --emptyOutDir
+          smoke /plex/ dist-plex 4174
 
       - name: Frontend summary
         if: always()
@@ -134,13 +192,15 @@ jobs:
             echo "| Circular deps (madge) | $(emoji '${{ steps.circular.outcome }}') |"
             echo "| Unit tests (vitest) | $(emoji '${{ steps.tests.outcome }}') |"
             echo "| Typecheck + build (tsc + vite) | $(emoji '${{ steps.build.outcome }}') |"
-            echo "| Smoke (preview /plex/) | $(emoji '${{ steps.smoke.outcome }}') |"
+            echo "| Smoke (preview / and /plex/) | $(emoji '${{ steps.smoke.outcome }}') |"
           } >> "$GITHUB_STEP_SUMMARY"
 
   backend-test:
     name: Backend Tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    needs: prior-pass
+    if: needs.prior-pass.outputs.verified != 'true'
 
     services:
       postgres:
@@ -212,6 +272,8 @@ jobs:
     name: Migration Validation
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    needs: prior-pass
+    if: needs.prior-pass.outputs.verified != 'true'
 
     steps:
       - name: Checkout code
@@ -265,7 +327,8 @@ jobs:
     name: Integration Tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: [frontend-test, backend-test]
+    needs: [prior-pass, frontend-test, backend-test]
+    if: needs.prior-pass.outputs.verified != 'true'
 
     services:
       postgres:
@@ -328,7 +391,7 @@ jobs:
   docker-build:
     name: Docker Build Sanity
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     needs: [frontend-test, backend-test]
     # PR-only: on push to main the deploy job's own candidate-build-then-promote
     # is the real Dockerfile gate (and builds on the prod runner), so this would
@@ -366,6 +429,79 @@ jobs:
           load: true
           tags: plex-request-backend-prod:ci
 
+      # Self-hosted single image (PLX-213). Not deployed to production; built
+      # here so the public install path can't silently rot.
+      - name: Build single app image
+        id: build_app
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          push: false
+          load: true
+          tags: plex-request-app:ci
+          build-args: |
+            BUILD_DATE=1700000000
+
+      # A fresh install, end to end: boot the image on an EMPTY Postgres 17
+      # (prod's major version), run every migration, and check the web app and
+      # API answer (PLX-215). Integration Tests migrate on PG15 from source;
+      # this is the only check that the shipped image can set up a new database.
+      - name: Smoke test single image on empty Postgres 17
+        id: smoke_app
+        run: tools/ci/smoke-single-image.sh plex-request-app:ci
+
+      # The self-hosters' docker-compose.yml, run with this PR's image under the
+      # published name: the required-variable guard, Postgres healthcheck, the
+      # app's DB_* wiring, a JWT secret generated on first boot (none is set),
+      # and a restart that re-runs migrations on an existing database and keeps
+      # the same secret (the upgrade path).
+      - name: Smoke test public docker-compose.yml
+        id: smoke_compose
+        run: |
+          set -euo pipefail
+          image=$(sed -n 's/^ *image: \(ghcr\.io\/[^:]*\):.*/\1/p' docker-compose.yml)
+          docker tag plex-request-app:ci "$image:ci"
+          if docker compose config -q 2>/dev/null; then
+            echo "❌ compose config passed without POSTGRES_PASSWORD"; exit 1
+          fi
+          export POSTGRES_PASSWORD=ci-compose DROVIE_VERSION=ci DROVIE_PORT=3201
+          trap 'docker compose logs app | tail -60; docker compose down -v' EXIT
+          docker compose up -d
+          wait_up() {
+            for _ in $(seq 1 90); do curl -sf localhost:3201/health >/dev/null && return 0; sleep 2; done
+            echo "❌ app did not answer /health"; return 1
+          }
+          wait_up
+          status=$(curl -sf localhost:3201/api/setup/status)
+          grep -q '"claimed":false' <<<"$status"
+          secret() { docker compose exec -T db psql -U drovie -d drovie -tAc "SELECT value FROM app_secrets WHERE key = 'jwt_secret'"; }
+          first=$(secret)
+          [ "${#first}" -ge 32 ] || { echo "❌ no generated JWT secret stored"; exit 1; }
+          docker compose restart app
+          wait_up
+          logs=$(docker compose logs app)  # no `| grep -q`: pipefail + SIGPIPE
+          grep -q "Already completed" <<<"$logs"
+          [ "$(secret)" = "$first" ] || { echo "❌ JWT secret changed across a restart"; exit 1; }
+          echo "✅ compose install and restart"
+
+      - name: Build single app image (/plex base path)
+        id: build_app_plex
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          push: false
+          load: true
+          tags: plex-request-app:ci-plex
+          build-args: |
+            BUILD_DATE=1700000000
+            VITE_BASE_PATH=/plex/
+
+      - name: Smoke test single image under /plex
+        id: smoke_app_plex
+        run: tools/ci/smoke-single-image.sh plex-request-app:ci-plex /plex
+
       - name: Docker build summary
         if: always()
         run: |
@@ -384,5 +520,39 @@ jobs:
             echo "|---|---|---|"
             echo "| frontend (Dockerfile.prod) | $(emoji '${{ steps.build_fe.outcome }}') | $(size plex-request-frontend-prod:ci) |"
             echo "| backend (backend/Dockerfile) | $(emoji '${{ steps.build_be.outcome }}') | $(size plex-request-backend-prod:ci) |"
+            echo "| single app (Dockerfile) | $(emoji '${{ steps.build_app.outcome }}') | $(size plex-request-app:ci) |"
+            echo ""
+            echo "| Fresh install on empty Postgres 17 | Result |"
+            echo "|---|---|"
+            echo "| single app at / | $(emoji '${{ steps.smoke_app.outcome }}') |"
+            echo "| single app at /plex | $(emoji '${{ steps.smoke_app_plex.outcome }}') |"
+            echo "| docker-compose.yml install + restart | $(emoji '${{ steps.smoke_compose.outcome }}') |"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # ⚠️ MUST NEED EVERY GATE JOB: the marker's existence is the claim "every gate passed on this
+  # tree", and a push to main reads it to skip them all (tools/ci/checks-already-passed.mjs, which
+  # also requires the run to have concluded `success`). A gate job added without being listed here
+  # would not be covered by that claim — the unit test fails if one is missing. PR runs only.
+  record-pass:
+    name: Record Pass
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [prior-pass, security-audit, frontend-test, backend-test, migration-validation, integration-test, docker-build]
+    if: github.event_name == 'pull_request'
+
+    steps:
+      - name: Record that this tree passed
+        env:
+          TREE: ${{ needs.prior-pass.outputs.tree }}
+        run: |
+          [[ "$TREE" =~ ^[0-9a-f]{40}$ ]] || { echo "Bad tree hash: '$TREE'"; exit 1; }
+          echo "$TREE $GITHUB_SHA $GITHUB_RUN_ID" > checks-passed.txt
+
+      - name: Upload the pass marker
+        uses: actions/upload-artifact@v4
+        with:
+          name: checks-passed-${{ needs.prior-pass.outputs.tree }}
+          path: checks-passed.txt
+          if-no-files-found: error
+          retention-days: 14
 

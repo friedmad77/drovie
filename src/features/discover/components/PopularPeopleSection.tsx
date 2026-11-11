@@ -6,6 +6,7 @@ import { FadeInImage } from '../../../shared/components/ui/FadeInImage';
 import { Person } from '../../../shared/types';
 import { useDetailsNavigation } from '../../../shared/hooks/useDetailsNavigation';
 import { PersonThumbs } from '../../personalization/components/PersonThumbs';
+import { appUrl } from '../../../shared/utils/basePath';
 
 interface PopularPeopleSectionProps {
   title?: string;
@@ -68,7 +69,7 @@ export const PopularPeopleSection = forwardRef<PopularPeopleSectionRef, PopularP
 
     const getProfileImageUrl = (profilePath: string | null): string => {
       if (!profilePath) {
-        return '/plex/static/images/placeholders/placeholder-person.svg';
+        return appUrl('static/images/placeholders/placeholder-person.svg');
       }
       return `https://image.tmdb.org/t/p/w185${profilePath}`;
     };
@@ -169,7 +170,7 @@ export const PopularPeopleSection = forwardRef<PopularPeopleSectionRef, PopularP
                   src={getProfileImageUrl(person.profile_path)}
                   alt={person.name}
                   className="w-full h-48 object-cover rounded-full border-2 border-transparent transition-all duration-200 [@media(hover:hover)_and_(pointer:fine)]:group-hover:border-plex-orange"
-                  fallbackSrc="/plex/static/images/placeholders/placeholder-person.svg"
+                  fallbackSrc={appUrl('static/images/placeholders/placeholder-person.svg')}
                 />
                 <div className="absolute inset-0 rounded-full bg-black bg-opacity-0 transition-all duration-200 [@media(hover:hover)_and_(pointer:fine)]:group-hover:bg-opacity-20" />
                 <PersonThumbs

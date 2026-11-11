@@ -1,0 +1,63 @@
+# Drovie: self-hosted install (the app plus Postgres).
+#
+#   cp .env.example .env      # then set POSTGRES_PASSWORD
+#   docker compose up -d
+#
+# Open http://<this-host>:3001 and sign in with the Plex account that owns your
+# server: the first sign-in on a fresh install becomes the admin and opens the
+# setup wizard (Plex server, TMDB key, public address).
+#
+# Upgrading: `docker compose pull && docker compose up -d`. Database migrations
+# run automatically on start.
+#
+# This file is for self-hosters. The maintainer's own deployment does not use
+# it (see deployment/docker/).
+
+name: drovie
+
+services:
+  app:
+    image: ghcr.io/friedmad77/drovie:${DROVIE_VERSION:-latest}
+    container_name: drovie
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${DROVIE_PORT:-3001}:3001"
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: drovie
+      DB_USER: drovie
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      # Optional: when unset, the app generates one on first boot and keeps it
+      # in the database.
+      JWT_SECRET: ${JWT_SECRET:-}
+      TZ: ${TZ:-UTC}
+      # Optional: only needed when another site's pages call this API from the
+      # browser. The bundled web app is same-origin and does not need it.
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      # Optional API keys. Each can also be set later in Settings.
+      OMDB_API_KEY: ${OMDB_API_KEY:-}
+      TRAKT_CLIENT_ID: ${TRAKT_CLIENT_ID:-}
+      TRAKT_CLIENT_SECRET: ${TRAKT_CLIENT_SECRET:-}
+
+  db:
+    image: postgres:17-alpine
+    container_name: drovie-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: drovie
+      POSTGRES_USER: drovie
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U drovie -d drovie"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  db-data:

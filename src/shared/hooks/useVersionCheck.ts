@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { appUrl } from '../utils/basePath';
 
 interface VersionInfo {
   version: string;
@@ -22,7 +23,7 @@ export const useVersionCheck = (options: UseVersionCheckOptions = {}) => {
   const checkVersion = useCallback(async () => {
     try {
       // Add cache-busting query parameter to ensure we get the latest version
-      const response = await fetch(`/plex/version.json?t=${Date.now()}`, {
+      const response = await fetch(`${appUrl('version.json')}?t=${Date.now()}`, {
         cache: 'no-store',
         headers: {
           'Cache-Control': 'no-cache',

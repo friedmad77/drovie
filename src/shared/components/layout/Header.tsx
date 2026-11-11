@@ -15,6 +15,7 @@ import { useDownloadingEpisodes } from '../../../features/tv-shows/contexts/Down
 import { PlexAvailabilityModal } from '../modals/PlexAvailabilityModal';
 import { usePlexAvailabilityCheck } from '../../../shared/hooks/usePlexAvailabilityCheck';
 import { BulkSearchFullDrawer } from '../../../features/admin/components/BulkSearchFullDrawer';
+import { appUrl } from '../../utils/basePath';
 
 export const Header: React.FC = () => {
   const { user, logout, isAuthenticated } = useAuth();
@@ -353,7 +354,7 @@ export const Header: React.FC = () => {
               // Show logo on all pages (desktop always shows logo)
               <Link to="/" onClick={handleLogoClick} className="flex items-center hover:opacity-80 transition-opacity duration-200">
                 <img
-                  src={`${import.meta.env.BASE_URL}static/images/logos/plexdrop-logo-light.png`}
+                  src={appUrl('static/images/logos/plexdrop-logo-light.png')}
                   alt="PlexDrop"
                   className="h-[22px] w-auto"
                   onError={(e) => {

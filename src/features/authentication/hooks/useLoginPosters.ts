@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { appUrl } from '../../../shared/utils/basePath';
 
 export interface PosterData {
   id: number;
@@ -35,7 +36,7 @@ export const useLoginPosters = (): UseLoginPostersReturn => {
   useEffect(() => {
     const fetchPosters = async () => {
       try {
-        const response = await fetch('/plex/api/login/posters');
+        const response = await fetch(appUrl('api/login/posters'));
 
         if (!response.ok) {
           throw new Error('Failed to fetch login posters');

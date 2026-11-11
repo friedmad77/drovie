@@ -1,4 +1,5 @@
 import type { ProfileTitleReference } from '../types';
+import { appUrl } from '../../../shared/utils/basePath';
 
 export const titleDetailHref = (item: Pick<ProfileTitleReference, 'mediaType' | 'tmdbId'>): string =>
-  item.mediaType === 'movie' ? `/plex/movie/${item.tmdbId}` : `/plex/tv/${item.tmdbId}`;
+  appUrl(item.mediaType === 'movie' ? `movie/${item.tmdbId}` : `tv/${item.tmdbId}`);

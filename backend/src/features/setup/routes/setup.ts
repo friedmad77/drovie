@@ -1,0 +1,113 @@
+import { Router, Response, NextFunction } from 'express';
+import { authenticateToken, requireAdmin, AuthenticatedRequest } from '../../../shared/middleware/auth';
+import { setupService, SetupError } from '../services/setupService';
+import { isSetupCompleted } from '../services/ownerService';
+import { createServiceLogger } from '../../../utils/logger';
+
+const logger = createServiceLogger('SetupRoutes');
+const router = Router();
+
+/**
+ * First-run setup wizard (PLX-212).
+ *
+ * The owner claim itself happens at sign-in: on a fresh install the first
+ * Plex account to sign in becomes the owner and admin (see ownerService).
+ * The steps below are admin-only and lock once setup is completed; after
+ * that the same values are edited on the Settings page.
+ */
+
+function sendError(res: Response, error: unknown, fallback: string) {
+  if (error instanceof SetupError) {
+    return res.status(error.status).json({ error: error.message });
+  }
+  logger.error(fallback, error);
+  return res.status(500).json({ error: fallback });
+}
+
+async function requireSetupOpen(_req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  try {
+    if (await isSetupCompleted()) {
+      return res.status(409).json({ error: 'Setup is already complete. Change these values in Settings.' });
+    }
+    next();
+  } catch (error) {
+    sendError(res, error, 'Failed to read setup state');
+  }
+}
+
+/** Public: lets the login screen say "sign in to claim this server" and the app show the wizard. */
+router.get('/status', async (_req, res) => {
+  try {
+    const status = await setupService.getStatus();
+    res.set('Cache-Control', 'no-store');
+    res.json({ claimed: status.claimed, completed: status.completed });
+  } catch (error) {
+    sendError(res, error, 'Failed to read setup state');
+  }
+});
+
+const ownerOnly = [authenticateToken, requireAdmin, requireSetupOpen];
+
+router.get('/state', ...ownerOnly, async (_req: AuthenticatedRequest, res: Response) => {
+  try {
+    res.json(await setupService.getStatus());
+  } catch (error) {
+    sendError(res, error, 'Failed to read setup state');
+  }
+});
+
+router.get('/servers', ...ownerOnly, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    res.json({ servers: await setupService.listServers(req.user?.plexToken) });
+  } catch (error) {
+    sendError(res, error, 'Failed to list Plex servers');
+  }
+});
+
+router.post('/server', ...ownerOnly, async (req: AuthenticatedRequest, res: Response) => {
+  const { machineIdentifier, uri } = req.body ?? {};
+  if (typeof machineIdentifier !== 'string' || typeof uri !== 'string') {
+    return res.status(400).json({ error: 'machineIdentifier and uri are required' });
+  }
+  try {
+    res.json(await setupService.selectServer(req.user?.plexToken, machineIdentifier, uri));
+  } catch (error) {
+    sendError(res, error, 'Failed to save the Plex server');
+  }
+});
+
+router.post('/tmdb', ...ownerOnly, async (req: AuthenticatedRequest, res: Response) => {
+  const { apiKey } = req.body ?? {};
+  if (typeof apiKey !== 'string') {
+    return res.status(400).json({ error: 'apiKey is required' });
+  }
+  try {
+    await setupService.saveTmdbKey(apiKey);
+    res.json({ ok: true });
+  } catch (error) {
+    sendError(res, error, 'Failed to save the TMDB key');
+  }
+});
+
+router.post('/app-url', ...ownerOnly, async (req: AuthenticatedRequest, res: Response) => {
+  const { appUrl } = req.body ?? {};
+  if (typeof appUrl !== 'string') {
+    return res.status(400).json({ error: 'appUrl is required' });
+  }
+  try {
+    res.json({ appUrl: await setupService.saveAppUrl(appUrl) });
+  } catch (error) {
+    sendError(res, error, 'Failed to save the app address');
+  }
+});
+
+router.post('/complete', ...ownerOnly, async (_req: AuthenticatedRequest, res: Response) => {
+  try {
+    await setupService.complete();
+    res.json({ completed: true });
+  } catch (error) {
+    sendError(res, error, 'Failed to complete setup');
+  }
+});
+
+export default router;

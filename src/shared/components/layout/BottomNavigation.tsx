@@ -35,7 +35,6 @@ export const BottomNavigation: React.FC = React.memo(() => {
   }, [isCuratedListsEnabled, isAdmin, user?.hasPlexToken]);
 
   // Check if we're on a details page (movie, TV show, or season)
-  // Note: paths include /plex base path in this app
   const isDetailsPage =
     location.pathname.includes('/movie/') ||
     location.pathname.includes('/tv/');

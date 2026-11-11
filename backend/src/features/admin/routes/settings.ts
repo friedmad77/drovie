@@ -17,6 +17,7 @@ import { buildSectionConfig } from '../services/sectionConfigService';
 import tasteSummaryService from '../../personalization/services/tasteSummaryService';
 import forYouAggregator from '../../personalization/services/forYouAggregator';
 import { backdropUrl } from '../../../shared/tmdb/imageUrls';
+import { defaultAppUrl } from '../../../shared/utils/basePath';
 
 const logger = createServiceLogger('Settings');
 const router = Router();
@@ -915,7 +916,7 @@ router.post('/resend/test', authenticateToken, requireAdmin, async (req: Authent
 
     // Get email app URL from settings (for publicly accessible email images)
     const appUrlSetting = await settingsService.getSetting('email_app_url');
-    const rawAppUrl = appUrlSetting?.value || process.env.APP_URL || 'http://localhost:3000/plex';
+    const rawAppUrl = appUrlSetting?.value || process.env.APP_URL || defaultAppUrl();
     const appUrl = rawAppUrl.replace(/\/+$/, ''); // Remove trailing slashes
 
     // Production URL for image proxying (email clients need publicly accessible URLs)

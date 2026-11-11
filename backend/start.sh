@@ -41,6 +41,18 @@ else
     exit 1
 fi
 
+# No JWT_SECRET in the environment: use the one this install generated and
+# stored on first boot, so self-hosted installs need no hand-made secret. An
+# env JWT_SECRET always wins. Only the single app image opts in
+# (JWT_SECRET_AUTOGENERATE=true in the root Dockerfile); the maintainer's prod
+# image keeps failing fast on a missing secret instead of silently minting a
+# new one and signing every client out.
+if [ -z "${JWT_SECRET:-}" ] && [ "${JWT_SECRET_AUTOGENERATE:-false}" = "true" ]; then
+    echo "🔑 JWT_SECRET not set - using this install's stored secret"
+    JWT_SECRET=$(node jwt-secret.js) || { echo "❌ Could not load the stored JWT secret"; exit 1; }
+    export JWT_SECRET
+fi
+
 # Start the application
 echo "🏃 Starting application..."
 exec npm start

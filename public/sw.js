@@ -4,9 +4,23 @@
 // Build hash is injected during Docker build - ensures unique cache per deployment
 const CACHE_VERSION = '__BUILD_HASH__';
 const CACHE_NAME = `plex-request-${CACHE_VERSION}`;
-const BASE_PATH = '/plex';
+// Base path ('' at the domain root, '/plex' under a sub-path), taken from the
+// scope the page registered this worker with, so one sw.js works under any
+// base path without a build step.
+const BASE_PATH = new URL(self.registration.scope).pathname.replace(/\/+$/, '');
 const DEFAULT_NOTIFICATION_URL = `${BASE_PATH}/`;
+// Stored notification URLs written before the base path was configurable
+// carry a literal /plex prefix; read them as base-relative.
+const LEGACY_BASE_PATH = '/plex';
 
+const stripPrefixSegment = (value, prefix) => {
+  if (!prefix || !value.startsWith(prefix)) return null;
+  const nextChar = value.charAt(prefix.length);
+  if (nextChar && nextChar !== '/' && nextChar !== '?' && nextChar !== '#') return null;
+  return value.slice(prefix.length);
+};
+
+// Mirrors toAppUrl() in src/shared/utils/basePath.ts.
 const normalizeNotificationUrl = (url) => {
   if (typeof url !== 'string') {
     return DEFAULT_NOTIFICATION_URL;
@@ -21,22 +35,12 @@ const normalizeNotificationUrl = (url) => {
     return trimmed;
   }
 
-  if (trimmed.startsWith(BASE_PATH)) {
-    const nextChar = trimmed.charAt(BASE_PATH.length);
-    if (!nextChar || nextChar === '/' || nextChar === '?' || nextChar === '#') {
-      return trimmed === BASE_PATH ? DEFAULT_NOTIFICATION_URL : trimmed;
-    }
-  }
-
-  if (trimmed.startsWith('/')) {
-    return `${BASE_PATH}${trimmed}`;
-  }
-
-  if (trimmed.startsWith('plex/')) {
-    return `/${trimmed}`;
-  }
-
-  return `${BASE_PATH}/${trimmed}`;
+  const rooted = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  const rest =
+    stripPrefixSegment(rooted, BASE_PATH) ??
+    stripPrefixSegment(rooted, LEGACY_BASE_PATH) ??
+    rooted;
+  return `${BASE_PATH}/${rest.replace(/^\/+/, '')}`;
 };
 
 // Files that should always be fetched from network (never cached)

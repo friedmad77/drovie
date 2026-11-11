@@ -103,6 +103,26 @@ backend/src/
 - **Secure storage**: HTTP-only cookies for refresh tokens
 - **Token rotation**: Automatic token refresh and invalidation
 
+### ⚠️ Owner detection and the first-run claim (PLX-212)
+
+`resolveServerOwner` (`features/setup/services/ownerService.ts`) is the **only**
+owner check. All three login branches (`passwordAuth` credentials and
+`plexToken`, `oauthAuth`) call it; don't re-derive owner logic in a route.
+Order: the `PLEX_SERVER_OWNER_EMAIL`/`_USERNAME` override, then the recorded
+`plex_owner_id` setting, then, on a fresh install only, a claim.
+
+- **The claim makes a stranger admin, so it is one guarded UPDATE.** It writes
+  `plex_owner_id` only while it is empty, `setup_completed` is not `'true'`, and
+  no admin user exists. Don't split that into read-then-write: two first sign-ins
+  racing would both win.
+- **Migration 195 marks any install with users as set up**, so production never
+  offers the claim. A new path that clears `setup_completed` or `plex_owner_id`
+  re-opens it.
+- **The owner skips the server-membership check.** Before the wizard picks a
+  server there is no server token, so membership cannot be checked at all.
+- **`upsertUserWithToken` never changes `is_admin` on an existing row**, so the
+  routes call `ensureAdmin` for an owner whose row predates the claim.
+
 ## Settings API Endpoints
 
 **IMPORTANT**: The settings system has two separate endpoints with different access levels:

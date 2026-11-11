@@ -418,7 +418,7 @@ export const PlexSyncSettings: React.FC<PlexSyncSettingsProps> = ({ onStatusUpda
                 </ul>
                 <p className="text-green-600 text-xs mt-2">
                   📚 <a
-                    href="https://github.com/friedmad77/PlexDrop-Server/blob/main/backend/docs/PLEX_WEBHOOKS.md"
+                    href="https://github.com/friedmad77/drovie/blob/main/backend/docs/PLEX_WEBHOOKS.md"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="underline hover:text-green-800"

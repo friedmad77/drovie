@@ -4,6 +4,7 @@ import { Input } from '../../../shared/components/ui/Input';
 import { useOAuthCallback } from '../hooks/useOAuthCallback';
 import { useLoginDesign } from '../hooks/useLoginDesign';
 import LoginPosters from './LoginPosters';
+import { appUrl } from '../../../shared/utils/basePath';
 
 // REMOVED: AutoLoginUser interface (security vulnerability)
 
@@ -23,9 +24,11 @@ interface LoginProps {
   autoLoginUser?: AutoLoginUser | null;
   loading?: boolean;
   error?: string;
+  /** Shown above the Plex button, e.g. the first-run owner claim prompt. */
+  setupMessage?: string;
 }
 
-export const Login: React.FC<LoginProps> = ({ onLogin, onPlexOAuthLogin, onCompleteAutoLogin, autoLoginUser, loading = false, error }) => {
+export const Login: React.FC<LoginProps> = ({ onLogin, onPlexOAuthLogin, onCompleteAutoLogin, autoLoginUser, loading = false, error, setupMessage }) => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(false);
@@ -178,7 +181,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, onPlexOAuthLogin, onCompl
           muted
           playsInline
         >
-          <source src="/plex/static/images/backgrounds/welcome_movie.mp4" type="video/mp4" />
+          <source src={appUrl('static/images/backgrounds/welcome_movie.mp4')} type="video/mp4" />
         </video>
       )}
 
@@ -187,7 +190,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, onPlexOAuthLogin, onCompl
         className="fixed inset-0 z-0"
         style={{
           backgroundColor: '#3f4245',
-          backgroundImage: 'url(/plex/static/images/backgrounds/plex-auth-bg.png)',
+          backgroundImage: `url(${appUrl('static/images/backgrounds/plex-auth-bg.png')})`,
           backgroundSize: '100% 100%'
         }}
       />
@@ -201,7 +204,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, onPlexOAuthLogin, onCompl
           {/* PlexDrop Logo */}
           <div className="flex justify-center mb-6">
             <img
-              src="/plex/static/images/logos/plexdrop-logo-light.png"
+              src={appUrl('static/images/logos/plexdrop-logo-light.png')}
               alt="PlexDrop"
               className="h-[34px] w-auto border-0"
             />
@@ -272,6 +275,11 @@ export const Login: React.FC<LoginProps> = ({ onLogin, onPlexOAuthLogin, onCompl
 
         {/* Plex OAuth Section */}
         <div className={`${autoLoginUser ? 'mt-6' : 'mt-8'} space-y-4`}>
+          {setupMessage && (
+            <div role="status" className="bg-plex-orange/10 border border-plex-orange/60 rounded-lg p-3">
+              <p className="text-sm text-gray-100">{setupMessage}</p>
+            </div>
+          )}
           <Button
             type="button"
             onClick={handlePlexOAuth}

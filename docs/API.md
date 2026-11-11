@@ -24,14 +24,32 @@ Base path: **`/api/auth`**
 
 | Method | Path | Auth | Description | Used by |
 |--------|------|------|-------------|---------|
-| POST | `/login` | No | Login with `{ username, password, rememberMe? }` or `{ plexToken, rememberMe? }`. With `plexToken`, identity comes from plex.tv (any `username` is ignored) and the account must have access to the Plex server: invalid token → 401, not on the server → 403. Admin only for the configured owner. Returns `{ token, refreshToken?, user }`. | Web, TV (password fallback) |
+| POST | `/login` | No | Login with `{ username, password, rememberMe? }` or `{ plexToken, rememberMe? }`. With `plexToken`, identity comes from plex.tv (any `username` is ignored) and the account must have access to the Plex server: invalid token → 401, not on the server → 403. Admin only for the owner (see **Setup** below); the owner skips the server-membership check. Returns `{ token, refreshToken?, user }`. | Web, TV (password fallback) |
 | GET | `/plex/pin` | No | Start Plex PIN flow. Returns `{ pinId, code, expiresIn }`. Show `code` (4-digit) to user. | Web, TV |
 | GET | `/plex/pin/:id` | No | Poll for PIN completion. Returns token payload when user completes sign-in on plex.tv. | Web, TV |
 | POST | `/refresh` | No | Refresh access token. Web: sends refresh in HTTP-only cookie. TV/non-browser: send `{ refreshToken }` in body if backend supports it; returns `{ token, refreshToken? }`. | Web, TV |
 | GET | `/me` | Bearer | Current user. Returns `{ id, username, email, role?, plexToken?, ... }`. | Web, TV |
 | POST | `/logout` | Bearer | Invalidate session/refresh token. | Web, TV |
 
+**Owner claim**: on a fresh install (setup not completed, no owner recorded, no admin), the **first** Plex account to sign in through any login route becomes the owner and admin. After that, the owner is the recorded plex.tv account id, or whoever matches `PLEX_SERVER_OWNER_EMAIL` / `PLEX_SERVER_OWNER_USERNAME` when set.
+
 **TV client note**: If the backend only supports cookie-based refresh, add support for sending `refreshToken` in the request body for non-browser clients so the TV app can refresh without cookies.
+
+---
+
+## Setup (first-run wizard)
+
+Base path: **`/api/setup`**. Everything but `/status` needs an admin session and answers **409** once setup is complete (change the values in Settings instead). Errors are `{ error }` with text meant for the owner.
+
+| Method | Path | Auth | Description | Used by |
+|--------|------|------|-------------|---------|
+| GET | `/status` | No | `{ claimed, completed }`. `claimed` is false only on a fresh install, before the owner's first sign-in. | Web |
+| GET | `/state` | Admin | `{ claimed, completed, plexConfigured, tmdbConfigured, appUrl }`. | Web |
+| GET | `/servers` | Admin | Servers the owner owns on plex.tv: `{ servers: [{ name, machineIdentifier, connections: [{ uri, local, relay }] }] }`, local addresses first. No tokens. | Web |
+| POST | `/server` | Admin | `{ machineIdentifier, uri }`. `uri` must be one plex.tv lists for that server, and the server must answer `/identity` there; then its URL and access token are saved. Returns `{ name, uri }`. | Web |
+| POST | `/tmdb` | Admin | `{ apiKey }`. Checked against TMDB before saving. | Web |
+| POST | `/app-url` | Admin | `{ appUrl }` (http/https). Saved as the public address for email and push links. Returns `{ appUrl }` normalized. | Web |
+| POST | `/complete` | Admin | Marks setup complete. 400 until a Plex server and TMDB key are configured. | Web |
 
 ---
 
@@ -615,6 +633,7 @@ Poster/backdrop URLs returned by the API may be:
 
 ## Changelog / versioning
 
+- **2026-11-11** — **Additive: first-run setup (`/api/setup/*`).** Owner detection no longer needs `PLEX_SERVER_OWNER_*`: on a fresh install the first Plex sign-in claims ownership and admin, and the recorded owner skips the server-membership check on every login route. Existing installs (any user in the database) are marked set up by migration 195 and keep their current owner detection.
 - **2026-09-30** — **Additive: "downloaded but not found on Plex" flag.** `GET /api/movie-requests/downloading` items gain `putioTransfer.plexMissing` and `GET /api/tv-requests/episodes` items gain `putioTransferPlexMissing` (both boolean, always present on new servers; treat absence as `false`). It is `true` when put.io finished the transfer more than 2 hours ago but the request still is not on Plex — typically the wrong release was downloaded, so no detector will ever match it. Clients should stop rendering such an item as a completed download and let admins cancel/reset it. Not carried on SSE. Also behavioural: deleting an in-flight request, or cancelling one via `POST /api/putio/requests/:requestId/cancel`, now cancels its put.io transfer only once no other in-flight request (e.g. the rest of a season pack) still uses it — cancel previously cancelled the shared transfer outright.
 - **2026-08-20** — **NAS storage (`/api/nas-storage/*`) documented for the first time**, plus behavior fixes clients can rely on. `POST /snapshot`, `GET /overview?refresh=true` and `GET /current` now answer **409** when a scan is already running instead of starting a second concurrent filesystem walk (new: `GET /status` to query scan state). `nas:scan-start` is now broadcast **before** the walk rather than after it, so clients can drop guards against a late start event. `nas:scan-complete` — documented but never emitted — is now sent per library. `nas:scan-cancelled` goes to the scan's owner and canceller instead of every connected admin. The cached `/overview` now includes the `other` bucket and reports whole-filesystem usage rather than the alphabetically-first library's directory size.
 - **2026-08-19** — **PII fix (breaking for any client reading `requestorEmail`).** Removed the requestor's email address from every response reachable by a non-admin: `GET /api/movie-requests`, `GET /api/tv-requests`, and `GET /api/tv-requests/episodes` no longer emit `requestorEmail`, and the GraphQL `RequestUser` type no longer has an `email` field. These listings are unfiltered by design, so the email column let any authenticated user enumerate every other user's email. No rows were filtered and no other field changed — `requestedBy` (username) still identifies the requester, so "requested by someone else" badges are unaffected. PlexDrop never read the field; the web client only plumbed it into unused types. Self-scoped surfaces (`GET /api/movie-requests/user/:username`, the `POST /api/tv-requests` creation response) still return the caller's own email.

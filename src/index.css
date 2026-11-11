@@ -47,7 +47,7 @@ html, body {
   width: 100%;
   /* iOS PWA "status bar" area inherits from page background in some modes */
   background-color: #3f4245;
-  background-image: url('/plex/static/images/backgrounds/plex-auth-bg.png');
+  background-image: url('/static/images/backgrounds/plex-auth-bg.png');
   background-size: 100% 100%;
   background-attachment: fixed;
 }
@@ -55,7 +55,7 @@ html, body {
 /* Login page: use Plex pattern in safe areas for seamless transition */
 body.login-page-active {
   background-color: #3f4245 !important;
-  background-image: url('/plex/static/images/backgrounds/plex-auth-bg.png') !important;
+  background-image: url('/static/images/backgrounds/plex-auth-bg.png') !important;
   background-size: 100% 100% !important;
 }
 
@@ -248,7 +248,7 @@ body.login-page-active {
 }
 
 .login-background {
-  background-image: url('/plex/images/backgrounds/plex-request-bg.png');
+  background-image: url('/images/backgrounds/plex-request-bg.png');
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;

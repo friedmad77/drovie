@@ -11,6 +11,7 @@ import { DeletionConfirmModal } from './DeletionConfirmModal';
 import { ScoringConfigPanel } from './ScoringConfigPanel';
 import { BottomDrawer } from '../../../shared/components/ui/BottomDrawer';
 import { useUI } from '../../../shared/contexts/UIContext';
+import { appUrl } from '../../../shared/utils/basePath';
 
 interface MediaScore {
   id: number;
@@ -1816,7 +1817,7 @@ export const MediaScoresTab: React.FC<MediaScoresTabProps> = ({
                         <div className="text-white font-medium text-xs">
                           {item.tmdbId ? (
                             <a
-                              href={`/plex/${item.mediaType === 'movie' ? 'movie' : 'tv'}/${item.tmdbId}`}
+                              href={appUrl(`${item.mediaType === 'movie' ? 'movie' : 'tv'}/${item.tmdbId}`)}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="hover:text-plex-orange hover:underline transition-colors"

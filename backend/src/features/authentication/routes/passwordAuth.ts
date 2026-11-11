@@ -1,6 +1,7 @@
 import express from 'express';
 import plexAuthService from '../../plex/services/plexAuthService';
 import { authService } from '../services/authService';
+import { resolveServerOwner, ensureAdmin } from '../../setup/services/ownerService';
 
 import { createServiceLogger } from '../../../utils/logger';
 
@@ -34,31 +35,31 @@ router.post('/login', async (req, res) => {
         thumb: account.thumb
       };
 
-      const serverOwnerEmail = process.env.PLEX_SERVER_OWNER_EMAIL?.toLowerCase();
-      const serverOwnerUsername = process.env.PLEX_SERVER_OWNER_USERNAME?.toLowerCase();
-      const isServerOwner = serverOwnerEmail ?
-        plexUser.email?.toLowerCase() === serverOwnerEmail :
-        (serverOwnerUsername ? plexUser.username?.toLowerCase() === serverOwnerUsername : false);
+      const { isOwner: isServerOwner } = await resolveServerOwner(plexUser);
 
-      try {
-        const isAuthorized = await plexAuthService.isUserAuthorizedOnServer({
-          username: plexUser.username,
-          email: plexUser.email,
-          title: plexUser.title,
-          loginUsername: plexUser.username
-        });
+      // The owner always has access to their own server (and before the setup
+      // wizard picks a server there is nothing to check membership against).
+      if (!isServerOwner) {
+        try {
+          const isAuthorized = await plexAuthService.isUserAuthorizedOnServer({
+            username: plexUser.username,
+            email: plexUser.email,
+            title: plexUser.title,
+            loginUsername: plexUser.username
+          });
 
-        if (!isAuthorized) {
-          logger.info(`Access denied for token user ${plexUser.username} (${plexUser.email}) - not authorized on Plex server`);
-          return res.status(403).json({
-            error: 'Access denied. You do not have access to this Plex server. Please contact the server owner to request access.'
+          if (!isAuthorized) {
+            logger.info(`Access denied for token user ${plexUser.username} (${plexUser.email}) - not authorized on Plex server`);
+            return res.status(403).json({
+              error: 'Access denied. You do not have access to this Plex server. Please contact the server owner to request access.'
+            });
+          }
+        } catch (error) {
+          logger.error('Server authorization check failed:', error);
+          return res.status(500).json({
+            error: 'Unable to verify server access. Please try again later.'
           });
         }
-      } catch (error) {
-        logger.error('Server authorization check failed:', error);
-        return res.status(500).json({
-          error: 'Unable to verify server access. Please try again later.'
-        });
       }
 
       // Non-owners get their server-scoped token, matching the OAuth route.
@@ -70,7 +71,11 @@ router.post('/login', async (req, res) => {
         }
       }
 
-      const dbUser = await authService.upsertUserWithToken(plexUser, serverScopedToken, isServerOwner);
+      let dbUser = await authService.upsertUserWithToken(plexUser, serverScopedToken, isServerOwner);
+      if (isServerOwner && !dbUser.is_admin) {
+        await ensureAdmin(dbUser.id);
+        dbUser = { ...dbUser, is_admin: true };
+      }
       const jwtToken = authService.generateJwtToken(dbUser);
       const refreshToken = await authService.createRefreshTokenIfNeeded(rememberMe, dbUser.id, req);
 
@@ -104,16 +109,12 @@ router.post('/login', async (req, res) => {
 
     const { user, authToken } = authResult;
 
-    // Check server authorization - server owner is determined by Plex API or environment config
-    // SECURITY: Owner detection via environment variable rather than hardcoded values
-    const serverOwnerEmail = process.env.PLEX_SERVER_OWNER_EMAIL?.toLowerCase();
-    const serverOwnerUsername = process.env.PLEX_SERVER_OWNER_USERNAME?.toLowerCase();
-    const isServerOwner = serverOwnerEmail ?
-      (user.email?.toLowerCase() === serverOwnerEmail || username.toLowerCase() === serverOwnerEmail) :
-      (serverOwnerUsername ? username.toLowerCase() === serverOwnerUsername : false);
+    // Owner: PLEX_SERVER_OWNER_* override, the recorded owner, or the first
+    // sign-in on a fresh install (the setup-wizard claim).
+    const { isOwner: isServerOwner } = await resolveServerOwner(user, { loginUsername: username });
 
-    // Check if user is authorized on the Plex server
-    try {
+    // Check if user is authorized on the Plex server. The owner always is.
+    if (!isServerOwner) try {
       const isAuthorized = await plexAuthService.isUserAuthorizedOnServer({
         username: user.username,
         email: user.email,
@@ -137,7 +138,11 @@ router.post('/login', async (req, res) => {
     }
 
     // Use AuthService to handle user upsert
-    const dbUser = await authService.upsertUserWithToken(user, authToken, isServerOwner);
+    let dbUser = await authService.upsertUserWithToken(user, authToken, isServerOwner);
+    if (isServerOwner && !dbUser.is_admin) {
+      await ensureAdmin(dbUser.id);
+      dbUser = { ...dbUser, is_admin: true };
+    }
 
     // Generate JWT token
     const jwtToken = authService.generateJwtToken(dbUser);
