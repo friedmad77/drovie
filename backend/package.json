@@ -43,7 +43,7 @@
     "graphql-depth-limit": "^1.1.0",
     "graphql-query-complexity": "^1.1.0",
     "helmet": "^7.1.0",
-    "joi": "^17.13.8",
+    "joi": "^17.13.9",
     "jsonwebtoken": "^9.0.3",
     "morgan": "^1.12.1",
     "multer": "^2.4.0",
