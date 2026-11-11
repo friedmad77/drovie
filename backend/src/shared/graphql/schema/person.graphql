@@ -1,0 +1,230 @@
+# =============================================================================
+# Person GraphQL Schema
+# Phase 5: Person/Credits GraphQL Migration
+# =============================================================================
+# This schema provides typed queries for person data (actors, directors, crew),
+# their credits, and images. Uses personCacheService for efficient caching.
+# =============================================================================
+
+# =============================================================================
+# Enums
+# =============================================================================
+
+"""Gender representation from TMDB"""
+enum Gender {
+  NOT_SPECIFIED
+  FEMALE
+  MALE
+  NON_BINARY
+}
+
+"""What data to include in person response"""
+enum PersonInclude {
+  BIO
+  CREDITS
+  IMAGES
+}
+
+# =============================================================================
+# Person Types
+# =============================================================================
+
+"""A person (actor, director, crew member) from TMDB"""
+type Person {
+  """TMDB person ID"""
+  id: Int!
+  """Person's name"""
+  name: String!
+  """URL path to profile image"""
+  profilePath: String
+  """Department they're known for (Acting, Directing, etc.)"""
+  knownForDepartment: String
+  """Biography text"""
+  biography: String
+  """Birthday in YYYY-MM-DD format"""
+  birthday: String
+  """Death day in YYYY-MM-DD format (if deceased)"""
+  deathday: String
+  """Place of birth"""
+  placeOfBirth: String
+  """Popularity score from TMDB"""
+  popularity: Float
+  """Gender (0=not specified, 1=female, 2=male, 3=non-binary)"""
+  gender: Int
+  """Alternative names"""
+  alsoKnownAs: [String!]
+  """IMDB ID"""
+  imdbId: String
+  """Combined movie and TV credits"""
+  combinedCredits: PersonCredits
+  """Top notable works (generated from credits)"""
+  knownFor: [PersonCredit!]
+  """Profile images"""
+  images: PersonImages
+  """User's current explicit like/dislike mark for this person ('like' | 'dislike' | null)"""
+  userSignal: String
+}
+
+"""A credit entry for a person (movie or TV role)"""
+type PersonCredit {
+  """TMDB ID of the movie or TV show"""
+  id: Int!
+  """Movie title (for movies)"""
+  title: String
+  """TV show name (for TV shows)"""
+  name: String
+  """Type of media"""
+  mediaType: MediaType!
+  """Character name (for cast credits)"""
+  character: String
+  """Job title (for crew credits)"""
+  job: String
+  """Department (for crew credits)"""
+  department: String
+  """Poster image path"""
+  posterPath: String
+  """Backdrop image path"""
+  backdropPath: String
+  """Release date (for movies)"""
+  releaseDate: String
+  """First air date (for TV shows)"""
+  firstAirDate: String
+  """Original first air date before enrichment (for TV shows)"""
+  originalFirstAirDate: String
+  """TMDB vote average (0-10)"""
+  voteAverage: Float
+  """Number of votes"""
+  voteCount: Int
+  """Popularity score"""
+  popularity: Float
+  """Number of episodes appeared in (for TV)"""
+  episodeCount: Int
+  """Credit ID from TMDB"""
+  creditId: String
+  """Billing order (lower = more prominent)"""
+  order: Int
+  """Whether available on Plex"""
+  isAvailableOnPlex: Boolean
+  """Request status if requested"""
+  requestStatus: String
+}
+
+"""Combined credits (cast and crew roles)"""
+type PersonCredits {
+  """Acting/cast roles"""
+  cast: [PersonCredit!]!
+  """Crew positions"""
+  crew: [PersonCredit!]!
+}
+
+"""Profile images for a person"""
+type PersonImages {
+  """List of profile photos"""
+  profiles: [PersonImage!]!
+}
+
+"""A single profile image"""
+type PersonImage {
+  """Image file path"""
+  filePath: String!
+  """Aspect ratio"""
+  aspectRatio: Float
+  """Image height in pixels"""
+  height: Int
+  """Image width in pixels"""
+  width: Int
+  """Community vote average"""
+  voteAverage: Float
+  """Number of votes"""
+  voteCount: Int
+}
+
+# =============================================================================
+# Search Types
+# =============================================================================
+
+"""Person search result (abbreviated format)"""
+type PersonSearchResult {
+  """TMDB person ID"""
+  id: Int!
+  """Person's name"""
+  name: String!
+  """Profile image path"""
+  profilePath: String
+  """Department they're known for"""
+  knownForDepartment: String!
+  """Preview of notable works"""
+  knownFor: [PersonCredit!]!
+  """Popularity score"""
+  popularity: Float
+  """Gender"""
+  gender: Int
+}
+
+"""Paginated person search results"""
+type PersonSearchConnection {
+  """Search results"""
+  results: [PersonSearchResult!]!
+  """Current page number"""
+  page: Int!
+  """Total number of results"""
+  totalResults: Int!
+  """Total number of pages"""
+  totalPages: Int!
+}
+
+# =============================================================================
+# Input Types
+# =============================================================================
+
+"""Options for fetching person details"""
+input PersonDetailsInput {
+  """Which data to include (default: [BIO, CREDITS, IMAGES])"""
+  include: [PersonInclude!]
+  """Force refresh from TMDB (bypass cache)"""
+  forceRefresh: Boolean
+}
+
+"""Options for fetching enriched credits"""
+input EnrichedCreditsInput {
+  """Person's birth year (for filtering impossible credits)"""
+  birthYear: Int
+}
+
+# =============================================================================
+# Query Extensions
+# =============================================================================
+
+extend type Query {
+  """Get detailed information about a person"""
+  person(
+    """TMDB person ID"""
+    id: Int!
+    """Fetch options"""
+    options: PersonDetailsInput
+  ): Person @auth
+
+  """Get enriched credits with TV air date corrections"""
+  personEnrichedCredits(
+    """TMDB person ID"""
+    personId: Int!
+    """Options for enrichment"""
+    options: EnrichedCreditsInput
+  ): PersonCredits @auth
+
+  """Search for people by name"""
+  searchPeople(
+    """Search query"""
+    query: String!
+    """Page number (default: 1)"""
+    page: Int
+  ): PersonSearchConnection! @auth
+
+  """Get popular people"""
+  popularPeople(
+    """Page number (default: 1)"""
+    page: Int
+    """Force refresh from TMDB"""
+    forceRefresh: Boolean
+  ): [PersonSearchResult!]! @auth
+}

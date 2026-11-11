@@ -1,0 +1,623 @@
+# plex-request API (client contract)
+
+This document describes the REST API surface used by the web app and the PlexDrop tvOS client. The backend is the **source of truth**; when you change routes or response shapes, update this doc in the same PR.
+
+**Base URL**: Clients use a configurable base (e.g. `https://example.com/plex`). All paths below are relative to that base. The API is mounted at `/api`, so full paths are `{baseURL}/api/...`.
+
+**Auth**: Protected endpoints require `Authorization: Bearer <accessToken>`. Tokens are obtained via `/api/auth/login` or the Plex PIN flow. On 401, clients should attempt refresh via `/api/auth/refresh` (see Auth section).
+
+---
+
+## Health & config (no auth)
+
+| Method | Path | Description | Used by |
+|--------|------|-------------|---------|
+| GET | `/health` | Server health. Returns `{ status: "ok", timestamp }`. No `/api` prefix. | TV (server validation) |
+| GET | `/api/settings/public-ui` | Login-page UI config (e.g. login design). Returns `{ login_page_design? }`. | Web |
+| GET | `/api/settings/sentry/frontend` | Sentry DSN for frontend (if any). | Web |
+
+---
+
+## Auth
+
+Base path: **`/api/auth`**
+
+| Method | Path | Auth | Description | Used by |
+|--------|------|------|-------------|---------|
+| POST | `/login` | No | Login with `{ username, password, rememberMe? }` or `{ plexToken, rememberMe? }`. With `plexToken`, identity comes from plex.tv (any `username` is ignored) and the account must have access to the Plex server: invalid token → 401, not on the server → 403. Admin only for the configured owner. Returns `{ token, refreshToken?, user }`. | Web, TV (password fallback) |
+| GET | `/plex/pin` | No | Start Plex PIN flow. Returns `{ pinId, code, expiresIn }`. Show `code` (4-digit) to user. | Web, TV |
+| GET | `/plex/pin/:id` | No | Poll for PIN completion. Returns token payload when user completes sign-in on plex.tv. | Web, TV |
+| POST | `/refresh` | No | Refresh access token. Web: sends refresh in HTTP-only cookie. TV/non-browser: send `{ refreshToken }` in body if backend supports it; returns `{ token, refreshToken? }`. | Web, TV |
+| GET | `/me` | Bearer | Current user. Returns `{ id, username, email, role?, plexToken?, ... }`. | Web, TV |
+| POST | `/logout` | Bearer | Invalidate session/refresh token. | Web, TV |
+
+**TV client note**: If the backend only supports cookie-based refresh, add support for sending `refreshToken` in the request body for non-browser clients so the TV app can refresh without cookies.
+
+---
+
+## Settings (authenticated)
+
+| Method | Path | Auth | Description | Used by |
+|--------|------|------|-------------|---------|
+| GET | `/api/settings/public` | Bearer | UI feature toggles (which homepage sections are enabled). Returns `{ sectionId: boolean, ... }`. No sensitive keys. | Web, TV |
+
+---
+
+## Movie requests
+
+Base path: **`/api/movie-requests`**
+
+| Method | Path | Auth | Description | Used by |
+|--------|------|------|-------------|---------|
+| GET | `/` | Bearer | List **all** requests from **all** users. Not admin-gated and not scoped to the caller — every authenticated client sees every user's requests (this is what powers "requested by someone else" badges). Query: `status`, etc. Returns `{ requests: MovieRequest[] }` or array. | Web, TV |
+| GET | `/user/:username` | Bearer | List requests for a user. Scoped: **403** unless the caller is `:username` or an admin. Returns array of `MovieRequest`. | Web, TV |
+| POST | `/` | Bearer | Create request. Body: `{ tmdbId, title, year?, ... }`. Returns `MovieRequest`. | Web, TV |
+| PATCH | `/:id/status` | Bearer | Update status. Body: `{ status }` (e.g. approved, rejected, available). Admin only for approve/reject. | Web, TV (admin) |
+| PATCH | `/:id/screener` | Bearer | Set the screener quality flag. Body: `{ isScreener: boolean }`. Admin only. Returns `{ message, isScreener }`. **400** if `isScreener` is not a boolean. | Web (admin) |
+| POST | `/:id/download` | Bearer | Start a Put.io download. Body: `{ magnetUri, torrentTitle? }`. When `torrentTitle` indicates a screener (e.g. contains `SCREENER`/`DVDSCR`), the request's `isScreener` flag is set automatically. Admin only. | Web (admin) |
+| DELETE | `/:id` | Bearer | Delete request. Admin only. | Web, TV (admin) |
+| GET | `/downloading` | Bearer | List requests currently downloading. | Web, TV |
+
+**MovieRequest** (typical fields): `id`, `tmdbId`, `title`, `year`, `status`, `requestedBy`, `createdAt`, `updatedAt`, `notes?`, `plexRatingKey?` (if available), `isScreener` (boolean — the acquired copy is a lower-quality screener; admin-set or auto-detected from the torrent title).
+
+> **No requestor email in list responses.** Because the listings above are unfiltered, they must never carry the requestor's email address — otherwise any authenticated user could enumerate every household member's email. `requestorEmail` was removed from `GET /` (and from both `/api/tv-requests` listings) on 2026-08-19. Identify a requester by `requestedBy` (username) instead. The `requestor_email` column is still stored and is still used server-side to send availability notifications; it is simply never serialized to a client. Regression guards: `backend/src/features/requests/routes/__tests__/requestsPiiLeak.test.ts` and `backend/src/features/tv-shows/routes/__tests__/tvRequestsPiiLeak.test.ts`.
+
+---
+
+## Put.io transfers
+
+Base path: **`/api/putio`**. All endpoints require Bearer auth and admin.
+
+| Method | Path | Auth | Description | Used by |
+|--------|------|------|-------------|---------|
+| POST | `/requests/:requestId/add` | Bearer (admin) | Add a torrent/magnet to Put.io and link it to a movie request (status → `acquiring`). Body: `{ url, torrentTitle? }`. `torrentTitle` is **optional**; when provided it drives screener auto-detection. When omitted, the server falls back to Put.io's resolved transfer name. Either way the request's `isScreener` flag is set/cleared two-way (a no-op when no usable title is available, preserving a manual admin flag). | Web (admin), PlexDrop (url-only) |
+
+PlexDrop currently posts only `{ url }`; the transfer-name fallback means downloads from the native client still auto-flag screeners without a client change. Passing `torrentTitle` makes detection more reliable.
+
+---
+
+### GET /api/processor/status
+
+Admin only. Cached snapshot of the put.io processor (`putio-statusd`).
+
+Always returns 200. An unreachable daemon is a missing view, not an error —
+branch on `reachable`, and never treat `reachable: false` as a download problem.
+
+| Field | Type | Notes |
+|---|---|---|
+| `reachable` | boolean | False when the daemon is down, booting, or not installed |
+| `unreachableReason` | `"refused" \| "timeout" \| "no_reading" \| "bad_response" \| null` | |
+| `snapshotAgeMs` | number \| null | Age of `status`; null if never read |
+| `status` | PutioStatus \| null | Last **good** reading, retained across failures |
+
+`status` mirrors `STATUS_API.md` schema 1. Fields are added upstream without a
+schema bump, so treat unknown fields as ignorable.
+
+---
+
+## Follows ("+1" tracking)
+
+Base path: **`/api/follows`**. All endpoints require Bearer auth.
+
+Users can follow another user's active request to express interest without creating a duplicate request. A follow is scoped to a `contentType` (`movie` or `show`) and a `mediaId` (TMDB id).
+
+| Method | Path | Auth | Description | Used by |
+|--------|------|------|-------------|---------|
+| POST | `/:contentType/:mediaId` | Bearer | Follow another user's request. `contentType` = `movie`\|`show`, `mediaId` = TMDB id. Idempotent (duplicate follows silently ignored). Returns `{ following: true, followerCount }`. **400** if `contentType` or `mediaId` is invalid. **409** if no active, non-rejected request by another user exists for that title. | Web |
+| DELETE | `/:contentType/:mediaId` | Bearer | Stop following. Removes only the caller's follow — never cancels the underlying request. Returns `{ following: false, followerCount }`. **400** if `contentType` or `mediaId` is invalid. | Web |
+| GET | `/` | Bearer | List the caller's follows. Returns `[{ contentType, mediaId }]`. | Web |
+| GET | `/requests` | Bearer | The caller's followed titles joined to their request data, for the "My Requests" tab. Returns `{ movies: [MovieRequest], shows: [TVShowRequest] }` — each item shaped like the respective list endpoint, with `isFollowedByMe: true` and `followerCount`. Movies use the canonical (earliest non-rejected) request per tmdb id; shows use the furthest-along aggregate status across episode requests. Follows whose underlying request no longer exists are omitted. | iOS |
+
+`GET /api/movie-requests` responses now include two additional fields on each item:
+
+- `isFollowedByMe: boolean` — whether the authenticated caller follows this title.
+- `followerCount: number` — total number of users following this title.
+
+`GET /api/movie-requests/newly-available` now also surfaces followed titles that became available (i.e. `available_notified_at` is set on the follow row) and that the caller has not yet acknowledged. `POST /api/movie-requests/newly-available/ack` stamps `acknowledged_at` on those follow rows so they do not resurface on the next call.
+
+---
+
+## Movies (discovery, search, detail)
+
+Base path: **`/api/movies`**
+
+### Discovery (shelves)
+
+| Method | Path | Auth | Description | Used by |
+|--------|------|------|-------------|---------|
+| GET | `/trending/week` | No | Trending movies (TMDB). Returns array of movie objects. | Web, TV |
+| GET | `/streaming` | No | Streaming / in-theaters style list (Trakt + TMDB). Returns array. | Web, TV |
+| GET | `/now-playing` | No | Now playing in theaters. Returns array. | Web, TV |
+| GET | `/person/popular` | No for the cached page 1; **`page>1` and `refresh=true` require auth** | Popular people shelf. Query: `page?` (1–50, default 1), `refresh?=true`. Returns an array of `{ id, name, profile_path, known_for_department, popularity }`. Quality-filtered (drops people with no profile image, flagged adult, or fewer than **two** *notable* named credits — each credit must clear the app-wide foreign-language notability gate, so performers known only for low-profile non-English titles are excluded while ones known for widely-rated foreign titles are kept; two are required because TMDB ranks this endpoint by search traffic, and a single qualifying credit let performers through on an incidental bit part in one famous film) and back-filled toward 20 per page; `known_for_department` is always present (defaults to `"Acting"`). **Fewer than 20 (even 0) is a normal response** — a tight notability threshold or a partly-failed upstream fetch both shorten the shelf, so clients must not treat a short or empty array as an error. Pages map to non-overlapping TMDB windows, so consecutive pages don't repeat people. **Only page 1 is cached.** Both `page>1` and `refresh=true` therefore skip the cache and force a 5-page TMDB fan-out, and both require a bearer token; anonymous callers can read the cached page-1 shelf (`page` absent, `page=1`, or any unparseable/out-of-range value that resolves to 1). Concurrent cold requests for the same page are collapsed into a single upstream fetch. Upstream TMDB throttling surfaces as `429` **with a `Retry-After` header**; upstream 5xx surfaces as `503` (no `Retry-After`). | Web, TV |
+| GET | `/discover` | No | Discover with query params (e.g. genre, year). Returns `{ results }`. | Web, TV |
+
+### Search
+
+| Method | Path | Auth | Description | Used by |
+|--------|------|------|-------------|---------|
+| GET | `/search` | No | Search. Query: `query`, `page?`. Returns TMDB search response shape. | Web, TV |
+| GET | `/search/fast` | No | Fast search. Query: `query`, `page?`. | Web, TV |
+
+### Detail & enrich
+
+| Method | Path | Auth | Description | Used by |
+|--------|------|------|-------------|---------|
+| GET | `/:id` | No | Movie by TMDB id. Basic details. | Web, TV |
+| GET | `/enrich/:movieId` | Bearer | Enriched movie (Plex availability, backdrop, clearLogo, cast, etc.). Used for detail screen. | Web, TV |
+| GET | `/:id/credits` | No | Cast and crew. | Web, TV |
+| GET | `/:id/similar` | No | Similar movies. | Web, TV |
+| GET | `/:id/recommendations` | No | Recommendations. | Web, TV |
+
+**Enrich response** (key fields): TMDB fields plus `onPlex`, `plexRatingKey?`, `backdropPath`, `posterPath`, `backdropSquare?`, `clearLogo?`, `ultrablurColors?`, cast, crew, etc. Including `plexRatingKey` in list/detail responses avoids an extra lookup for playback.
+
+`vote_average` and `popularity` are always present and numeric (`0` when TMDB has no votes yet). They carry the **live** TMDB values, which is deliberate: `requests.vote_average` is a snapshot frozen at request-creation time, so a title requested before release keeps that moment's genuine `0`. Clients that merge enrichment over a stored request object should let these fields win. `rotten_tomatoes` is intentionally **absent** here — fetch it from `/enrich/:movieId/rotten-tomatoes`.
+
+`ultrablurColors` (if present): `{ topLeft, topRight, bottomLeft, bottomRight }` — hex color strings for mesh gradient backgrounds. Source is Plex UltraBlur API when the movie is on Plex; falls back to server-side dominant-color extraction from the TMDB backdrop image for non-Plex movies.
+
+---
+
+## Plex (URLs & streaming)
+
+Base path: **`/api/plex`**
+
+| Method | Path | Auth | Description | Used by |
+|--------|------|------|-------------|---------|
+| GET | `/movie-url` | Bearer | Query: `title`, `year?`. Returns `{ url }` (Plex deep link or app URL) for a movie. | Web, TV ("Open in Plex") |
+| GET | `/tvshow-url` | Bearer | Query: `title`, `year?`. Returns `{ url }` for a TV show. | Web, TV |
+| GET | `/tvseason-url` | Bearer | Query: `title`, `year?`, `season`. Returns `{ url }`. | Web, TV |
+| GET | `/status` | Bearer | Plex server connection status. | Web, TV |
+
+### In-app streaming
+
+Base path: **`/api/plex/stream`**
+
+| Method | Path | Auth | Description | Used by |
+|--------|------|------|-------------|---------|
+| GET | `/enabled` | Bearer | Check if in-app streaming is enabled. Returns `{ enabled: boolean }`. | Web, TV |
+| POST | `/session` | Bearer | Create stream session. Body: `{ ratingKey, quality? }`. Returns `{ sessionId, streamUrl, duration, resumeOffset, hasPreviewThumbnails, subtitles?, audioTracks? }`. `streamUrl` is relative (e.g. `/api/plex/stream/proxy/{sessionId}/master.m3u8`). Client builds full URL as `baseURL + streamUrl` and passes Bearer token if required. | Web, TV |
+
+---
+
+## Server-Sent Events (SSE)
+
+| Method | Path | Auth | Description | Used by |
+|--------|------|------|-------------|---------|
+| GET | `/api/sse/events` | Query `token` | SSE stream. Query param: `token=<accessToken>`. Events: `connected`, `request:changed`, `transfer:progress`, `transfer:stalled`, `transfer:resumed`, `heartbeat`. | Web (TV: optional, or polling fallback) |
+
+**`request:changed` payload:** `{ changeType: 'add'|'update'|'delete', requestId: string, tmdbId?: number, previousStatus?: string, newStatus?: string, title?: string, contentType?: 'movie'|'episode', source?: string, timestamp: number }`. `tmdbId` is included on availability broadcasts (e.g. `newStatus: 'available'`); the web client uses it to patch its movie-enrichment cache in place so an already-open tab reflects a Plex availability flip without a reload.
+
+`PATCH /api/tv-requests/:id/status` cascades one status across every episode row of a show and emits a **single** event for the whole cascade (`source: 'TVStatusPatch'`, `contentType: 'episode'`), not one per episode — `request:changed` subscribers refetch unconditionally, so a per-episode fan-out would multiply one admin action into N refetches. On this event `requestId` is a handle, not an identity: it is an arbitrary member of the transitioned set, and unrelated to the id carried by the availability email/push. `previousStatus` is omitted, since the cascaded episodes may each have started from a different status.
+
+### `transfer:progress` / `transfer:stalled` / `transfer:resumed`
+
+All three carry the **same** payload shape. `transfer:stalled` and `transfer:resumed`
+are emitted on the transition only; `transfer:progress` covers every other update.
+Unlike most of this API these payloads are **camelCase on the wire** — they are
+broadcast verbatim, with no snake_case conversion.
+
+| Field | Type | Notes |
+|---|---|---|
+| `requestId` | string | |
+| `title` | string | |
+| `transferId` | number | put.io transfer id |
+| `status` | string | Raw put.io status (`DOWNLOADING`, `COMPLETING`, `COMPLETED`, …) |
+| `progress` | number | put.io download percent, 0-100 |
+| `completionProgress` | number \| null | put.io's post-download "Finishing" percent |
+| `speed` | number | put.io download speed, bytes/sec |
+| `eta` | number \| null | seconds |
+| `isStalled` | boolean | |
+| `stalledSince` | number \| null | epoch ms |
+| `timestamp` | number | epoch ms |
+
+#### Final-mile fields (added 2026-08)
+
+All fields below are **optional and additive** (added 2026-08). Older servers
+omit them; clients must tolerate their absence. `localSpeed` and `localEta` are
+`null` for the ENTIRE `library_copy` stage by design — a large file can sit
+there for minutes and is not stalled.
+
+| Field | Type |
+|---|---|
+| `stage` | `"putio_download" \| "putio_finalize" \| "library_download" \| "library_copy" \| "plex_scan"` |
+| `localProgress` | number \| null |
+| `localSpeed` | number \| null |
+| `localEta` | number \| null |
+| `localBytesDone` | number \| null |
+| `localSizeBytes` | number \| null |
+| `processorStale` | boolean |
+
+They are populated from the optional `putio-plex-processor` status daemon.
+
+**When that daemon is unreachable or never installed, or when the
+`processor_status_enabled` kill switch is off, NONE of these fields are emitted
+at all** — the event carries only the base payload above. Clients must key off
+`stage` being *present* to decide whether to show final-mile UI, and fall back
+to put.io-only progress when it is absent. Emitting them with placeholder values
+would put every deployment without a processor into a permanent "stale" state.
+
+When the daemon is reachable but the transfer cannot be correlated to a request,
+the fields ARE emitted: `stage` falls back to the put.io-only derivation and the
+`local*` fields are `null`. `processorStale: true` means the reading is stale or
+errored — display it, but flag it.
+
+`localSpeed`/`localEta` are `null` for the whole put.io phase (rclone has not
+started), so a client rendering a stage UI should fall back to the base
+payload's `speed`/`eta` while `stage` is `putio_download` or `putio_finalize`.
+It must NOT do so for `library_copy`, which genuinely reports neither.
+
+**These fields also gate when a request flips to `available`.** Once put.io
+reports `COMPLETED`, the flip is held until the processor confirms the file
+landed on the media share, or until `processor_landing_timeout_minutes`
+(default 30) elapses. Every degraded path — feature disabled, daemon
+unreachable, transfer uncorrelated, valve expired — flips immediately, exactly
+as before the feature existed. The flip can be delayed, never blocked.
+
+**Granularity rule for new `request:changed` emitters:** one event per user action, not one per row. Fan out per row only when a consumer keys off `requestId` — today exactly one does (`useBulkProgress`, gated on `source === 'BulkTransfer'`).
+
+---
+
+## NAS storage (admin)
+
+Base path: **`/api/nas-storage`**. Every endpoint requires Bearer auth **and** admin role. Used by the web admin NAS Storage page and PlexDrop's admin NAS Storage screen.
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/current` | Live per-library metrics. Walks the filesystem — slow, and **409** if a scan is running. Returns `[{ libraryPath, libraryType, totalBytes, usedBytes, freeBytes, totalGB, usedGB, freeGB, usedPercentage, fileCount }]` (byte fields are strings; they exceed `Number.MAX_SAFE_INTEGER` well before a real NAS does). |
+| GET | `/overview` | Combined filesystem + per-library breakdown. Query: `refresh=true` forces a live walk (**409** if a scan is running); default reads the last snapshot. Returns `{ filesystem: { totalBytes, usedBytes, freeBytes, totalGB, usedGB, freeGB, usedPercentage }, libraries: [{ libraryType, libraryPath, directoryBytes, directoryGB, fileCount }], lastUpdated: string\|null, fromCache: boolean }`. |
+| GET | `/status` | Is a scan running? Returns `{ running: boolean, startedAt: string\|null, libraryType: 'movies'\|'tv'\|'other'\|null, trigger: 'manual'\|'scheduler'\|null }`. |
+| GET | `/snapshots` | Historical snapshots for charting. Query: `days` (default 30). Returns `{ "<libraryPath>": [snapshot, ...] }`, keyed by path, **including the `other` bucket**. |
+| GET | `/trends` | Trend series for one library. Query: `libraryPath` (**required**, 400 without it), `days` (default 90). Returns `[{ date, used_bytes, free_bytes, file_count }]`. |
+| POST | `/snapshot` | Start a scan. **202** `{ message, timestamp, status: 'started' }`, or **409** `{ error, scan }` where `scan` is the `GET /status` shape. Progress arrives over SSE. |
+| POST | `/cancel` | Cancel the running scan. Returns `{ success: true, message }`. |
+
+### One scan at a time
+
+Every filesystem walk — `POST /snapshot`, `GET /overview?refresh=true`, and `GET /current` — shares a single scan slot and answers **409** when it is taken. Concurrent walks interleave their `nas:scan-progress` events on one SSE stream with no way to tell them apart, so a client must treat 409 as an expected outcome — not an error — and fall back to following the in-flight scan. The scheduler's periodic snapshot skips silently when the slot is busy.
+
+A client that connects or reconnects mid-scan should call `GET /status` rather than inferring scan state from whichever event arrives first.
+
+### SSE events
+
+Broadcast to **the admin who started the scan only** (via `broadcastToUser`), on the shared `/api/sse/events` stream. A scheduler-triggered scan has no owner and emits no events.
+
+| Event | Payload | When |
+|-------|---------|------|
+| `nas:scan-start` | `{ libraries: ('movies'\|'tv'\|'other')[], timestamp }` | Before the walk begins. Names the libraries the scan will cover. |
+| `nas:scan-progress` | `{ libraryType, filesScanned, bytesScanned, sizeGB, currentPath, timestamp }` | Every 500 files or 1s, whichever comes first. Sampled — totals are partial. |
+| `nas:scan-complete` | `{ libraryType, filesScanned, bytesScanned, sizeGB, timestamp }` | One library finished. Totals are **final**, and `currentPath` is **absent** — that absence is how clients mark a library done. |
+| `nas:scan-finished` | `{ timestamp }` | All libraries done. Also emitted when a scan fails, so a client is never stranded mid-scan; not emitted after a cancellation. |
+| `nas:scan-cancelled` | `{ timestamp, message }` | Scan cancelled. Sent to the scan's owner and to whoever cancelled it. |
+
+**Ordering is guaranteed**: `scan-start` precedes every `scan-progress`/`scan-complete` for that scan, and `scan-finished` is last. Clients do not need to defend against a start event arriving late.
+
+**`filesystem.usedBytes` is derived, not `statvfs`.** Both the live and cached paths report it as *configured capacity* (`nas_total_capacity_gb`) minus the sum of every library's directory size — Docker cannot read NAS stats via `df` on the deployment host. It therefore does not count anything on the volume outside the configured library paths.
+
+---
+
+## Personalization (PlexDrop Phase 3)
+
+Base path: **`/api/taste`**. All endpoints require Bearer auth. See [`docs/specs/2026-04-19-personalization-backend.md`](specs/2026-04-19-personalization-backend.md) for the full design.
+
+| Method | Path | Body / Query | Returns | Used by |
+|--------|------|-------------|---------|---------|
+| POST   | `/signals` | `{ signals: TasteSignal[] }` (max 100/req) | `{ accepted: number }` | TV/iOS (taste capture) |
+| DELETE | `/signals/:tmdbId` | Query `?mediaType=movie\|tv` (default `movie`), optional `?kind=like\|dislike\|...` | `{ deleted: number }` | TV/iOS (undo like / mark; granular when `kind` provided) |
+| GET    | `/explicit-marks` | Query `?mediaType=movie\|tv` (default `movie`) | `{ likedTmdbIds: number[], dislikedTmdbIds: number[] }` | TV/iOS (hydrate per-title icon state on launch) |
+| GET    | `/preferences` | — | `{ mutedGenreIds, boostedGenreIds, personalizationEnabled, availableGenres: { id, name }[] }` | TV/iOS (Settings) |
+| PATCH  | `/preferences` | Partial `{ mutedGenreIds?, boostedGenreIds?, personalizationEnabled? }` | Same as GET | TV/iOS (Settings save) |
+| GET    | `/survey/next` | — | `{ pair: SurveyPair \| null }` (null when pool exhausted) | Web/iOS (legacy — prefer `/survey/pairs`) |
+| GET    | `/survey/pairs` | Query `?count=N` (1-20, default 10) | `{ pairs: SurveyPair[], strategy: 'coverage' \| 'gap-fill', poolExhausted: boolean }` | iOS (batched cold-start onboarding) |
+| POST   | `/survey/respond` | `{ pickedTmdbId, droppedTmdbId, mediaType?: 'movie' \| 'tv' }` (default `movie`) | `{ accepted: true }` | Web/iOS (legacy — prefer `/survey/respond-batch`) |
+| POST   | `/survey/respond-batch` | `{ responses: Array<{ pickedTmdbId, droppedTmdbId, mediaType?: 'movie' \| 'tv' }> }` (max 20) | `{ accepted: number }` | iOS (record full session in one POST) |
+| GET    | `/survey/status` | — | `{ lastPairSeenAt: string \| null }` | Web/iOS (telemetry) |
+| GET    | `/directors` | Query `?limit=N` (1-12, default 12) | `RecommendedDirectorsResponse` | Web/iOS (directors you likely like) |
+
+`TasteSignal`:
+
+```ts
+{
+  tmdbId: number;
+  mediaType: 'movie' | 'tv';
+  kind: 'like' | 'dislike' | 'watched' | 'abandoned'
+      | 'requested' | 'request_cancelled'
+      | 'watchlist_add' | 'watchlist_remove'
+      | 'this_or_that_pick' | 'this_or_that_drop';
+  source: 'explicit' | 'implicit' | 'survey';
+  weight: number;       // -1.0 … +1.0; server clamps defensively
+  occurredAt?: string;  // ISO 8601; defaults to NOW() when omitted
+}
+```
+
+`POST /signals` is rate-limited to 100 requests / 1 minute per authenticated user (in addition to the global `/api` limiter). Batches of up to 100 signals per request.
+
+`SurveyPair`:
+
+```ts
+interface SurveyCard {
+  tmdbId: number;
+  title: string;
+  posterPath: string | null;  // TMDB path; clients prepend image base URL
+  releaseDate: string | null; // YYYY-MM-DD
+  overview: string;
+  popularity: number;
+  genreIds: number[];         // TMDB genre IDs; clients may render a chip
+}
+
+interface SurveyPair { a: SurveyCard; b: SurveyCard; }
+```
+
+`POST /survey/respond` writes two `taste_signals` rows in one batch: `{ kind: 'this_or_that_pick', weight: 0.4, source: 'survey' }` for the picked title and `{ kind: 'this_or_that_drop', weight: -0.1, source: 'survey' }` for the dropped one. The pool is sourced from TMDB popular movies (vote_count ≥ 200, non-adult, has poster) excluding any title the user already has a signal on. There is no per-session or per-week cap — clients call `/survey/next` again after each response to advance.
+
+### Batched survey (preferred for iOS)
+
+`GET /survey/pairs?count=N` returns `count` pairs in a single round-trip (capped at 20). The pairs are pairwise-disjoint within the batch — no title appears twice. The response carries the strategy the server used so clients can adjust onboarding copy:
+
+- `strategy: 'coverage'` — user has fewer than 10 total signals. Pairs span maximally-different primary genres (e.g. Action ↔ Romance, Horror ↔ Family, Sci-Fi ↔ Documentary) so each tap resolves a distinct corner of the taste space.
+- `strategy: 'gap-fill'` — user has 10+ signals. Pairs are drawn from genres where the user's vector still has the least signal, sharpening rather than re-confirming.
+
+`poolExhausted: true` when the server returned fewer pairs than requested (typically because the user has signaled on most popular titles); clients should hide the survey UI when exhausted.
+
+`POST /survey/respond-batch` accepts the entire onboarding session in one call:
+
+```ts
+{
+  responses: Array<{
+    pickedTmdbId: number;
+    droppedTmdbId: number;
+    mediaType?: 'movie' | 'tv';  // default 'movie'
+  }>;  // 1..20 items
+}
+```
+
+Writes all signals in a single transaction (one cache invalidation, one rate-limit credit). Returns `{ accepted: number }` — the count of pairs accepted, equal to `responses.length` on success.
+
+### Recommended directors
+
+`GET /directors` returns directors the caller likely likes, inferred from their positive taste signals (watched / like / requested / watchlist_add / this_or_that_pick) on the titles each director worked on, with recency decay applied. Explicit director thumbs are layered on top: a thumbs-down excludes the director; a thumbs-up boosts their rank. Read-only.
+
+```ts
+interface RecommendedDirectorsResponse {
+  directors: RecommendedDirector[];
+  generatedAt: string;                 // ISO
+}
+
+interface RecommendedDirector {
+  tmdbId: number;                      // TMDB person id
+  name: string;
+  profilePath: string | null;         // TMDB path; clients prepend image base URL
+  score: number;                       // ranking score (decayed signal sum + thumb boost)
+  titleCount: number;                  // # of the user's positive titles this director worked on
+  titles: Array<{                      // up to 5 representative titles, highest weight first
+    tmdbId: number;
+    mediaType: 'movie' | 'tv';
+    title: string;
+    posterPath: string | null;
+  }>;
+  thumb: 'up' | 'down' | null;         // the user's current explicit mark on this director
+}
+```
+
+**Thumbs up/down on a director reuse the existing signal pipeline — there is no dedicated thumb endpoint.** A director is a TMDB person, so the client toggles one exactly like an actor:
+
+- **Set:** `POST /signals` with `{ signals: [{ tmdbId: <directorId>, mediaType: 'person', kind: 'like' | 'dislike', source: 'explicit', weight: 1 | -1 }] }`. The server enforces like/dislike mutual exclusion atomically.
+- **Clear:** `DELETE /signals/:directorId?mediaType=person` (optionally `&kind=like|dislike`).
+- **Hydrate:** the current mark is echoed on each director here as `thumb`; for a standalone check use `GET /explicit-marks?mediaType=person`.
+
+A director the user explicitly likes who also directed films they've enjoyed surfaces as a `because-you-like-director` shelf in `/api/discover/for-you`.
+
+### Personalized discovery
+
+| Method | Path | Body / Query | Returns |
+|--------|------|-------------|---------|
+| GET | `/api/discover/for-you` | Query `?limit=10` (1-50) | `ForYouResponse` |
+
+```ts
+interface ForYouResponse {
+  sections: PersonalizedSection[];   // 0..limit Band-2 shelves
+  tasteDriver?: string | null;       // one-line "why these?", e.g. "These picks lean Action, Thriller, and Drama."
+  promptSurvey: boolean;             // true when user has < 5 signals OR personalization disabled
+  generatedAt: string;               // ISO; for client cache freshness display
+}
+
+interface PersonalizedSection {
+  id: string;                        // unique per shelf, e.g. "for-you:because-watched:550"
+  title: string;                     // human-readable, e.g. "Because you watched Fight Club"
+  type: 'media';
+  source: string;                    // generator name; for telemetry
+  items: unknown[];                  // enriched Movie[] same shape as /api/discover/sections
+}
+```
+
+Generators: `because-watched`, `because-liked`, `because-requested`, `because-watched-tv`, `because-you-like` (actor), `because-you-like-director`, `inferred-person`, `top-genre`, `coming-soon`, `recently-available`. When a user has at least one positive signal but no generator produces a shelf above the 6-item minimum, the server injects a single `trending-in-top-genre` fallback so iOS never renders an empty Band 2 alongside the survey CTA. Server caches per-user for 6h; the cache is invalidated automatically when the user writes a new taste signal (including survey pick/drop responses).
+
+`tasteDriver` is a single sentence naming the user's top 3 scoring genres, built by `tasteDriverService`. It is null when personalization is off, the user has no signals, or no genre scores above zero. Web renders it inline as the label of the "View profile →" bar above the shelves; it replaced an earlier `insights: ForYouInsight[]` array of three cards, two of which described the recommender rather than the user's taste. No native client consumed `insights`.
+
+---
+
+## TV requests
+
+Base path: **`/api/tv-requests`**
+
+| Method | Path | Auth | Description | Used by |
+|--------|------|------|-------------|---------|
+| GET | `/` | Bearer | List **all** TV requests from **all** users, grouped by show with an aggregated status. Not admin-gated and not scoped to the caller. | Web, TV |
+| GET | `/episodes` | Bearer | List **all** TV requests from **all** users as individual episode rows (for per-episode torrent availability). Not admin-gated and not scoped to the caller. | Web, TV |
+
+Neither listing returns `requestorEmail` — see the note under [Movie requests](#movie-requests). Use `requestedBy` (username).
+
+---
+
+## TV shows (Phase 2+ for PlexDrop)
+
+Base path: **`/api/tv`** (or under tv-shows routes). Key endpoints used by web: trending, streaming, show detail, enrich, season/episode list, watch status. Document in this file when PlexDrop adds TV support.
+
+| Method | Path | Auth | Description | Used by |
+|--------|------|------|-------------|---------|
+| GET | `/search` | No | TV show search via TMDB. Query: `query`, `page?`, `first_air_date_year?`. Each result now carries `isAvailableOnPlex` and `isManualOverride` (mirrors `/api/movies/search`). | Web, TV (PlexDrop iOS) |
+| GET | `/enrich/:tvShowId` | Bearer | Enriched TV show (Plex availability, seasons/episodes, cast, ratings, etc.). Used for the show detail screen. | Web, TV (PlexDrop iOS) |
+
+**`/enrich/:tvShowId` availability fields**:
+- `isAvailableOnPlex: boolean` — the show *exists* on Plex (at least one episode present). Does **not** imply completeness.
+- `fullyAvailableOnPlex: boolean` — `true` iff **every aired episode of every non-specials season** (`season_number > 0`) is on Plex. Specials (season 0) are excluded; future/unaired seasons don't count against it. Computed conservatively from TMDB season `episode_count` vs. Plex's available-episode count per started season, so a currently-airing show reads `false` until its library is caught up to TMDB's full episode list. Returns `false` whenever Plex availability can't be resolved (fail safe). Lets the client show a **Play** CTA instead of **Request** when `true`.
+
+---
+
+## Federated search (PlexDrop iOS Phase 2)
+
+Base path: **`/api/search`**
+
+A single endpoint that fans out to TMDB movie + TV + person search in parallel and overlays Plex availability + per-user state. Designed for the iOS Search tab so the client can hit one endpoint per keystroke instead of merging three. See PlexDrop spec `docs/specs/2026-04-25-ios-search-design.md`.
+
+| Method | Path | Auth | Description | Used by |
+|--------|------|------|-------------|---------|
+| GET | `/` | Optional Bearer | Federated search. Query: `query` (≥2 chars, required), `page?` (default 1). With a Bearer token, results carry the user's `isRequested` overlay; without it, that field is always `false`. | TV (PlexDrop iOS) |
+
+**Response shape**:
+
+```json
+{
+  "people": [
+    { "id": 500, "name": "Tom Cruise", "profile_path": "https://image.tmdb.org/t/p/w185/...", "known_for_department": "Acting", "popularity": 89.2 }
+  ],
+  "results": [
+    {
+      "id": 603,
+      "media_type": "movie",
+      "title": "The Matrix",
+      "overview": "...",
+      "poster_path": "https://image.tmdb.org/t/p/w500/...",
+      "backdrop_path": "https://image.tmdb.org/t/p/original/...",
+      "release_date": "1999-03-31",
+      "vote_average": 8.2,
+      "genre_ids": [28, 878],
+      "popularity": 87.4,
+      "isAvailableOnPlex": true,
+      "isManualOverride": false,
+      "isRequested": false
+    }
+  ],
+  "page": 1,
+  "total_pages": 5,
+  "total_results": 87
+}
+```
+
+**Notes**:
+- `people` is populated only on `page = 1` (top 8 by popularity); subsequent pages return `[]`.
+- `results` mixes movies and TV; the discriminator is `media_type`.
+- TV items use `release_date` for the show's `first_air_date` so the client can render movies + TV with shared code.
+- Rotten Tomatoes scores and content ratings are **not** included in this endpoint to keep latency low — clients should fetch them lazily via the detail/enrich endpoints when the user opens a card.
+- `isRequested` overlay covers movies only in v1. TV requests live in a separate table and are deferred.
+- `isOnWatchlist` is **not** overlaid. Plex watchlist is fetched live per user and is too expensive on every search; clients can intersect against `/api/movies/plex/watchlist` if they want it locally.
+
+---
+
+## Notifications
+
+Push notifications are delivered via Web Push (browsers) and APNs (PlexDrop iOS / tvOS). Both channels share a single payload contract and a single per-user preferences row.
+
+### Preferences endpoint
+
+Base path: **`/api/user`**. Requires Bearer auth.
+
+| Method | Path | Body | Returns | Notes |
+|--------|------|------|---------|-------|
+| GET | `/notification-preferences` | — | `UserNotificationPreferences` | Auto-creates row with defaults on first call. Every field is populated in the response. |
+| PUT | `/notification-preferences` | `Partial<UserNotificationPreferences>` | `{ success: true }` | Every field is optional. Any field omitted from the body is preserved via SQL `COALESCE`. |
+
+```ts
+// GET response: every field is populated. PUT body: every field is optional
+// (the same shape, treated as a Partial — any field omitted is preserved
+// server-side via SQL COALESCE). The wire validator only rejects fields
+// whose type is not boolean; it never demands a field's presence.
+interface UserNotificationPreferences {
+  // Push
+  notify_on_my_requests: boolean;
+  notify_on_media_available: boolean;        // unified movies + TV
+  notify_on_movie_available: boolean;        // legacy mirror of media_available
+  notify_on_new_requests: boolean;           // admin-only effect
+  notify_on_torrent_available: boolean;      // admin-only effect
+  notify_on_taste_profile_updated: boolean;
+  // Email
+  email_on_my_requests: boolean;
+  email_on_media_available: boolean;         // unified movies + TV
+  email_on_movie_available: boolean;         // legacy mirror
+  email_on_new_requests: boolean;
+  email_on_torrent_available: boolean;
+  email_newsletter: boolean;
+}
+```
+
+**Backward-compatibility for native clients:** the PUT handler `COALESCE`s every field, so older PlexDrop builds that don't know about a newly-added key can keep PUTing the subset of fields they do know about without clobbering the user's opt-out on the new key. New rows (first call) use sensible defaults: `notify_on_new_requests` and `notify_on_torrent_available` opt OUT (admin signals start off), everything else opts IN.
+
+### Push payload (APNs + Web Push)
+
+iOS clients receive the following JSON in the APNs `payload` field (Web Push receives the same data in `notification.data`):
+
+```ts
+interface PushPayload {
+  type: 'request_acknowledgment'
+      | 'admin_new_request'
+      | 'media_available'
+      | 'torrent_available'
+      | 'taste_profile_updated';
+  title: string;
+  body: string;
+  url?: string;          // Deep link path (e.g. "/plex/personalization/profile")
+  tag?: string;          // Dedupe tag (e.g. "taste-profile-42")
+  requestId?: number;    // Present for request-scoped notifications
+  posterUrl?: string;    // TMDB w500 URL for iOS notification attachment
+}
+```
+
+Clients should switch on `type` to route the tap (e.g. `media_available` + `requestId` → request detail; `taste_profile_updated` → taste profile screen).
+
+### Inbox endpoint
+
+In-app notification history. **Inbox rows are written independently of push delivery *preferences*** — a user who muted banners still sees the row in-app.
+
+Two server-side conditions do suppress the row entirely, so clients must not assume an inbox row exists for every event:
+- Push disabled globally by an admin (`push_notifications_enabled`).
+- The 24h media-available cooldown: a second "now available" for the same `(user, requestId)` inside the window is dropped before the inbox write, so it produces neither a push nor a row.
+
+`InboxNotificationType` union:
+
+```ts
+type InboxNotificationType =
+  | 'request_acknowledgment'
+  | 'media_available'
+  | 'request_rejected'
+  | 'admin_new_request'
+  | 'admin_torrent_available'
+  | 'taste_profile_updated';
+```
+
+Each row's `data` JSON carries `{ url, tag }` plus type-specific fields (`request_id`, `media_title`, etc.).
+
+---
+
+## Image URLs
+
+Poster/backdrop URLs returned by the API may be:
+
+- Absolute TMDB or Fanart URLs (HTTPS).
+- **Proxy URLs** relative to the backend: `/api/plex/proxy-image?url=<encoded-url>`. Clients must resolve these to full base URL (e.g. `baseURL + "/api/plex/proxy-image?url=" + encoded`).
+
+---
+
+## Error responses
+
+- **401 Unauthorized**: Missing or invalid token. Client should try refresh, then re-request or show login.
+- **403 Forbidden**: Valid token but not allowed (e.g. admin-only).
+- **4xx/5xx**: JSON body with `{ error: string, details?: string }` or similar.
+
+---
+
+## Changelog / versioning
+
+- **2026-09-30** — **Additive: "downloaded but not found on Plex" flag.** `GET /api/movie-requests/downloading` items gain `putioTransfer.plexMissing` and `GET /api/tv-requests/episodes` items gain `putioTransferPlexMissing` (both boolean, always present on new servers; treat absence as `false`). It is `true` when put.io finished the transfer more than 2 hours ago but the request still is not on Plex — typically the wrong release was downloaded, so no detector will ever match it. Clients should stop rendering such an item as a completed download and let admins cancel/reset it. Not carried on SSE. Also behavioural: deleting an in-flight request, or cancelling one via `POST /api/putio/requests/:requestId/cancel`, now cancels its put.io transfer only once no other in-flight request (e.g. the rest of a season pack) still uses it — cancel previously cancelled the shared transfer outright.
+- **2026-08-20** — **NAS storage (`/api/nas-storage/*`) documented for the first time**, plus behavior fixes clients can rely on. `POST /snapshot`, `GET /overview?refresh=true` and `GET /current` now answer **409** when a scan is already running instead of starting a second concurrent filesystem walk (new: `GET /status` to query scan state). `nas:scan-start` is now broadcast **before** the walk rather than after it, so clients can drop guards against a late start event. `nas:scan-complete` — documented but never emitted — is now sent per library. `nas:scan-cancelled` goes to the scan's owner and canceller instead of every connected admin. The cached `/overview` now includes the `other` bucket and reports whole-filesystem usage rather than the alphabetically-first library's directory size.
+- **2026-08-19** — **PII fix (breaking for any client reading `requestorEmail`).** Removed the requestor's email address from every response reachable by a non-admin: `GET /api/movie-requests`, `GET /api/tv-requests`, and `GET /api/tv-requests/episodes` no longer emit `requestorEmail`, and the GraphQL `RequestUser` type no longer has an `email` field. These listings are unfiltered by design, so the email column let any authenticated user enumerate every other user's email. No rows were filtered and no other field changed — `requestedBy` (username) still identifies the requester, so "requested by someone else" badges are unaffected. PlexDrop never read the field; the web client only plumbed it into unused types. Self-scoped surfaces (`GET /api/movie-requests/user/:username`, the `POST /api/tv-requests` creation response) still return the caller's own email.
+- **2026-05-23** — `PUT /notification-preferences` now honors true `Partial<UserNotificationPreferences>` semantics. The handler previously validated 8 push+email fields as required-boolean and 400'd on a partial body, contradicting the docs and breaking PlexDrop's per-toggle PUT pattern. Every field is now optional and preserved via `COALESCE` when omitted.
+- **2026-05-23** — Added `notify_on_taste_profile_updated` preference key and `taste_profile_updated` push/inbox type.
+- Document notable breaking changes here (e.g. response shape changes, deprecated endpoints). For now the API is evolving; when stable, consider versioning (e.g. `/api/v1/...`) or an OpenAPI spec in `docs/api/openapi.yaml` for codegen and contract tests.

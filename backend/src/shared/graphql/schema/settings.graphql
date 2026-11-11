@@ -1,0 +1,212 @@
+# Settings GraphQL Schema
+# Phase 1: Admin Settings Migration
+#
+# This schema provides typed access to application settings,
+# replacing the REST /api/settings endpoints.
+
+# ============================================
+# Enums
+# ============================================
+
+"Categories for organizing settings"
+enum SettingCategory {
+  UI_FEATURES
+  API_KEYS
+  PLEX_CONFIG
+  TORRENT_CONFIG
+  EMAIL_CONFIG
+  PUTIO_CONFIG
+  CONTENT_FILTERING
+  SECTION_CONFIG
+  FEATURE_FLAGS
+  EXTERNAL_APIS
+  SCHEDULER_SETTINGS
+  GENERAL
+}
+
+# ============================================
+# Types
+# ============================================
+
+"Application setting with metadata"
+type Setting {
+  "Unique identifier"
+  id: ID!
+  "Setting key (unique identifier for lookups)"
+  key: String!
+  "Setting value (may be masked if sensitive)"
+  value: String
+  "Human-readable description"
+  description: String
+  "Category for grouping settings"
+  category: SettingCategory!
+  "Whether this setting contains sensitive data (API keys, passwords)"
+  isSensitive: Boolean!
+  "When the setting was created"
+  createdAt: DateTime!
+  "When the setting was last updated"
+  updatedAt: DateTime!
+}
+
+"Section configuration for homepage layout"
+type SectionConfig {
+  "Ordered list of section IDs"
+  sectionOrder: [String!]!
+  "Custom titles for sections (key: sectionId, value: title)"
+  sectionTitles: [SectionTitle!]!
+  "Enabled/disabled state for sections"
+  sectionEnabled: [SectionEnabled!]!
+}
+
+"Section title mapping"
+type SectionTitle {
+  sectionId: String!
+  title: String!
+}
+
+"Section enabled state"
+type SectionEnabled {
+  sectionId: String!
+  enabled: Boolean!
+}
+
+"Public settings for authenticated users (non-sensitive UI toggles)"
+type PublicSettings {
+  "Request statistics section enabled"
+  enableRequestStatistics: Boolean!
+  "Trending movies section enabled"
+  enableTrendingMovies: Boolean!
+  "Featured TV shows section enabled"
+  enableFeaturedTVShows: Boolean!
+  "In theaters section enabled"
+  enableInTheaters: Boolean!
+  "Streaming movies section enabled"
+  enableStreamingMovies: Boolean!
+  "Streaming TV shows section enabled"
+  enableStreamingTVShows: Boolean!
+  "Recently added TV shows section enabled"
+  enableRecentlyAddedTVShows: Boolean!
+  "Recently added section enabled"
+  enableRecentlyAdded: Boolean!
+  "Torrent search feature enabled"
+  enableTorrentSearch: Boolean!
+  "Curated lists feature enabled"
+  curatedListsEnabled: Boolean!
+  "Curated lists promo enabled"
+  enableCuratedListsPromo: Boolean!
+  "Show related movies on detail pages"
+  showRelatedMovies: Boolean!
+  "TV shows feature enabled"
+  tvShowsEnabled: Boolean!
+  "Homepage section configuration"
+  sectionConfig: SectionConfig!
+}
+
+# ============================================
+# Inputs
+# ============================================
+
+"Input for updating a single setting"
+input SettingUpdateInput {
+  "Setting key to update"
+  key: String!
+  "New value (use '__keep_existing__' to preserve current value)"
+  value: String!
+}
+
+"Input for section title updates"
+input SectionTitleInput {
+  sectionId: String!
+  title: String!
+}
+
+"Input for section enabled state updates"
+input SectionEnabledInput {
+  sectionId: String!
+  enabled: Boolean!
+}
+
+"Input for updating section configuration"
+input SectionConfigInput {
+  "New section order (optional)"
+  sectionOrder: [String!]
+  "Section title updates (optional)"
+  sectionTitles: [SectionTitleInput!]
+  "Section enabled state updates (optional)"
+  sectionEnabled: [SectionEnabledInput!]
+}
+
+# ============================================
+# Query Extensions
+# ============================================
+
+extend type Query {
+  "Get all settings (admin only)"
+  settings(
+    "Filter by category"
+    category: SettingCategory
+    "Filter by specific keys"
+    keys: [String!]
+  ): [Setting!]! @admin
+
+  "Get a single setting by key (admin only)"
+  setting(key: String!): Setting @admin
+
+  "Get public settings for UI rendering (authenticated users)"
+  publicSettings: PublicSettings! @auth
+
+  "Get section configuration (admin only)"
+  sectionConfig: SectionConfig! @admin
+}
+
+# ============================================
+# Mutation Extensions
+# ============================================
+
+extend type Mutation {
+  "Update a single setting (admin only)"
+  updateSetting(
+    key: String!
+    value: String!
+  ): UpdateSettingPayload! @admin
+
+  "Update multiple settings in a single transaction (admin only)"
+  updateSettings(
+    input: [SettingUpdateInput!]!
+  ): UpdateSettingsPayload! @admin
+
+  "Update section configuration (admin only)"
+  updateSectionConfig(
+    input: SectionConfigInput!
+  ): UpdateSectionConfigPayload! @admin
+}
+
+# ============================================
+# Mutation Payloads
+# ============================================
+
+"Result of updating a single setting"
+type UpdateSettingPayload implements MutationPayload {
+  success: Boolean!
+  errors: [UserError!]
+  "The updated setting"
+  setting: Setting
+}
+
+"Result of updating multiple settings"
+type UpdateSettingsPayload implements MutationPayload {
+  success: Boolean!
+  errors: [UserError!]
+  "The updated settings"
+  settings: [Setting!]
+  "Number of settings updated"
+  updatedCount: Int!
+}
+
+"Result of updating section configuration"
+type UpdateSectionConfigPayload implements MutationPayload {
+  success: Boolean!
+  errors: [UserError!]
+  "The updated section configuration"
+  sectionConfig: SectionConfig
+}

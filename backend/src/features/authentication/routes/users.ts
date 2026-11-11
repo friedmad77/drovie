@@ -1,0 +1,252 @@
+import express, { Response } from 'express';
+import { pool } from '../../../shared/database/db';
+import plexAuthService from '../../plex/services/plexAuthService';
+import { authenticateToken, requireAdmin, AuthenticatedRequest } from '../../../shared/middleware/auth';
+import { createServiceLogger } from '../../../utils/logger';
+
+const logger = createServiceLogger('Users');
+
+interface PlexUser {
+  id: string;
+  username?: string;
+  name?: string;
+  title?: string;
+  email?: string;
+  thumb?: string;
+  admin?: boolean;
+  guest?: boolean;
+  restricted?: boolean;
+}
+
+interface PlexProfile {
+  title?: string;
+  friendlyName?: string;
+  email?: string;
+  thumb?: string;
+}
+
+interface AppUser {
+  id: string;
+  plex_id: string;
+  username: string;
+  title?: string;
+  email?: string;
+  thumb?: string;
+  is_admin: boolean;
+  plex_token?: string;
+}
+
+const router = express.Router();
+
+// Get all Plex server users
+router.get('/plex-users', authenticateToken, requireAdmin, async (_req: AuthenticatedRequest, res: Response) => {
+  try {
+    const plexUsersRaw = await plexAuthService.getServerUsers();
+    const plexUsers = plexUsersRaw as PlexUser[];
+    logger.info(`Fetched ${plexUsers.length} users from Plex server`);
+    
+    if (!plexUsers) {
+      return res.status(503).json({ error: 'Unable to fetch Plex server users' });
+    }
+
+    // Get current app users to merge data
+    const appUsersResult = await pool.query('SELECT plex_id, username, email, is_admin, plex_token FROM users');
+    const appUsers = appUsersResult.rows;
+
+    // Merge Plex users with app user data and enrich with personal tokens
+    const mergedUsers = await Promise.all(plexUsers.map(async (plexUser: PlexUser) => {
+      const appUser = appUsers.find((user: AppUser) => user.plex_id === plexUser.id);
+      let merged = {
+        id: plexUser.id,
+        username: plexUser.username || plexUser.name || `user_${plexUser.id}`,
+        title: plexUser.title || plexUser.name || `User ${plexUser.id}`,
+        name: plexUser.name, // Full name field
+        email: plexUser.email,
+        thumb: plexUser.thumb,
+        admin: plexUser.admin || false,
+        guest: plexUser.guest || false,
+        restricted: plexUser.restricted || false,
+        isAppUser: !!appUser,
+        isAppAdmin: appUser?.is_admin || false
+      };
+
+      // If user is in app and has personal token, try to get rich profile data
+      if (appUser && appUser.plex_token) {
+        try {
+          const plexProfile = await plexAuthService.validateUserToken(appUser.plex_token);
+          if (plexProfile) {
+            const profile = plexProfile as PlexProfile;
+            logger.info(`Found rich profile for user ${plexUser.id}`);
+            merged = {
+              ...merged,
+              name: profile.friendlyName || profile.title || merged.name,
+              title: profile.title || profile.friendlyName || merged.title,
+              email: profile.email || merged.email,
+              thumb: profile.thumb || merged.thumb
+            };
+          }
+        } catch {
+          logger.info(`Could not get enriched profile for user ${plexUser.id}`);
+        }
+      }
+
+      return merged;
+    }));
+
+    // Filter out empty/system accounts
+    const filteredUsers = mergedUsers.filter(user => user.username && Number(user.id) > 0);
+
+    res.json(filteredUsers);
+  } catch (error) {
+    logger.error('Error fetching Plex users:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Get all app users
+router.get('/', authenticateToken, requireAdmin, async (_req: AuthenticatedRequest, res: Response) => {
+  try {
+    const result = await pool.query(
+      'SELECT id, plex_id, username, title, email, thumb, is_admin, last_login, created_at, plex_token FROM users ORDER BY created_at DESC'
+    );
+    
+    // Enrich users with personal token data if available
+    const enrichedUsers = await Promise.all(result.rows.map(async (user) => {
+      let enrichedUser = { ...user };
+      
+      // Remove plex_token from response (don't expose it)
+      delete enrichedUser.plex_token;
+      
+      // If user has personal token, get rich profile data
+      if (user.plex_token) {
+        try {
+          const plexProfile = await plexAuthService.validateUserToken(user.plex_token);
+          if (plexProfile) {
+            const profile = plexProfile as PlexProfile;
+            enrichedUser = {
+              ...enrichedUser,
+              title: profile.title || profile.friendlyName || user.title,
+              email: profile.email || user.email,
+              thumb: profile.thumb || user.thumb
+            };
+          }
+        } catch {
+          // Profile enrichment failed, using existing data
+        }
+      }
+      
+      return enrichedUser;
+    }));
+    
+    res.json(enrichedUsers);
+  } catch (error) {
+    logger.error('Error fetching users:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Update user admin status
+router.patch('/:userId/admin', authenticateToken, requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { userId } = req.params;
+    const { isAdmin } = req.body;
+
+    if (typeof isAdmin !== 'boolean') {
+      return res.status(400).json({ error: 'isAdmin must be a boolean' });
+    }
+
+    const result = await pool.query(
+      'UPDATE users SET is_admin = $1 WHERE id = $2 RETURNING id, username, is_admin',
+      [isAdmin, userId]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    res.json({
+      message: `User ${result.rows[0].username} ${isAdmin ? 'promoted to' : 'removed from'} admin`,
+      user: result.rows[0]
+    });
+  } catch (error) {
+    logger.error('Error updating user admin status:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Create app user from Plex user (for users who haven't logged in yet)
+router.post('/create-from-plex', authenticateToken, requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { plexUserId, isAdmin = false } = req.body;
+
+    if (!plexUserId) {
+      return res.status(400).json({ error: 'plexUserId is required' });
+    }
+
+    // Get Plex user details
+    const plexUsersRaw = await plexAuthService.getServerUsers();
+    const plexUsers = plexUsersRaw as PlexUser[];
+    const plexUser = plexUsers.find((user: PlexUser) => user.id === plexUserId);
+
+    if (!plexUser) {
+      return res.status(404).json({ error: 'Plex user not found' });
+    }
+
+    // Check if user already exists
+    const existingUserResult = await pool.query('SELECT id FROM users WHERE plex_id = $1', [plexUserId]);
+    if (existingUserResult.rows.length > 0) {
+      return res.status(409).json({ error: 'User already exists in app' });
+    }
+
+    // Create user with proper type checking
+    const insertResult = await pool.query(
+      `INSERT INTO users (plex_id, plex_uuid, username, title, email, thumb, is_admin, last_login)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, NULL)
+       RETURNING id, username, title, email, is_admin`,
+      [
+        plexUser.id, 
+        `plex-${plexUser.id}`, 
+        plexUser.username || plexUser.name || `user_${plexUser.id}`, 
+        plexUser.title || plexUser.name || `User ${plexUser.id}`, 
+        plexUser.email || null, 
+        plexUser.thumb || null, 
+        isAdmin
+      ]
+    );
+
+    res.json({
+      message: `User ${plexUser.username || plexUser.name || plexUser.id} created successfully`,
+      user: insertResult.rows[0]
+    });
+  } catch (error) {
+    logger.error('Error creating user from Plex:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Delete user from app
+router.delete('/:userId', authenticateToken, requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { userId } = req.params;
+
+    // Check if user exists
+    const userResult = await pool.query('SELECT id, username FROM users WHERE id = $1', [userId]);
+    if (userResult.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const user = userResult.rows[0];
+
+    // Delete the user
+    await pool.query('DELETE FROM users WHERE id = $1', [userId]);
+
+    res.json({
+      message: `User ${user.username} removed from app successfully`
+    });
+  } catch (error) {
+    logger.error('Error removing user:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+export { router as usersRouter };

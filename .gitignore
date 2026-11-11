@@ -1,0 +1,87 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+.env
+.mcp.json
+.todo
+
+# Test coverage
+coverage/
+backend/coverage/
+
+# TypeScript build info
+*.tsbuildinfo
+
+# Build artifacts
+public/version.json
+
+# Runtime generated files
+*.temp
+*.tmp
+
+# Environment files (new structure)
+/environments/.env
+/environments/.env.local
+/environments/development/.env.development
+/environments/development/.env.local
+/environments/production/.env.production
+/environments/production/.env.staging
+
+# Keep templates
+!/environments/.env.example
+!/environments/**/*.example
+
+.claude/agents/backend-engineer.md
+.claude/agents/frontend-architect.md
+.claude/agents/fullstack-architect.md
+.claude/settings.local.json
+local-db-backup-*.sql
+
+# Backup files
+*.bak
+
+# Backend environment files
+backend/.env
+backend/.env.local
+backend/.env.prod
+backend/.env.test
+
+# Root environment files (secrets)
+.env.prod
+!.env.prod.example
+
+# Production environment files
+environments/.env.prod
+environments/development/.env.development
+environments/development/.env.local
+environments/production/.env.production
+
+# Debug files
+.cursor/
+
+# Cloudflare tunnel config (contains personal infrastructure details)
+cloudflared/
+
+#GSD Planning Docs
+.planning/

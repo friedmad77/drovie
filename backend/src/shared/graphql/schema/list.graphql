@@ -1,0 +1,343 @@
+# =============================================================================
+# Curated Lists GraphQL Schema
+# Phase 4: Lists / Browse / Discover consolidation
+# =============================================================================
+# This schema provides typed queries for curated lists and list items,
+# enabling efficient composed reads for browse/discover pages.
+# Admin mutations remain as REST endpoints for now.
+# =============================================================================
+
+# =============================================================================
+# Enums
+# =============================================================================
+
+"""Source type for curated lists"""
+enum ListSourceType {
+  trakt
+  tmdb
+}
+
+"""Media type for lists and list items"""
+enum MediaType {
+  movie
+  tv
+  mixed
+}
+
+"""Category for organizing lists"""
+enum ListCategory {
+  CURATED
+  TRENDING
+  AWARDS
+  GENRE
+  STREAMING
+  HOLIDAY
+  CUSTOM
+}
+
+# =============================================================================
+# List Types
+# =============================================================================
+
+"""A curated list with metadata"""
+type CuratedList {
+  """Unique list ID"""
+  id: ID!
+  """Display name"""
+  name: String!
+  """Optional description"""
+  description: String
+  """Category for organization"""
+  category: String!
+  """Type of media in this list"""
+  mediaType: MediaType!
+  """Source of the list data"""
+  sourceType: ListSourceType!
+  """Trakt.tv slug (if source is Trakt)"""
+  traktSlug: String
+  """TMDB list ID (if source is TMDB)"""
+  tmdbListId: Int
+  """Whether the list is active"""
+  isActive: Boolean!
+  """Whether the list is pinned to homepage"""
+  isPinned: Boolean!
+  """When the list was pinned"""
+  pinnedAt: DateTime
+  """Sort order for display"""
+  sortOrder: Int!
+  """Total number of items in the list"""
+  itemCount: Int!
+  """Number of movies in the list"""
+  movieCount: Int!
+  """Number of TV shows in the list"""
+  tvCount: Int!
+  """Auto-sync interval in hours (null = never)"""
+  syncIntervalHours: Int
+  """Next scheduled sync time"""
+  nextSyncAt: DateTime
+  """Last sync time"""
+  lastSyncedAt: DateTime
+  """When the list was created"""
+  createdAt: DateTime!
+  """When the list was last updated"""
+  updatedAt: DateTime!
+  """Sample items for preview (first 4)"""
+  sampleItems: [ListItemPreview!]
+}
+
+"""Preview of a list item (minimal data for display)"""
+type ListItemPreview {
+  """TMDB ID"""
+  tmdbId: Int!
+  """Media type"""
+  mediaType: MediaType!
+  """Title (cached)"""
+  title: String
+  """Poster path"""
+  posterPath: String
+}
+
+"""Summary of a list (for list-of-lists views)"""
+type ListSummary {
+  """Unique list ID"""
+  id: ID!
+  """Display name"""
+  name: String!
+  """Optional description"""
+  description: String
+  """Category for organization"""
+  category: String!
+  """Type of media in this list"""
+  mediaType: MediaType!
+  """Whether the list is pinned"""
+  isPinned: Boolean!
+  """Position within the lists containing this media"""
+  position: Int
+  """Total item count"""
+  itemCount: Int!
+  """Number of movies"""
+  movieCount: Int!
+  """Number of TV shows"""
+  tvCount: Int!
+  """Sample items for preview"""
+  sampleItems: [ListItemPreview!]
+}
+
+# =============================================================================
+# List Item Types
+# =============================================================================
+
+"""A movie item in a list with full TMDB data"""
+type ListMovieItem {
+  """TMDB movie ID"""
+  id: Int!
+  """Movie title"""
+  title: String!
+  """Overview/synopsis"""
+  overview: String
+  """Poster image path"""
+  posterPath: String
+  """Backdrop image path"""
+  backdropPath: String
+  """Release date"""
+  releaseDate: String
+  """Release year"""
+  year: Int
+  """TMDB vote average (0-10)"""
+  voteAverage: Float
+  """Popularity score"""
+  popularity: Float
+  """Genre IDs"""
+  genreIds: [Int!]
+  """IMDB ID"""
+  imdbId: String
+  """Content rating (e.g., PG-13, R)"""
+  contentRating: String
+  """Rotten Tomatoes ratings"""
+  rottenTomatoes: RottenTomatoesRatings
+  """Position in the list"""
+  listPosition: Int!
+  """Request status if this movie has been requested"""
+  requestStatus: RequestStatus
+  """Request ID if this movie has been requested"""
+  requestId: ID
+}
+
+"""A TV show item in a list with full TMDB data"""
+type ListTVShowItem {
+  """TMDB TV show ID"""
+  id: Int!
+  """Show name"""
+  name: String!
+  """Overview/synopsis"""
+  overview: String
+  """Poster image path"""
+  posterPath: String
+  """Backdrop image path"""
+  backdropPath: String
+  """First air date"""
+  firstAirDate: String
+  """Release year"""
+  year: Int
+  """TMDB vote average (0-10)"""
+  voteAverage: Float
+  """Popularity score"""
+  popularity: Float
+  """Genre IDs"""
+  genreIds: [Int!]
+  """Number of seasons"""
+  numberOfSeasons: Int
+  """Number of episodes"""
+  numberOfEpisodes: Int
+  """Content rating"""
+  contentRating: String
+  """Position in the list"""
+  listPosition: Int!
+  """Request status if this show has been requested"""
+  requestStatus: RequestStatus
+  """Number of episodes requested"""
+  requestedEpisodeCount: Int
+}
+
+"""Union type for list items (can be movie or TV show)"""
+union ListItem = ListMovieItem | ListTVShowItem
+
+# =============================================================================
+# Connection Types (Pagination)
+# =============================================================================
+
+"""Paginated list of curated lists"""
+type CuratedListConnection {
+  """List of curated lists"""
+  nodes: [CuratedList!]!
+  """Total count (before pagination)"""
+  totalCount: Int!
+  """Whether there are more results"""
+  hasMore: Boolean!
+}
+
+"""Pagination info for list items"""
+type ListItemsPageInfo {
+  """Current page number (1-indexed)"""
+  page: Int!
+  """Items per page"""
+  perPage: Int!
+  """Total number of items"""
+  totalCount: Int!
+  """Total number of pages"""
+  totalPages: Int!
+  """Whether there is a next page"""
+  hasNext: Boolean!
+  """Whether there is a previous page"""
+  hasPrev: Boolean!
+  """
+  Source-row cursor for the next request. Equals the first un-consumed
+  position in list_items, so it survives refill-on-shortage when TMDB is
+  degraded. Pass back as ListItemsInput.offset to resume exactly here.
+  """
+  nextOffset: Int!
+}
+
+"""Paginated list items response"""
+type ListItemsConnection {
+  """List items (movies and TV shows)"""
+  items: [ListItem!]!
+  """Pagination information"""
+  pagination: ListItemsPageInfo!
+}
+
+# =============================================================================
+# Input Types
+# =============================================================================
+
+"""Filter options for curated lists"""
+input CuratedListFilter {
+  """Filter by category"""
+  category: String
+  """Filter by media type"""
+  mediaType: MediaType
+  """Filter by source type"""
+  sourceType: ListSourceType
+  """Show only active lists"""
+  activeOnly: Boolean
+  """Show only pinned lists"""
+  pinnedOnly: Boolean
+  """Search by name"""
+  search: String
+}
+
+"""Sort options for curated lists"""
+input CuratedListSortInput {
+  """Field to sort by"""
+  field: CuratedListSortField
+  """Sort direction"""
+  direction: SortDirection
+}
+
+enum CuratedListSortField {
+  NAME
+  SORT_ORDER
+  ITEM_COUNT
+  CREATED_AT
+  UPDATED_AT
+}
+
+"""Options for fetching list items"""
+input ListItemsInput {
+  """Page number (1-indexed). Ignored if offset is provided."""
+  page: Int
+  """Items per page (max 100)"""
+  perPage: Int
+  """
+  Source-row cursor (typically the previous response's nextOffset).
+  When provided, takes precedence over `page` so refill-on-shortage
+  windows don't get re-paginated.
+  """
+  offset: Int
+  """Force refresh from TMDB (bypass cache)"""
+  forceRefresh: Boolean
+}
+
+# =============================================================================
+# Query Extensions
+# =============================================================================
+
+extend type Query {
+  """Get all curated lists with optional filtering"""
+  curatedLists(
+    filter: CuratedListFilter
+    pagination: PaginationInput
+    sort: CuratedListSortInput
+    """Include inactive lists (admin view)"""
+    includeInactive: Boolean
+  ): CuratedListConnection! @auth
+
+  """Get pinned lists (for homepage sections)"""
+  pinnedLists: [CuratedList!]! @auth
+
+  """Get a single curated list by ID"""
+  curatedList(id: ID!): CuratedList @auth
+
+  """Get items in a curated list (paginated, with TMDB data)"""
+  listItems(
+    listId: ID!
+    options: ListItemsInput
+  ): ListItemsConnection! @auth
+
+  """Get lists containing a specific media item"""
+  listsContainingMedia(
+    tmdbId: Int!
+    mediaType: MediaType!
+  ): [ListSummary!]! @auth
+}
+
+# =============================================================================
+# Notes for Future Phases
+# =============================================================================
+# Admin mutations (create, update, delete, sync) remain as REST endpoints.
+# These can be migrated to GraphQL in a future phase if needed:
+# - createCuratedList(input: CreateCuratedListInput!): CuratedList!
+# - updateCuratedList(id: ID!, input: UpdateCuratedListInput!): CuratedList!
+# - deleteCuratedList(id: ID!): DeletePayload!
+# - syncCuratedList(id: ID!): SyncPayload!
+# - toggleListPin(id: ID!, isPinned: Boolean!): CuratedList!

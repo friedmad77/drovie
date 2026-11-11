@@ -1,0 +1,560 @@
+# =============================================================================
+# Request GraphQL Schema
+# Phase 3: Core CRUD for movie and TV show requests
+# =============================================================================
+# This schema provides typed queries and mutations for the request system,
+# replacing REST endpoints with a unified GraphQL interface.
+# =============================================================================
+
+# =============================================================================
+# Enums
+# =============================================================================
+
+"Request status values representing the lifecycle of a request"
+enum RequestStatus {
+  """Initial state - user wants this content"""
+  WANTED
+  """Download in progress via Put.io"""
+  ACQUIRING
+  """Content is available on Plex"""
+  AVAILABLE
+  """Request was rejected or cancelled"""
+  REJECTED
+  """Legacy/pending state (primarily for TV episodes)"""
+  PENDING
+}
+
+"""Content type discriminator for the unified requests table"""
+enum ContentType {
+  MOVIE
+  EPISODE
+}
+
+# ============================================
+# Put.io Transfer Tracking
+# ============================================
+
+"""Put.io transfer status and progress information"""
+type PutioTransfer {
+  """Put.io transfer ID"""
+  id: Int
+  """Current transfer status from Put.io"""
+  status: String
+  """Download progress percentage (0-100)"""
+  progress: Float
+  """Download speed in bytes per second"""
+  speed: Float
+  """Estimated time remaining in seconds"""
+  eta: Int
+  """When the transfer was added to Put.io"""
+  addedAt: DateTime
+  """When the transfer completed"""
+  completedAt: DateTime
+}
+
+# ============================================
+# Torrent Availability
+# ============================================
+
+"""Torrent availability information from Jackett searches"""
+type TorrentAvailability {
+  """Number of torrents found"""
+  count: Int!
+  """Best quality found (e.g., '1080p', '4K')"""
+  bestQuality: String
+  """Highest seeder count among results"""
+  bestSeeders: Int
+  """Health score from 0-4 (signal bars)"""
+  healthScore: Int
+  """When availability was last checked"""
+  lastChecked: DateTime
+}
+
+# ============================================
+# User Reference
+# ============================================
+
+"""User who made the request"""
+type RequestUser {
+  id: Int!
+  username: String!
+}
+
+# ============================================
+# Movie Request Types
+# ============================================
+
+"""Embedded movie data stored with the request"""
+type RequestMovie {
+  """TMDB movie ID"""
+  tmdbId: Int!
+  title: String!
+  overview: String
+  posterPath: String
+  backdropPath: String
+  releaseDate: String
+  year: Int
+  voteAverage: Float
+  genreIds: [Int!]
+  imdbId: String
+  contentRating: String
+  popularity: Float
+  rottenTomatoes: RottenTomatoesRatings
+}
+
+"""A movie request with all associated data"""
+type MovieRequest {
+  """Unique request ID"""
+  id: ID!
+  """The requested movie data"""
+  movie: RequestMovie!
+  """User who made the request"""
+  requestedBy: RequestUser!
+  """When the request was created"""
+  requestedAt: DateTime!
+  """Current request status"""
+  status: RequestStatus!
+  """Optional notes from the user"""
+  notes: String
+  """Reason for rejection (if rejected)"""
+  rejectionReason: String
+  """Put.io download transfer info"""
+  putioTransfer: PutioTransfer
+  """Torrent availability from Jackett"""
+  torrentAvailability: TorrentAvailability
+  """Whether the acquired copy is a lower-quality screener"""
+  isScreener: Boolean
+  """Whether notification was sent"""
+  notificationSent: Boolean
+  """When notification was sent"""
+  notificationSentAt: DateTime
+  """When the request was archived"""
+  archivedAt: DateTime
+  """When the content became available on Plex"""
+  availableAt: DateTime
+}
+
+# ============================================
+# TV Show Request Types
+# ============================================
+
+"""Embedded TV show data stored with episode requests"""
+type RequestTVShow {
+  """Internal TV show UUID"""
+  id: ID!
+  """TMDB TV show ID"""
+  tmdbId: Int!
+  """Show title"""
+  name: String!
+  overview: String
+  posterPath: String
+  backdropPath: String
+  firstAirDate: String
+  voteAverage: Float
+  genreIds: [Int!]
+  numberOfSeasons: Int
+  numberOfEpisodes: Int
+  imdbId: String
+  contentRating: String
+  rottenTomatoes: RottenTomatoesRatings
+}
+
+"""An individual TV episode request"""
+type TVEpisodeRequest {
+  """Unique request ID"""
+  id: ID!
+  """The TV show this episode belongs to"""
+  tvShow: RequestTVShow!
+  """Season number"""
+  seasonNumber: Int!
+  """Episode number"""
+  episodeNumber: Int!
+  """Episode title"""
+  episodeTitle: String
+  """Episode air date"""
+  episodeAirDate: String
+  """User who made the request"""
+  requestedBy: RequestUser!
+  """When the request was created"""
+  requestedAt: DateTime!
+  """Current request status"""
+  status: RequestStatus!
+  """Optional notes"""
+  notes: String
+  """Reason for rejection"""
+  rejectionReason: String
+  """Put.io download transfer info"""
+  putioTransfer: PutioTransfer
+  """Torrent availability"""
+  torrentAvailability: TorrentAvailability
+  """Whether notification was sent"""
+  notificationSent: Boolean
+  """When notification was sent"""
+  notificationSentAt: DateTime
+  """When archived"""
+  archivedAt: DateTime
+  """When the episode became available on Plex"""
+  availableAt: DateTime
+}
+
+"""Aggregated TV show request with all requested episodes"""
+type TVShowRequest {
+  """Composite ID (show TMDB ID + user)"""
+  id: ID!
+  """The TV show"""
+  tvShow: RequestTVShow!
+  """User who made the requests"""
+  requestedBy: RequestUser!
+  """When the first episode was requested"""
+  requestedAt: DateTime!
+  """Aggregated status (worst status among episodes)"""
+  status: RequestStatus!
+  """Shared notes"""
+  notes: String
+  """When the content became available on Plex (earliest episode)"""
+  availableAt: DateTime
+  """List of requested season numbers"""
+  requestedSeasons: [Int!]!
+  """Map of season number to episode numbers"""
+  requestedEpisodes: JSONObject
+  """Individual episode requests"""
+  episodes: [TVEpisodeRequest!]!
+  """Total episode count"""
+  episodeCount: Int!
+}
+
+# ============================================
+# Connection Types (Pagination)
+# ============================================
+
+"""Paginated movie requests"""
+type MovieRequestConnection {
+  """List of movie requests"""
+  nodes: [MovieRequest!]!
+  """Total count (before pagination)"""
+  totalCount: Int!
+  """Whether there are more results"""
+  hasMore: Boolean!
+}
+
+"""Paginated TV show requests (aggregated)"""
+type TVShowRequestConnection {
+  """List of TV show requests"""
+  nodes: [TVShowRequest!]!
+  """Total count"""
+  totalCount: Int!
+  """Whether there are more results"""
+  hasMore: Boolean!
+}
+
+"""Paginated TV episode requests"""
+type TVEpisodeRequestConnection {
+  """List of episode requests"""
+  nodes: [TVEpisodeRequest!]!
+  """Total count"""
+  totalCount: Int!
+  """Whether there are more results"""
+  hasMore: Boolean!
+}
+
+# ============================================
+# Request Statistics
+# ============================================
+
+"""Status breakdown count"""
+type StatusCount {
+  status: RequestStatus!
+  count: Int!
+}
+
+"""Genre popularity count"""
+type GenreCount {
+  genreId: Int!
+  genreName: String
+  count: Int!
+}
+
+"""Monthly request count"""
+type MonthlyCount {
+  month: String!
+  count: Int!
+}
+
+"""Request statistics for a user"""
+type RequestStats {
+  """Breakdown by status"""
+  statusBreakdown: [StatusCount!]!
+  """Top requested genres"""
+  topGenres: [GenreCount!]!
+  """Requests per month"""
+  monthlyRequests: [MonthlyCount!]!
+  """Total request count"""
+  totalRequests: Int!
+}
+
+# ============================================
+# Input Types
+# ============================================
+
+"""Filter options for movie requests"""
+input MovieRequestFilter {
+  """Filter by status"""
+  status: RequestStatus
+  """Filter by statuses (OR)"""
+  statuses: [RequestStatus!]
+  """Filter by user ID"""
+  userId: Int
+  """Filter by username"""
+  username: String
+  """Include archived requests"""
+  includeArchived: Boolean
+  """Search by title"""
+  search: String
+}
+
+"""Filter options for TV show requests"""
+input TVShowRequestFilter {
+  """Filter by status"""
+  status: RequestStatus
+  """Filter by statuses"""
+  statuses: [RequestStatus!]
+  """Filter by user ID"""
+  userId: Int
+  """Filter by username"""
+  username: String
+  """Filter by TMDB show ID"""
+  tmdbId: Int
+  """Include archived"""
+  includeArchived: Boolean
+  """Search by show title"""
+  search: String
+}
+
+"""Pagination input"""
+input PaginationInput {
+  """Number of items to return"""
+  limit: Int
+  """Offset for pagination"""
+  offset: Int
+}
+
+"""Sort options for requests"""
+input RequestSortInput {
+  """Field to sort by"""
+  field: RequestSortField
+  """Sort direction"""
+  direction: SortDirection
+}
+
+enum RequestSortField {
+  REQUESTED_AT
+  STATUS
+  TITLE
+  YEAR
+}
+
+enum SortDirection {
+  ASC
+  DESC
+}
+
+"""Input for creating a movie request"""
+input CreateMovieRequestInput {
+  """TMDB movie ID"""
+  tmdbId: Int!
+  """Movie title"""
+  title: String!
+  """Movie overview"""
+  overview: String
+  """Poster path"""
+  posterPath: String
+  """Backdrop path"""
+  backdropPath: String
+  """Release date"""
+  releaseDate: String
+  """Vote average"""
+  voteAverage: Float
+  """Genre IDs"""
+  genreIds: [Int!]
+  """IMDB ID"""
+  imdbId: String
+  """Content rating"""
+  contentRating: String
+  """Popularity score"""
+  popularity: Float
+  """Optional notes"""
+  notes: String
+  """Check torrent availability after creation"""
+  checkAvailability: Boolean
+}
+
+"""Episode metadata for TV show request"""
+input EpisodeMetadataInput {
+  """Season number"""
+  seasonNumber: Int!
+  """Episode number"""
+  episodeNumber: Int!
+  """Episode title"""
+  title: String
+  """Air date"""
+  airDate: String
+}
+
+"""Input for creating a TV show request"""
+input CreateTVShowRequestInput {
+  """TMDB TV show ID"""
+  tmdbId: Int!
+  """Show title"""
+  showTitle: String!
+  """Episodes to request, grouped by season"""
+  requestedEpisodes: JSONObject!
+  """Metadata for each episode"""
+  episodeMetadata: [EpisodeMetadataInput!]
+  """Optional notes"""
+  notes: String
+}
+
+"""Input for updating request status"""
+input UpdateRequestStatusInput {
+  """New status"""
+  status: RequestStatus!
+  """Reason for rejection (required if rejecting)"""
+  rejectionReason: String
+}
+
+"""Input for starting a download"""
+input StartDownloadInput {
+  """Magnet URI for the torrent"""
+  magnetUri: String!
+}
+
+# ============================================
+# Mutation Payloads
+# ============================================
+
+"""Result of creating a movie request"""
+type CreateMovieRequestPayload {
+  """The created request"""
+  request: MovieRequest!
+  """Whether torrent availability was checked"""
+  availabilityChecked: Boolean!
+}
+
+"""Result of creating a TV show request"""
+type CreateTVShowRequestPayload {
+  """The created request (aggregated)"""
+  request: TVShowRequest!
+  """Number of episodes requested"""
+  episodeCount: Int!
+}
+
+"""Result of updating a request"""
+type UpdateRequestPayload {
+  """Success message"""
+  message: String!
+  """Whether the operation succeeded"""
+  success: Boolean!
+}
+
+"""Result of deleting a request"""
+type DeleteRequestPayload {
+  """Success message"""
+  message: String!
+  """Whether the deletion succeeded"""
+  success: Boolean!
+  """ID of deleted request"""
+  deletedId: ID!
+}
+
+"""Result of starting a download"""
+type StartDownloadPayload {
+  """Success message"""
+  message: String!
+  """Put.io transfer info"""
+  transfer: PutioTransfer
+}
+
+# ============================================
+# Query Extensions
+# ============================================
+
+extend type Query {
+  """Get all movie requests with optional filtering"""
+  movieRequests(
+    filter: MovieRequestFilter
+    pagination: PaginationInput
+    sort: RequestSortInput
+  ): MovieRequestConnection! @auth
+
+  """Get a single movie request by ID"""
+  movieRequest(id: ID!): MovieRequest @auth
+
+  """Get movie requests for a specific user"""
+  userMovieRequests(username: String!): [MovieRequest!]! @auth
+
+  """Get movies currently being downloaded"""
+  downloadingMovies: [MovieRequest!]! @auth
+
+  """Get movie request statistics for the current user"""
+  movieRequestStats: RequestStats! @auth
+
+  """Get all TV show requests (aggregated by show)"""
+  tvShowRequests(
+    filter: TVShowRequestFilter
+    pagination: PaginationInput
+    sort: RequestSortInput
+  ): TVShowRequestConnection! @auth
+
+  """Get individual TV episode requests"""
+  tvEpisodeRequests(
+    filter: TVShowRequestFilter
+    pagination: PaginationInput
+  ): TVEpisodeRequestConnection! @auth
+
+  """Get a single TV show request by ID"""
+  tvShowRequest(id: ID!): TVShowRequest @auth
+
+  """Get TV episodes currently being downloaded"""
+  downloadingEpisodes: [TVEpisodeRequest!]! @auth
+}
+
+# ============================================
+# Mutation Extensions
+# ============================================
+
+extend type Mutation {
+  # Movie Request Mutations
+  """Create a new movie request"""
+  createMovieRequest(input: CreateMovieRequestInput!): CreateMovieRequestPayload! @auth
+
+  """Update a movie request's status (admin or own request for rejection)"""
+  updateMovieRequestStatus(id: ID!, input: UpdateRequestStatusInput!): MovieRequest! @auth
+
+  """Update a movie request's notes"""
+  updateMovieRequestNotes(id: ID!, notes: String!): UpdateRequestPayload! @auth
+
+  """Delete a movie request (admin only)"""
+  deleteMovieRequest(id: ID!): DeleteRequestPayload! @auth(requireAdmin: true)
+
+  """Start downloading a movie via Put.io (admin only)"""
+  startMovieDownload(id: ID!, input: StartDownloadInput!): StartDownloadPayload! @auth(requireAdmin: true)
+
+  # TV Show Request Mutations
+  """Create a new TV show request with episodes"""
+  createTVShowRequest(input: CreateTVShowRequestInput!): CreateTVShowRequestPayload! @auth
+
+  """Update all episodes of a TV show request's status (admin only)"""
+  updateTVShowRequestStatus(id: ID!, input: UpdateRequestStatusInput!): TVShowRequest! @auth(requireAdmin: true)
+
+  """Update a TV show request's notes"""
+  updateTVShowRequestNotes(id: ID!, notes: String!): UpdateRequestPayload! @auth
+
+  """Delete all episodes for a TV show request"""
+  deleteTVShowRequest(id: ID!): DeleteRequestPayload! @auth
+
+  """Delete a single episode request"""
+  deleteTVEpisodeRequest(id: ID!): DeleteRequestPayload! @auth
+
+  """Start downloading a TV episode via Put.io (admin only)"""
+  startTVEpisodeDownload(id: ID!, input: StartDownloadInput!): StartDownloadPayload! @auth(requireAdmin: true)
+}

@@ -1,0 +1,660 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+  iOS PWA safe-area support (notched devices)
+  - When running standalone with `viewport-fit=cover`, iOS exposes env(safe-area-inset-*)
+  - We use CSS variables so both CSS and JS can consume the values consistently
+*/
+:root {
+  --safe-area-inset-top: env(safe-area-inset-top, 0px);
+  --app-header-base-height: 64px; /* h-16 */
+  /* The header's own height (used by Header.tsx for its `height` style). */
+  --app-header-self-height: calc(var(--app-header-base-height) + var(--safe-area-inset-top));
+  /* IOSAppPromoBanner publishes its measured height into --promo-banner-h
+     when visible; defaults to 0px when hidden. */
+  --promo-banner-h: 0px;
+  /* Total chrome height from top of viewport (banner + header). Sub-headers
+     and content offsets across the app use this as `top:` / `padding-top:`. */
+  --app-header-offset: calc(var(--app-header-self-height) + var(--promo-banner-h));
+  /* Plex theme colors for use in CSS (e.g., pseudo-elements) */
+  --plex-orange: #e5a00d;
+  --plex-orange-light: #f2b724;
+  --plex-orange-hover: #d4940b;
+  --plex-black: #000000;
+}
+
+/* Force row layout for movie details flex container on large screens */
+/* This class is always applied and uses CSS media queries to ensure correct layout */
+/* regardless of JavaScript calculation timing issues */
+.movie-details-flex-container {
+  display: flex;
+  flex-direction: column;
+}
+
+@media (min-width: 1024px) {
+  .movie-details-flex-container {
+    flex-direction: row !important;
+  }
+}
+
+/* Prevent overscroll/bounce effect on the entire page */
+html, body {
+  overscroll-behavior-y: none;
+  overflow: visible;
+  height: 100%;
+  width: 100%;
+  /* iOS PWA "status bar" area inherits from page background in some modes */
+  background-color: #3f4245;
+  background-image: url('/plex/static/images/backgrounds/plex-auth-bg.png');
+  background-size: 100% 100%;
+  background-attachment: fixed;
+}
+
+/* Login page: use Plex pattern in safe areas for seamless transition */
+body.login-page-active {
+  background-color: #3f4245 !important;
+  background-image: url('/plex/static/images/backgrounds/plex-auth-bg.png') !important;
+  background-size: 100% 100% !important;
+}
+
+/* iOS PWA viewport fix - ensure full viewport is used after scroll lock changes */
+@supports (-webkit-touch-callout: none) {
+  /* iOS-specific: use dynamic viewport height to ensure full screen coverage */
+  html {
+    min-height: 100dvh;
+    min-height: -webkit-fill-available;
+  }
+  body {
+    min-height: 100dvh;
+    min-height: -webkit-fill-available;
+  }
+}
+
+#root {
+  min-height: 100%;
+  /* Note: overflow-x: hidden alone causes browsers to auto-set overflow-y: auto,
+     which creates a scroll container and breaks position: sticky.
+     We explicitly clip X overflow while keeping Y visible for proper sticky behavior. */
+  overflow-x: clip;
+  overflow-y: visible;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* iOS PWA: Allow #root to extend into safe area */
+@supports (padding-bottom: env(safe-area-inset-bottom)) {
+  #root {
+    min-height: calc(100% + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Responsive media grid utility */
+.responsive-media-grid {
+  @apply grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3 sm:gap-4 md:gap-6;
+}
+
+/* Compact media grid - matches homepage card size (~176px) on desktop */
+.responsive-media-grid-compact {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0.75rem;
+}
+@media (min-width: 640px) {
+  .responsive-media-grid-compact {
+    gap: 1rem;
+  }
+}
+
+/* Card hover effects - reusable utility classes */
+.card-hover-effect {
+  @apply relative overflow-hidden rounded-lg border border-plex-gray shadow-lg bg-plex-dark lg:hover:outline lg:hover:outline-2 lg:hover:outline-plex-orange lg:hover:shadow-plex-orange/20 cursor-pointer transition-all duration-200;
+}
+
+/* Gradient overlay utilities for card hover effects */
+.card-gradient-overlay {
+  @apply absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent opacity-0 lg:group-hover:opacity-100 transition-opacity duration-200;
+}
+
+.card-gradient-overlay-strong {
+  @apply absolute inset-0 bg-gradient-to-t from-black/95 via-black/40 to-transparent opacity-0 lg:group-hover:opacity-100 transition-opacity duration-200;
+}
+
+/* Badge utilities */
+.badge-plex-orange {
+  @apply px-2 py-1 text-xs font-bold text-plex-orange bg-plex-orange/10 border border-plex-orange/20 rounded-md;
+}
+
+/* Text shadow utility for rank overlays */
+.text-shadow-outline {
+  text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000;
+}
+
+/* Icon button utilities */
+.icon-button {
+  @apply flex items-center justify-center w-10 h-10 rounded-full text-white hover:text-plex-orange transition-all duration-200;
+}
+
+.icon-button-small {
+  @apply flex items-center justify-center w-8 h-8 bg-black/60 backdrop-blur-md rounded-lg border border-white/20 shadow-lg text-white hover:text-plex-orange hover:bg-black/80 transition-all duration-200;
+}
+
+/* RequestStats Animations */
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes drawerCategoryFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes drawerCategoryFadeOut {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes slideInRight {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes slide-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes drawLine {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes fillArea {
+  to {
+    opacity: 0.6;
+  }
+}
+
+
+@keyframes ripple {
+  0% {
+    r: 4;
+    opacity: 0.6;
+  }
+  100% {
+    r: 20;
+    opacity: 0;
+  }
+}
+
+/* Animation utility classes - Now using Tailwind config, keeping for backwards compatibility */
+.animate-fadeInUp {
+  animation: fadeInUp 0.6s ease-out forwards;
+}
+
+.animate-slideInRight {
+  animation: slideInRight 1s ease-out forwards;
+  transform: translateX(-100%);
+}
+
+.animate-slide-in-right {
+  animation: slide-in-right 0.3s ease-out forwards;
+}
+
+/* Navigation icon shadow for visibility on variable backgrounds */
+/* Creates a dark outline that ensures icons are visible on both light and dark backdrops */
+.icon-shadow {
+  filter:
+    drop-shadow(0 0 1px rgba(0, 0, 0, 0.9))
+    drop-shadow(0 0 2px rgba(0, 0, 0, 0.8))
+    drop-shadow(0 1px 3px rgba(0, 0, 0, 0.7))
+    drop-shadow(0 0 8px rgba(0, 0, 0, 0.5));
+}
+
+/* Enhanced parallax background for login page */
+.login-background-parallax {
+  position: relative;
+  min-height: 100vh;
+}
+
+.login-background {
+  background-image: url('/plex/images/backgrounds/plex-request-bg.png');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 100%;
+  transition: transform 0.1s ease-out;
+}
+
+.login-background::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(23, 23, 23, 0.4);
+  z-index: 0;
+  pointer-events: none;
+}
+
+
+/* Liquid Glass Modal Effect */
+.liquid-glass-modal {
+  background: rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 20px;
+  box-shadow: 
+    0 8px 32px 0 rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.1),
+    0 0 0 1px rgba(255, 255, 255, 0.05);
+  position: relative;
+  overflow: hidden;
+  padding: 2rem;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transform: translateZ(0);
+}
+
+
+
+.liquid-glass-modal:hover {
+  transform: translateY(-2px) scale(1.01);
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: 
+    0 12px 40px 0 rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.15),
+    0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+
+
+/* Floating particles animation */
+@keyframes float {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+    opacity: 0.3;
+  }
+  50% {
+    transform: translateY(-20px) rotate(180deg);
+    opacity: 0.8;
+  }
+}
+
+/* Add subtle glow to form elements */
+.liquid-glass-modal input:focus,
+.liquid-glass-modal button:hover {
+  box-shadow: 
+    0 0 0 2px rgba(229, 160, 13, 0.3),
+    0 4px 12px rgba(229, 160, 13, 0.2);
+}
+
+/* Animated rainbow border with flowing colors */
+@keyframes rainbow-flow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes rainbow-rotate-hue {
+  0% {
+    filter: hue-rotate(0deg);
+  }
+  100% {
+    filter: hue-rotate(360deg);
+  }
+}
+
+/* Animated rainbow border with moving colors */
+.rainbow-border-simple {
+  position: relative;
+  background: linear-gradient(90deg, 
+    #ff0000, #ff8000, #ffff00, #80ff00, #00ff00, #00ff80, 
+    #00ffff, #0080ff, #0000ff, #8000ff, #ff00ff, #ff0080, #ff0000
+  );
+  background-size: 400% 400%;
+  animation: rainbow-flow 9s linear infinite;
+  border-radius: 8px;
+}
+
+/* Alternative animated border using hue rotation - muted colors */
+.rainbow-border-spin {
+  position: relative;
+  background: linear-gradient(90deg,
+    #9a6b6b, #9a7d6b, #9a8f6b, #8f9a6b, #7d9a6b, #6b9a7d,
+    #6b9a8f, #6b8f9a, #6b7d9a, #6b6b9a, #7d6b9a, #8f6b9a,
+    #9a6b8f, #9a6b7d, #9a6b6b
+  );
+  background-size: 500% 500%;
+  animation: rainbow-flow 9s linear infinite;
+  border-radius: 8px;
+}
+
+/* Hide scrollbars while keeping functionality */
+.scrollbar-hide {
+  -ms-overflow-style: none;  /* Internet Explorer 10+ */
+  scrollbar-width: none;  /* Firefox */
+}
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;  /* Safari and Chrome */
+}
+
+/* Range Slider Styles - Using CSS custom properties for theme consistency */
+.slider-thumb::-webkit-slider-thumb {
+  appearance: none;
+  height: 20px;
+  width: 20px;
+  border-radius: 50%;
+  background: var(--plex-orange);
+  cursor: pointer;
+  border: 2px solid var(--plex-black);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  transition: all 0.2s ease;
+}
+
+.slider-thumb::-webkit-slider-thumb:hover {
+  background: var(--plex-orange-light);
+  transform: scale(1.1);
+}
+
+.slider-thumb::-webkit-slider-thumb:active {
+  background: var(--plex-orange-hover);
+  transform: scale(0.95);
+}
+
+.slider-thumb::-moz-range-thumb {
+  appearance: none;
+  height: 20px;
+  width: 20px;
+  border-radius: 50%;
+  background: var(--plex-orange);
+  cursor: pointer;
+  border: 2px solid var(--plex-black);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  transition: all 0.2s ease;
+}
+
+.slider-thumb::-moz-range-thumb:hover {
+  background: var(--plex-orange-light);
+  transform: scale(1.1);
+}
+
+.slider-thumb::-moz-range-thumb:active {
+  background: var(--plex-orange-hover);
+  transform: scale(0.95);
+}
+
+/* Shimmer animation for skeleton loaders - Now using Tailwind config, keeping for backwards compatibility */
+@keyframes shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.animate-shimmer {
+  animation: shimmer 2s infinite;
+}
+
+/* ========================================
+   LOGIN POSTERS ANIMATIONS
+   Animated poster rows for the "Posters" login design
+   ======================================== */
+
+/* Infinite sliding animation - left direction */
+@keyframes poster-slide-left {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+/* Infinite sliding animation - right direction */
+@keyframes poster-slide-right {
+  0% {
+    transform: translateX(-50%);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+/* Exit animation - slide visible posters off screen (left) */
+@keyframes poster-exit-left {
+  0% {
+    transform: var(--exit-start-x, translateX(0));
+  }
+  100% {
+    /* Slide completely off the left edge */
+    transform: translateX(-100vw);
+  }
+}
+
+/* Exit animation - slide visible posters off screen (right) */
+@keyframes poster-exit-right {
+  0% {
+    transform: var(--exit-start-x, translateX(0));
+  }
+  100% {
+    /* Slide completely off the right edge */
+    transform: translateX(100vw);
+  }
+}
+
+.animate-poster-slide-left {
+  animation: poster-slide-left 30s linear infinite;
+}
+
+.animate-poster-slide-right {
+  animation: poster-slide-right 30s linear infinite;
+}
+
+/* Desktop: Slower animation (60s) to be less distracting */
+@media (min-width: 769px) {
+  .animate-poster-slide-left {
+    animation-duration: 60s;
+  }
+  .animate-poster-slide-right {
+    animation-duration: 60s;
+  }
+}
+
+/* Reduced motion: slow to ~10% speed (300s instead of 30s) */
+@media (prefers-reduced-motion: reduce) {
+  .animate-poster-slide-left {
+    animation-duration: 300s;
+  }
+  .animate-poster-slide-right {
+    animation-duration: 300s;
+  }
+}
+
+/* Exit animations - fast slide off screen */
+.animate-poster-exit-left {
+  animation: poster-exit-left 0.8s ease-in forwards;
+}
+
+.animate-poster-exit-right {
+  animation: poster-exit-right 0.8s ease-in forwards;
+}
+
+/* Fade out the poster container AFTER slide animation completes */
+.login-posters-fading {
+  transition: opacity 0.5s ease-out;
+  opacity: 0;
+}
+
+/* Login page fade in animation */
+@keyframes login-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.login-page-fade-in {
+  animation: login-fade-in 0.5s ease-out forwards;
+}
+
+/* Login page fade out on exit */
+.login-page-fade-out {
+  transition: opacity 0.6s ease-out;
+  opacity: 0;
+}
+
+/* Login modal slide up + fade in */
+@keyframes login-modal-enter {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.login-modal-animate {
+  animation: login-modal-enter 0.6s ease-out 0.2s both;
+}
+
+/* Login modal fade out on exit */
+@keyframes login-modal-exit {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+
+.login-modal-exit {
+  animation: login-modal-exit 0.4s ease-out forwards;
+}
+
+/* Login page - extend visual into iOS safe area at bottom */
+.login-posters-extend-safe-area::before {
+  content: '';
+  position: fixed;
+  left: 0;
+  right: 0;
+  /* Position BELOW the safe area boundary (into the home indicator area) */
+  bottom: calc(-1 * env(safe-area-inset-bottom, 0px));
+  height: env(safe-area-inset-bottom, 0px);
+  /* Dark background to blend with posters */
+  background: #000;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* Poster row container - 3D perspective */
+.login-poster-row {
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+/* Inner row for seamless looping */
+.login-poster-row-inner {
+  display: flex;
+  gap: 0.75rem;
+  will-change: transform;
+}
+
+/* Individual poster item - responsive size with 2:3 aspect ratio */
+.login-poster-item {
+  flex-shrink: 0;
+  width: clamp(200px, 15vw, 330px);
+  aspect-ratio: 2 / 3;
+  transition: opacity 0.5s ease-in-out;
+}
+
+.login-poster-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 0.5rem;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+/* Visual treatment container - subtle desaturation + brightness reduction */
+.login-posters-container {
+  filter: saturate(0.65) brightness(0.6);
+}
+
+/* Vignette overlay effect - edge fade */
+.login-posters-vignette {
+  background: radial-gradient(
+    ellipse at center,
+    transparent 30%,
+    rgba(0, 0, 0, 0.3) 60%,
+    rgba(0, 0, 0, 0.75) 100%
+  );
+  pointer-events: none;
+}
+
+/* Mobile: Show all 4 rows with smaller posters */
+@media (max-width: 768px) {
+  .login-poster-item {
+    width: 165px;
+    height: 248px;
+  }
+
+  .login-poster-item img {
+    border-radius: 0.375rem;
+  }
+
+  .login-poster-row-inner {
+    gap: 0.5rem;
+  }
+}

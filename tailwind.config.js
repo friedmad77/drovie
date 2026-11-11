@@ -1,0 +1,103 @@
+// ⚠️ LOAD-BEARING — this file must stay at the repo root.
+//
+// Unlike Vite/ESLint/Vitest, Tailwind v3 is not passed a --config path. It is
+// auto-discovered by the tailwindcss PostCSS plugin starting from the process
+// cwd, which is the repo root for every npm script. Moving or deleting this
+// file fails the build outright:
+//   "npm run build" -> exit 1, PostCSS error, no CSS emitted.
+//
+// It is therefore an exception to the "authoritative configs live under
+// configs/build/" rule in configs/CLAUDE.md. There is no copy under
+// configs/build/ — the stale one that lived there was deleted because nothing
+// loaded it and it had drifted 52 lines behind this file.
+/** @type {import('tailwindcss').Config} */
+export default {
+  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
+  theme: {
+    extend: {
+      colors: {
+        plex: {
+          black: '#000000',
+          dark: '#1a1a1a',
+          gray: '#2d2d2d',
+          'gray-light': '#3d3d3d',
+          'gray-lighter': '#4d4d4d',
+          orange: '#e5a00d',
+          'orange-dark': '#cc8f00',
+          'orange-light': '#f2b724',
+          'orange-hover': '#d4940b',
+          yellow: '#f9c23c',
+        },
+      },
+      fontFamily: {
+        'plex': ['Open Sans', 'system-ui', 'sans-serif'],
+      },
+      backgroundImage: {
+        'plex-gradient': 'linear-gradient(135deg, #1a1a1a 0%, #2d2d2d 100%)',
+      },
+      keyframes: {
+        'slide-up': {
+          '0%': { transform: 'translateY(100%)' },
+          '100%': { transform: 'translateY(0)' },
+        },
+        'fade-in': {
+          '0%': { opacity: '0' },
+          '100%': { opacity: '1' },
+        },
+        'fadeInUp': {
+          '0%': { opacity: '0', transform: 'translateY(20px)' },
+          '100%': { opacity: '1', transform: 'translateY(0)' },
+        },
+        'slideInRight': {
+          '0%': { transform: 'translateX(-100%)' },
+          '100%': { transform: 'translateX(0)' },
+        },
+        'slide-in-right': {
+          '0%': { opacity: '0', transform: 'translateX(100%)' },
+          '100%': { opacity: '1', transform: 'translateX(0)' },
+        },
+        'shimmer': {
+          '0%': { transform: 'translateX(-100%)' },
+          '100%': { transform: 'translateX(100%)' },
+        },
+        'rainbow-flow': {
+          '0%': { 'background-position': '0% 50%' },
+          '50%': { 'background-position': '100% 50%' },
+          '100%': { 'background-position': '0% 50%' },
+        },
+        'kenburns': {
+          '0%': { transform: 'scale(1.05)' },
+          '100%': { transform: 'scale(1.18)' },
+        },
+        'thumb-wiggle': {
+          '0%, 100%': { transform: 'rotate(0deg) scale(1)' },
+          '20%': { transform: 'rotate(-18deg) scale(1.15)' },
+          '40%': { transform: 'rotate(15deg) scale(1.15)' },
+          '60%': { transform: 'rotate(-10deg) scale(1.1)' },
+          '80%': { transform: 'rotate(6deg) scale(1.05)' },
+        },
+      },
+      animation: {
+        'slide-up': 'slide-up 0.3s ease-out',
+        'fade-in': 'fade-in 0.2s ease-out',
+        'fadeInUp': 'fadeInUp 0.6s ease-out forwards',
+        'slideInRight': 'slideInRight 1s ease-out forwards',
+        'slide-in-right': 'slide-in-right 0.3s ease-out forwards',
+        'shimmer': 'shimmer 2s infinite',
+        'kenburns': 'kenburns 18s ease-out forwards',
+        'thumb-wiggle': 'thumb-wiggle 0.55s ease-in-out',
+      },
+      zIndex: {
+        'card-badge': '5',
+        'card-overlay': '25',
+        'card-indicator': '30',
+        'header': '200',
+        'dropdown': '250',
+      },
+      transitionDuration: {
+        '250': '250ms',
+      },
+    },
+  },
+  plugins: [],
+};

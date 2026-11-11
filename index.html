@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="/static/images/icons/plexdrop-play-icon.png" />
+    <link rel="shortcut icon" type="image/png" href="/static/images/icons/plexdrop-play-icon.png" />
+    <!-- Enable iOS safe-area insets (notch) for PWAs -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>PlexDrop - Request Movies!</title>
+    
+    <!-- PWA Manifest -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    
+    <!-- Theme colors -->
+    <meta name="theme-color" content="#e5a00d" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <!--
+      iOS PWA status bar:
+      - "default" renders a light (white) status bar area
+      - "black" renders a dark status bar area while keeping layout unchanged
+      - "black-translucent" overlays the web content (requires safe-area handling)
+    -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="PlexDrop" />
+    
+    <!-- Apple Touch Icons -->
+    <link rel="apple-touch-icon" href="/static/images/icons/plexdrop-play-icon.png" />
+
+    <!-- Asset loading error handler for cache invalidation -->
+    <script>
+      window.addEventListener('error', function(e) {
+        if (e.target && e.target.tagName === 'SCRIPT' && e.target.src && e.target.src.includes('/assets/')) {
+          console.log('Asset loading failed, reloading page...', e.target.src);
+          location.reload(true);
+        }
+      }, true);
+
+      // Also handle module loading errors
+      window.addEventListener('unhandledrejection', function(e) {
+        if (e.reason && e.reason.message && e.reason.message.includes('Failed to fetch')) {
+          console.log('Module fetch failed, reloading page...', e.reason);
+          location.reload(true);
+        }
+      });
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

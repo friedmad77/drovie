@@ -1,0 +1,450 @@
+# =============================================================================
+# TV Show GraphQL Schema
+# Phase 2: Composed TV Show Detail Reads
+# =============================================================================
+# This schema enables fetching all TV show detail data in a single query,
+# replacing multiple REST calls with a unified GraphQL query.
+# =============================================================================
+
+# =============================================================================
+# Core TV Show Types
+# =============================================================================
+
+"""
+A TV show from TMDB with all associated metadata.
+"""
+type TVShow {
+  """TMDB TV show ID"""
+  id: Int!
+
+  """TV show name"""
+  name: String!
+
+  """TV show overview/description"""
+  overview: String
+
+  """TMDB poster path"""
+  posterPath: String
+
+  """TMDB backdrop path for backgrounds"""
+  backdropPath: String
+
+  """First air date in YYYY-MM-DD format"""
+  firstAirDate: String
+
+  """Last air date (for ended shows)"""
+  lastAirDate: String
+
+  """Average user rating (0-10)"""
+  voteAverage: Float
+
+  """List of genre IDs from TMDB"""
+  genreIds: [Int!]
+
+  """Full genre objects with names"""
+  genres: [Genre!]
+
+  """Show tagline"""
+  tagline: String
+
+  """IMDB ID for external linking"""
+  imdbId: String
+
+  """TMDB popularity score"""
+  popularity: Float
+
+  """US content rating (TV-14, TV-MA, etc.)"""
+  contentRating: String
+
+  """Total number of seasons"""
+  numberOfSeasons: Int
+
+  """Total number of episodes"""
+  numberOfEpisodes: Int
+
+  """Typical episode runtime in minutes"""
+  episodeRunTime: [Int!]
+
+  """Show status: Ended, Returning Series, In Production, etc."""
+  status: String
+
+  """Show type: Scripted, Documentary, News, etc."""
+  type: String
+
+  """Whether the show is still in production"""
+  inProduction: Boolean
+
+  """Original broadcast country codes"""
+  originCountry: [String!]
+
+  """Original language code"""
+  originalLanguage: String
+
+  """Original name (before localization)"""
+  originalName: String
+
+  """Available languages"""
+  languages: [String!]
+
+  """Show homepage URL"""
+  homepage: String
+
+  """Production companies"""
+  productionCompanies: [ProductionCompany!]
+
+  """Broadcast networks"""
+  networks: [Network!]
+
+  # ==========================================================================
+  # Nested Types - Resolved by sub-resolvers
+  # ==========================================================================
+
+  """Show creators with IDs for person navigation"""
+  creators: [Creator!]
+
+  """Legacy creator names (for backward compatibility)"""
+  creatorNames: [String!]
+
+  """Season list with basic info"""
+  seasons: [Season!]
+
+  """Next episode to air (if any)"""
+  nextEpisodeToAir: Episode
+
+  """Last episode that aired"""
+  lastEpisodeToAir: Episode
+
+  """TV show credits (top cast)"""
+  credits: TVShowCredits
+
+  """Plex integration data"""
+  plex: TVShowPlexData
+
+  """Rotten Tomatoes ratings"""
+  rottenTomatoes: RottenTomatoesRatings
+
+  """Current user's episode requests for this show"""
+  userRequests: [TVEpisodeRequest!]
+
+  """All active requests for this show (for admin views)"""
+  allRequests: [TVEpisodeRequest!]
+
+  """Whether this show is blocked from requests"""
+  isBlocked: Boolean
+}
+
+"""
+Network information from TMDB.
+"""
+type Network {
+  id: Int!
+  name: String!
+  logoPath: String
+  originCountry: String
+}
+
+"""
+TV show creator information.
+"""
+type Creator {
+  """TMDB person ID"""
+  id: Int!
+
+  """Creator's name"""
+  name: String!
+
+  """Profile image path"""
+  profilePath: String
+
+  """Gender (1=female, 2=male, 0=not specified)"""
+  gender: Int
+
+  """Credit ID from TMDB"""
+  creditId: String
+}
+
+# =============================================================================
+# Season & Episode Types
+# =============================================================================
+
+"""
+A season of a TV show.
+"""
+type Season {
+  """TMDB season ID"""
+  id: Int!
+
+  """Season name (e.g., "Season 1", "Specials")"""
+  name: String!
+
+  """Season overview"""
+  overview: String
+
+  """Poster path for the season"""
+  posterPath: String
+
+  """Season number (0 for specials)"""
+  seasonNumber: Int!
+
+  """Total episode count in this season"""
+  episodeCount: Int!
+
+  """Season premiere date"""
+  airDate: String
+
+  """Average rating for the season"""
+  voteAverage: Float
+
+  """Season status: Completed, Airing, Upcoming"""
+  status: String
+
+  """Season content rating"""
+  contentRating: String
+
+  """Content advisories (violence, language, etc.)"""
+  contentAdvisories: [String!]
+
+  """When season finished airing"""
+  lastAirDate: String
+
+  """Episodes in this season (requires explicit fetch)"""
+  episodes: [Episode!]
+
+  """Season cast (may differ from main show cast)"""
+  cast: [CastMember!]
+
+  """Whether any episodes are available on Plex"""
+  isAvailableOnPlex: Boolean
+}
+
+"""
+A single episode of a TV show.
+"""
+type Episode {
+  """TMDB episode ID"""
+  id: Int!
+
+  """Episode name"""
+  name: String!
+
+  """Episode overview"""
+  overview: String
+
+  """Average rating (0-10)"""
+  voteAverage: Float
+
+  """Number of votes"""
+  voteCount: Int
+
+  """Air date in YYYY-MM-DD format"""
+  airDate: String
+
+  """Episode number within the season"""
+  episodeNumber: Int!
+
+  """Season number this episode belongs to"""
+  seasonNumber: Int!
+
+  """Still image path from the episode"""
+  stillPath: String
+
+  """Runtime in minutes"""
+  runtime: Int
+
+  """Whether available on Plex"""
+  isAvailableOnPlex: Boolean
+
+  """User's watch status for this episode"""
+  watchStatus: EpisodeWatchStatus
+}
+
+"""
+Watch status for an episode.
+"""
+type EpisodeWatchStatus {
+  """Whether fully watched"""
+  isWatched: Boolean!
+
+  """Watch progress percentage"""
+  progressPercent: Int
+
+  """Last viewed timestamp"""
+  lastViewedAt: DateTime
+}
+
+# =============================================================================
+# TV Show Credits
+# =============================================================================
+
+"""
+Credits for a TV show (main cast).
+"""
+type TVShowCredits {
+  """Main cast members"""
+  cast: [TVShowCastMember!]!
+
+  """Crew members (showrunners, producers, etc.)"""
+  crew: [CrewMember!]!
+}
+
+"""
+A cast member in a TV show with episode count.
+"""
+type TVShowCastMember {
+  """TMDB person ID"""
+  id: Int!
+
+  """Actor's name"""
+  name: String!
+
+  """Character name"""
+  character: String!
+
+  """Profile image path"""
+  profilePath: String
+
+  """Cast order"""
+  order: Int
+
+  """Number of episodes appeared in"""
+  episodeCount: Int
+}
+
+# =============================================================================
+# TV Show Plex Integration
+# =============================================================================
+
+"""
+Plex-related data for a TV show.
+"""
+type TVShowPlexData {
+  """Whether the show has any content on Plex"""
+  isAvailable: Boolean!
+
+  """Whether availability was manually overridden"""
+  isManualOverride: Boolean!
+
+  """Square background image from Plex"""
+  backgroundSquare: String
+
+  """ClearLogo image from Plex or Fanart.tv"""
+  clearLogo: String
+
+  """Per-season availability summary"""
+  seasonAvailability: [SeasonAvailability!]
+
+  """Overall watch progress for the current user"""
+  watchProgress: TVShowWatchProgress
+}
+
+"""
+Availability status for a specific season on Plex.
+"""
+type SeasonAvailability {
+  """Season number"""
+  seasonNumber: Int!
+
+  """Number of episodes available"""
+  availableEpisodes: Int!
+
+  """Total episodes in the season"""
+  totalEpisodes: Int!
+
+  """Percentage available (0-100)"""
+  percentAvailable: Int!
+
+  """Whether fully available"""
+  isFullyAvailable: Boolean!
+}
+
+"""
+User's overall watch progress for a TV show.
+"""
+type TVShowWatchProgress {
+  """Total episodes watched"""
+  watchedEpisodes: Int!
+
+  """Total episodes available on Plex"""
+  totalEpisodes: Int!
+
+  """Watch percentage (0-100)"""
+  percentWatched: Int!
+
+  """Last watched episode"""
+  lastWatched: Episode
+
+  """Next episode to watch"""
+  nextToWatch: Episode
+}
+
+# =============================================================================
+# TV Show Request Types (defined in request.graphql)
+# =============================================================================
+# TVEpisodeRequest, TVShowRequest, and related types are defined in request.graphql
+# to keep all request-related types in one place.
+
+# =============================================================================
+# Query Extensions
+# =============================================================================
+
+extend type Query {
+  """
+  Get complete TV show details including seasons, Plex data, and request status.
+  This is the primary query for TV show detail pages.
+
+  Performance: Resolves all data in parallel where possible.
+  Note: Episode details require separate season query for performance.
+  """
+  tvShow(
+    """TMDB TV show ID"""
+    id: Int!
+  ): TVShow @auth
+
+  """
+  Get detailed season information including all episodes.
+  Use this when user expands a season on the TV show detail page.
+  """
+  tvShowSeason(
+    """TMDB TV show ID"""
+    tvShowId: Int!
+
+    """Season number (0 for specials)"""
+    seasonNumber: Int!
+  ): Season @auth
+
+  """
+  Search for TV shows by title.
+  """
+  searchTVShows(
+    """Search query string"""
+    query: String!
+
+    """Page number (1-indexed)"""
+    page: Int = 1
+  ): TVShowSearchResult! @auth
+
+  """
+  Get TV shows related/similar to a given show.
+  """
+  relatedTVShows(
+    """TMDB TV show ID"""
+    tvShowId: Int!
+  ): [TVShow!]! @auth
+}
+
+"""
+Paginated TV show search results.
+"""
+type TVShowSearchResult {
+  """List of matching TV shows"""
+  results: [TVShow!]!
+
+  """Total number of results"""
+  totalResults: Int!
+
+  """Total number of pages"""
+  totalPages: Int!
+
+  """Current page"""
+  page: Int!
+}

@@ -1,0 +1,16 @@
+{
+  "migrations-dir": "src/shared/database/db/migrations",
+  "migration-file-language": "sql",
+  "migrations-table": "pgmigrations",
+  "schema": "public",
+  "verbose": true,
+  "single-transaction": true,
+  "check-order": true,
+  "timestamp": false,
+  "migration-filename-format": "index",
+  "host": "plex-request-db-prod",
+  "port": 5432,
+  "database": "plex_requests",
+  "user": "plex_secure_user",
+  "ignore-pattern": "^template\\.|.*\\.bak$|.*\\.tmp$|.*\\.old$"
+}

@@ -1,0 +1,31 @@
+{
+  "database-url": {
+    "env": "DATABASE_URL"
+  },
+  "database": {
+    "env": "DB_NAME",
+    "fallback": "plex_requests"
+  },
+  "host": {
+    "env": "DB_HOST",
+    "fallback": "localhost"
+  },
+  "port": {
+    "env": "DB_PORT",
+    "fallback": 5432
+  },
+  "user": {
+    "env": "DB_USER",
+    "fallback": "postgres"
+  },
+  "password": {
+    "env": "DB_PASSWORD",
+    "fallback": "postgres"
+  },
+  "schema": "public",
+  "dir": "src/shared/database/db/migrations",
+  "migrations-table": "pgmigrations",
+  "ignore-pattern": "\\..*",
+  "migration-file-language": "sql",
+  "template-file-name": "src/shared/database/db/migrations/template.sql"
+}

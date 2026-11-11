@@ -1,0 +1,52 @@
+name: plex-request-local
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: plex-request-db-local
+    environment:
+      - POSTGRES_DB=plex_requests
+      - POSTGRES_USER=plex_user
+      - POSTGRES_PASSWORD=plex_password
+    volumes:
+      - postgres_local_data:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    ports:
+      - "5432:5432"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U plex_user -d plex_requests"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  jackett:
+    image: lscr.io/linuxserver/jackett:latest
+    container_name: plex-request-jackett-local
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=America/New_York
+      - AUTO_UPDATE=true
+      - RUN_OPTS=
+    volumes:
+      - jackett_local_config:/config
+      - jackett_local_downloads:/downloads
+    ports:
+      - "9117:9117"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9117/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 45s
+
+volumes:
+  postgres_local_data:
+  jackett_local_config:
+  jackett_local_downloads:
+
+networks:
+  default:
+    name: plex-request-local-network

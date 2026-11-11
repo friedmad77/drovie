@@ -1,0 +1,299 @@
+# =============================================================================
+# Movie GraphQL Schema
+# Phase 2: Composed Movie Detail Reads
+# =============================================================================
+# This schema enables fetching all movie detail data in a single query,
+# replacing the current 4+ REST calls with a unified GraphQL query.
+# =============================================================================
+
+# =============================================================================
+# Core Movie Types
+# =============================================================================
+
+"""
+A movie from TMDB with all associated metadata.
+"""
+type Movie {
+  """TMDB movie ID"""
+  id: Int!
+
+  """Movie title"""
+  title: String!
+
+  """Movie overview/description"""
+  overview: String
+
+  """TMDB poster path (append to TMDB image base URL)"""
+  posterPath: String
+
+  """TMDB backdrop path for backgrounds"""
+  backdropPath: String
+
+  """Release date in YYYY-MM-DD format"""
+  releaseDate: String
+
+  """Average user rating (0-10)"""
+  voteAverage: Float
+
+  """List of genre IDs from TMDB"""
+  genreIds: [Int!]
+
+  """Full genre objects with names"""
+  genres: [Genre!]
+
+  """Runtime in minutes"""
+  runtime: Int
+
+  """Movie tagline"""
+  tagline: String
+
+  """IMDB ID for external linking"""
+  imdbId: String
+
+  """TMDB popularity score"""
+  popularity: Float
+
+  """US content rating (PG-13, R, etc.)"""
+  contentRating: String
+
+  """Production companies"""
+  productionCompanies: [ProductionCompany!]
+
+  """Available streaming providers"""
+  watchProviders: [WatchProvider!]
+
+  # ==========================================================================
+  # Nested Types - Resolved by sub-resolvers
+  # ==========================================================================
+
+  """Movie credits (cast and crew)"""
+  credits: MovieCredits
+
+  """Director information (extracted from crew for convenience)"""
+  director: Director
+
+  """Plex integration data"""
+  plex: MoviePlexData
+
+  """Rotten Tomatoes ratings"""
+  rottenTomatoes: RottenTomatoesRatings
+
+  """Current user's request for this movie (if any)"""
+  userRequest: MovieRequest
+
+  """Any active request for this movie (for admin views)"""
+  anyRequest: MovieRequest
+
+  """Whether this movie is blocked from requests"""
+  isBlocked: Boolean
+}
+
+"""
+Genre information from TMDB.
+"""
+type Genre {
+  id: Int!
+  name: String!
+}
+
+"""
+Production company information.
+"""
+type ProductionCompany {
+  id: Int!
+  name: String!
+  logoPath: String
+  originCountry: String
+}
+
+"""
+Streaming service provider information.
+"""
+type WatchProvider {
+  id: Int!
+  name: String!
+  logoPath: String
+}
+
+# =============================================================================
+# Credits Types
+# =============================================================================
+
+"""
+Combined cast and crew credits for a movie.
+"""
+type MovieCredits {
+  """Top-billed cast members"""
+  cast: [CastMember!]!
+
+  """Crew members (directors, writers, producers, etc.)"""
+  crew: [CrewMember!]!
+}
+
+"""
+A cast member in a movie.
+"""
+type CastMember {
+  """TMDB person ID"""
+  id: Int!
+
+  """Actor's name"""
+  name: String!
+
+  """Character name in the movie"""
+  character: String!
+
+  """Profile image path"""
+  profilePath: String
+
+  """Cast order (lower = more prominent)"""
+  order: Int
+}
+
+"""
+A crew member who worked on the movie.
+"""
+type CrewMember {
+  """TMDB person ID"""
+  id: Int!
+
+  """Crew member's name"""
+  name: String!
+
+  """Job title (Director, Producer, etc.)"""
+  job: String!
+
+  """Department (Directing, Production, etc.)"""
+  department: String!
+
+  """Profile image path"""
+  profilePath: String
+}
+
+"""
+Director information with ID for navigation to person page.
+"""
+type Director {
+  """TMDB person ID"""
+  id: Int!
+
+  """Director's name"""
+  name: String!
+
+  """Profile image path"""
+  profilePath: String
+}
+
+# =============================================================================
+# Plex Integration Types
+# =============================================================================
+
+"""
+Plex-related data for a movie.
+"""
+type MoviePlexData {
+  """Whether the movie is available on the connected Plex server"""
+  isAvailable: Boolean!
+
+  """Whether availability was manually overridden by admin"""
+  isManualOverride: Boolean!
+
+  """Square background image from Plex (for cards with clearLogo)"""
+  backgroundSquare: String
+
+  """ClearLogo image from Plex or Fanart.tv"""
+  clearLogo: String
+
+  """Watch status for the current user"""
+  watchStatus: WatchStatus
+}
+
+"""
+User's watch progress for a movie on Plex.
+"""
+type WatchStatus {
+  """Whether the user has fully watched the movie"""
+  isWatched: Boolean!
+
+  """Watch progress percentage (0-100)"""
+  progressPercent: Int
+
+  """Last time the movie was viewed"""
+  lastViewedAt: DateTime
+}
+
+# =============================================================================
+# Ratings Types
+# =============================================================================
+
+"""
+Rotten Tomatoes scores for a movie.
+"""
+type RottenTomatoesRatings {
+  """Critics score (0-100), null if not available"""
+  criticsScore: Int
+
+  """Audience score (0-100), null if not available"""
+  audienceScore: Int
+}
+
+# =============================================================================
+# Request Types (defined in request.graphql)
+# =============================================================================
+# MovieRequest, RequestStatus, and related types are defined in request.graphql
+# to keep all request-related types in one place.
+
+# =============================================================================
+# Query Extensions
+# =============================================================================
+
+extend type Query {
+  """
+  Get complete movie details including credits, Plex data, ratings, and request status.
+  This is the primary query for movie detail pages, replacing multiple REST calls.
+
+  Performance: Resolves all data in parallel where possible.
+  Caching: TMDB data cached for 24 hours, Plex data real-time.
+  """
+  movie(
+    """TMDB movie ID"""
+    id: Int!
+  ): Movie @auth
+
+  """
+  Search for movies by title.
+  Returns basic movie data suitable for search results.
+  """
+  searchMovies(
+    """Search query string"""
+    query: String!
+
+    """Page number (1-indexed)"""
+    page: Int = 1
+  ): MovieSearchResult! @auth
+
+  """
+  Get movies related/similar to a given movie.
+  """
+  relatedMovies(
+    """TMDB movie ID to find related movies for"""
+    movieId: Int!
+  ): [Movie!]! @auth
+}
+
+"""
+Paginated movie search results.
+"""
+type MovieSearchResult {
+  """List of matching movies"""
+  results: [Movie!]!
+
+  """Total number of results across all pages"""
+  totalResults: Int!
+
+  """Total number of pages"""
+  totalPages: Int!
+
+  """Current page number"""
+  page: Int!
+}

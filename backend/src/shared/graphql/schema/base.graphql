@@ -1,0 +1,91 @@
+# Base GraphQL schema for Plex Request application.
+# This file contains common types and directives used across the application.
+
+# ============================================
+# Directives
+# ============================================
+
+# Marks a field as requiring authentication (resolver-level enforcement)
+# Optional requireAdmin argument enforces admin-only access
+directive @auth(requireAdmin: Boolean = false) on FIELD_DEFINITION
+
+# Marks a field as requiring admin privileges (resolver-level enforcement)
+directive @admin on FIELD_DEFINITION
+
+# ============================================
+# Scalars
+# ============================================
+
+"ISO 8601 date-time string"
+scalar DateTime
+
+"Arbitrary JSON object (used for flexible key-value data)"
+scalar JSONObject
+
+# ============================================
+# Common Types
+# ============================================
+
+"Standard pagination input for list queries"
+input PaginationInput {
+  "Number of items to return (default: 20, max: 100)"
+  limit: Int = 20
+  "Offset for pagination"
+  offset: Int = 0
+}
+
+"Standard pagination info returned with list queries"
+type PageInfo {
+  "Total number of items available"
+  totalCount: Int!
+  "Whether there are more items after this page"
+  hasNextPage: Boolean!
+  "Whether there are items before this page"
+  hasPreviousPage: Boolean!
+}
+
+"Standard error type for mutation payloads"
+type UserError {
+  "Field that caused the error, if applicable"
+  field: String
+  "Human-readable error message"
+  message: String!
+  "Machine-readable error code"
+  code: String
+}
+
+"Base interface for mutation payloads"
+interface MutationPayload {
+  "Whether the mutation was successful"
+  success: Boolean!
+  "List of errors if the mutation failed"
+  errors: [UserError!]
+}
+
+# ============================================
+# Health Check (Phase 0)
+# ============================================
+
+type Query {
+  "Health check query to verify GraphQL endpoint is operational"
+  health: HealthStatus!
+}
+
+"Server health status information"
+type HealthStatus {
+  "Service status (e.g., 'healthy')"
+  status: String!
+  "Current server timestamp"
+  timestamp: DateTime!
+  "GraphQL schema version"
+  version: String!
+}
+
+# ============================================
+# Placeholder Mutation (Phase 0)
+# ============================================
+
+type Mutation {
+  "Placeholder mutation for Phase 0 - real mutations added in subsequent phases"
+  _placeholder: Boolean
+}

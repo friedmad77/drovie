@@ -1,0 +1,388 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [main]
+    # Skip the whole pipeline when a push touches ONLY docs.
+    # paths-ignore skips a run only if EVERY changed file matches, so a mixed
+    # code+docs push still runs. Applied to push only — pull_request always runs
+    # so any required status checks never hang on a skipped doc-only PR.
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - '.codex/**'
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Least privilege: GITHUB_TOKEN only needs read access.
+permissions:
+  contents: read
+
+jobs:
+  security-audit:
+    name: Security Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          cd backend && YOUTUBE_DL_SKIP_DOWNLOAD=1 npm ci
+
+      - name: Run frontend security audit
+        id: fe_audit
+        run: npm audit --audit-level=critical
+        continue-on-error: true
+
+      - name: Run backend security audit
+        id: be_audit
+        run: cd backend && npm audit --audit-level=critical
+        continue-on-error: true
+
+      - name: Security audit summary
+        if: always()
+        run: |
+          # `npm audit` exits non-zero when vulnerabilities exist; with the default
+          # bash `-eo pipefail` shell a bare `x=$(... | jq)` assignment would abort the
+          # step. `|| true` keeps the value (jq's `// "?"` fallback) and the step alive.
+          fe_total=$(npm audit --json 2>/dev/null | jq -r '.metadata.vulnerabilities.total // "?"') || true
+          fe_crit=$(npm audit --json 2>/dev/null | jq -r '.metadata.vulnerabilities.critical // "?"') || true
+          be_total=$(cd backend && npm audit --json 2>/dev/null | jq -r '.metadata.vulnerabilities.total // "?"') || true
+          be_crit=$(cd backend && npm audit --json 2>/dev/null | jq -r '.metadata.vulnerabilities.critical // "?"') || true
+          {
+            echo "## 🔒 Security Audit"
+            echo ""
+            echo "| Package set | Critical | Total |"
+            echo "|---|---|---|"
+            echo "| Frontend | ${fe_crit} | ${fe_total} |"
+            echo "| Backend  | ${be_crit} | ${be_total} |"
+            echo ""
+            echo "_Audits are non-blocking (\`continue-on-error\`); critical findings are surfaced here for visibility._"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  frontend-test:
+    name: Frontend Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run lint
+        id: lint
+        run: npm run lint
+
+      - name: Check for circular dependencies
+        id: circular
+        run: npm run test:circular
+
+      - name: Run frontend tests
+        id: tests
+        run: npm test -- --run
+
+      - name: Build frontend (tsc + vite)
+        id: build
+        run: npm run build
+
+      - name: Smoke test production build
+        id: smoke
+        run: |
+          # Start preview server in background
+          npm run preview -- --port 4173 &
+          PREVIEW_PID=$!
+
+          # Wait for server to start
+          sleep 5
+
+          # Test that the app loads without errors
+          curl -f http://localhost:4173/plex/ || (echo "Production build failed to load" && kill $PREVIEW_PID && exit 1)
+
+          # Cleanup
+          kill $PREVIEW_PID
+
+      - name: Frontend summary
+        if: always()
+        run: |
+          emoji() { case "$1" in success) echo "✅ passed";; failure) echo "❌ failed";; skipped) echo "⏭️ skipped";; *) echo "❔ $1";; esac; }
+          {
+            echo "## 🧪 Frontend Tests + Typecheck"
+            echo ""
+            echo "| Check | Result |"
+            echo "|---|---|"
+            echo "| Lint (eslint) | $(emoji '${{ steps.lint.outcome }}') |"
+            echo "| Circular deps (madge) | $(emoji '${{ steps.circular.outcome }}') |"
+            echo "| Unit tests (vitest) | $(emoji '${{ steps.tests.outcome }}') |"
+            echo "| Typecheck + build (tsc + vite) | $(emoji '${{ steps.build.outcome }}') |"
+            echo "| Smoke (preview /plex/) | $(emoji '${{ steps.smoke.outcome }}') |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  backend-test:
+    name: Backend Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: test_user
+          POSTGRES_PASSWORD: test_password
+          POSTGRES_DB: test_db
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: |
+          cd backend
+          YOUTUBE_DL_SKIP_DOWNLOAD=1 npm ci
+
+      - name: Run backend lint
+        id: lint
+        run: |
+          cd backend
+          npm run lint
+
+      - name: Run backend tests
+        id: tests
+        env:
+          DATABASE_URL: postgresql://test_user:test_password@localhost:5432/test_db
+          NODE_ENV: test
+        run: |
+          cd backend
+          npm test -- --testTimeout=30000
+
+      - name: Build backend (tsc)
+        id: build
+        run: |
+          cd backend
+          npm run build
+
+      - name: Backend summary
+        if: always()
+        run: |
+          emoji() { case "$1" in success) echo "✅ passed";; failure) echo "❌ failed";; skipped) echo "⏭️ skipped";; *) echo "❔ $1";; esac; }
+          {
+            echo "## 🧪 Backend Tests + Typecheck"
+            echo ""
+            echo "| Check | Result |"
+            echo "|---|---|"
+            echo "| Lint (eslint) | $(emoji '${{ steps.lint.outcome }}') |"
+            echo "| Unit tests (jest) | $(emoji '${{ steps.tests.outcome }}') |"
+            echo "| Typecheck + build (tsc) | $(emoji '${{ steps.build.outcome }}') |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  migration-validation:
+    name: Migration Validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+        with:
+          # Full history: the validator needs a merge base with the ref it
+          # compares against, and a shallow clone does not provide one. With
+          # the default depth it would skip its git checks and pass.
+          fetch-depth: 0
+
+      - name: Determine base ref
+        id: base
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_BRANCH: ${{ github.base_ref }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          # On a PR, compare against the target branch. On a direct push to
+          # main, compare against what main pointed at before the push:
+          # origin/main is HEAD there, so the diff would be empty and the
+          # check a no-op. If the value does not resolve (branch creation,
+          # force push, workflow_dispatch) the validator skips and says so
+          # rather than reporting a clean pass.
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            echo "ref=origin/$BASE_BRANCH" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=$BEFORE_SHA" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Validate migrations
+        id: migrations
+        env:
+          BASE_REF: ${{ steps.base.outputs.ref }}
+        # --strict: exit non-zero when the git checks could not run at all,
+        # so a run that verified nothing cannot satisfy the deploy gate.
+        run: ./tools/ci/validate-migrations.sh --strict "$BASE_REF"
+
+      - name: Migration summary
+        if: always()
+        run: |
+          emoji() { case "$1" in success) echo "✅ passed";; failure) echo "❌ failed";; skipped) echo "⏭️ skipped";; *) echo "❔ $1";; esac; }
+          {
+            echo "## 🗃️ Migration Validation"
+            echo ""
+            echo "| Check | Result |"
+            echo "|---|---|"
+            echo "| Numbering, renames/deletes, idempotency | $(emoji '${{ steps.migrations.outcome }}') |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  integration-test:
+    name: Integration Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [frontend-test, backend-test]
+
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: test_user
+          POSTGRES_PASSWORD: test_password
+          POSTGRES_DB: test_db
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install all dependencies
+        run: |
+          npm ci
+          cd backend && YOUTUBE_DL_SKIP_DOWNLOAD=1 npm ci
+
+      - name: Run migration tests
+        id: migrate
+        env:
+          DATABASE_URL: postgresql://test_user:test_password@localhost:5432/test_db
+          NODE_ENV: test
+        run: |
+          cd backend
+          npm run migrate
+
+      - name: Build all applications
+        id: build_all
+        run: |
+          npm run build
+          cd backend && npm run build
+
+      - name: Integration summary
+        if: always()
+        run: |
+          emoji() { case "$1" in success) echo "✅ passed";; failure) echo "❌ failed";; skipped) echo "⏭️ skipped";; *) echo "❔ $1";; esac; }
+          {
+            echo "## 🔗 Integration (migrate + full build)"
+            echo ""
+            echo "| Check | Result |"
+            echo "|---|---|"
+            echo "| Migrations against Postgres 15 | $(emoji '${{ steps.migrate.outcome }}') |"
+            echo "| Full build (frontend + backend) | $(emoji '${{ steps.build_all.outcome }}') |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  docker-build:
+    name: Docker Build Sanity
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: [frontend-test, backend-test]
+    # PR-only: on push to main the deploy job's own candidate-build-then-promote
+    # is the real Dockerfile gate (and builds on the prod runner), so this would
+    # just double-build. On PRs the deploy doesn't run, so this is the sole
+    # pre-merge signal that the production Dockerfiles still build.
+    if: github.event_name == 'pull_request'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build frontend image
+        id: build_fe
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deployment/docker/Dockerfile.prod
+          push: false
+          load: true
+          tags: plex-request-frontend-prod:ci
+          build-args: |
+            BUILD_DATE=1700000000
+            GIT_COMMITS=ci-sanity-build
+
+      - name: Build backend image
+        id: build_be
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          file: backend/Dockerfile
+          push: false
+          load: true
+          tags: plex-request-backend-prod:ci
+
+      - name: Docker build summary
+        if: always()
+        run: |
+          emoji() { case "$1" in success) echo "✅ built";; failure) echo "❌ failed";; skipped) echo "⏭️ skipped";; *) echo "❔ $1";; esac; }
+          size() {
+            local bytes
+            bytes=$(docker image inspect "$1" --format '{{.Size}}' 2>/dev/null) || { echo "—"; return; }
+            awk -v b="$bytes" 'BEGIN { printf "%.0f MB", b / 1048576 }'
+          }
+          {
+            echo "## 🐳 Docker Build Sanity"
+            echo ""
+            echo "Builds the production Dockerfiles so image breakage is caught before deploy."
+            echo ""
+            echo "| Image | Result | Size |"
+            echo "|---|---|---|"
+            echo "| frontend (Dockerfile.prod) | $(emoji '${{ steps.build_fe.outcome }}') | $(size plex-request-frontend-prod:ci) |"
+            echo "| backend (backend/Dockerfile) | $(emoji '${{ steps.build_be.outcome }}') | $(size plex-request-backend-prod:ci) |"
+          } >> "$GITHUB_STEP_SUMMARY"
+

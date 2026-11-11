@@ -1,0 +1,370 @@
+import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { AuthProvider, useAuth } from './features/authentication/AuthContext';
+import { RequestProvider } from './shared/contexts/RequestContext';
+import { UnifiedTVShowProvider } from './features/tv-shows/contexts/UnifiedTVShowContext';
+import { SearchProvider } from './shared/contexts/SearchContext';
+import { HeaderSearchProvider } from './shared/contexts/HeaderSearchContext';
+import { MovieCacheProvider } from './shared/contexts/MovieCacheContext';
+import { BreadcrumbProvider } from './shared/contexts/BreadcrumbContext';
+import { DetailsDrawerProvider } from './shared/contexts/DetailsDrawerContext';
+import { SettingsProvider } from './shared/contexts/SettingsContext';
+import { ServerEventsProvider } from './shared/contexts/ServerEventsContext';
+import { UIProvider, useUI } from './shared/contexts/UIContext';
+import { SideNavigationProvider } from './shared/contexts/SideNavigationContext';
+import { FollowsProvider } from './shared/contexts/FollowsContext';
+import { DownloadingMoviesProvider } from './features/movies/contexts/DownloadingMoviesContext';
+import { DownloadingEpisodesProvider } from './features/tv-shows/contexts/DownloadingEpisodesContext';
+import { useEffect } from 'react';
+import pushNotificationService from './features/user/services/pushNotificationService';
+import { apiClient } from './shared/utils/apiClient';
+import { Header } from './shared/components/layout/Header';
+import { IOSAppPromoBanner } from './shared/components/layout/IOSAppPromoBanner';
+import { Login } from './features/authentication/components/Login';
+import { ScrollToTop } from './shared/components/ScrollToTop';
+import { RequestProcessingModal } from './shared/components/modals/RequestProcessingModal';
+import { VersionUpdateModal } from './shared/components/modals/VersionUpdateModal';
+import { NewlyAvailableModal } from './shared/components/modals/NewlyAvailableModal';
+import { Toast } from './shared/components/ui/Toast';
+import { useVersionCheck } from './shared/hooks/useVersionCheck';
+import { useNewlyAvailable } from './shared/hooks/useNewlyAvailable';
+import { RequestPage } from './features/requests/pages/RequestPage';
+import { MovieDetailsPage } from './features/movies/pages/MovieDetailsPage';
+import { TVShowDetailsPage } from './features/tv-shows/pages/TVShowDetailsPage';
+import { SeasonDetailsPage } from './features/tv-shows/pages/SeasonDetailsPage';
+import { EpisodeDetailsPage } from './features/tv-shows/pages/EpisodeDetailsPage';
+import { PersonDetailsPage } from './features/person/pages/PersonDetailsPage';
+import { BrowseListsPage } from './features/search/pages/BrowseListsPage';
+import { ListDetailPage } from './features/search/pages/ListDetailPage';
+import { DiscoverPage } from './features/discover/pages/DiscoverPage';
+import { BottomNavigation } from './shared/components/layout/BottomNavigation';
+import { SideNavigation } from './shared/components/layout/SideNavigation';
+import { SearchDrawer } from './shared/components/drawers/SearchDrawer';
+import { RequestHistoryDrawer } from './shared/components/drawers/RequestHistoryDrawer';
+import { WatchlistDrawer } from './shared/components/drawers/WatchlistDrawer';
+import { CollectionsDrawer } from './shared/components/drawers/CollectionsDrawer';
+import { WatchlistProvider } from './shared/contexts/WatchlistContext';
+import WatchlistPage from './features/watchlist/pages/WatchlistPage';
+import { DetailsDrawer } from './shared/components/drawers/DetailsDrawer';
+import { SettingsDrawerGlobal } from './features/settings/components/SettingsDrawerGlobal';
+import { useSidebarLayout } from './shared/hooks/useSidebarLayout';
+import { SimpleUserAdminPage } from './features/admin/pages/SimpleUserAdminPage';
+import { NASStoragePage } from './features/admin/pages/NASStoragePage';
+import { PlexMediaDetailsPage } from './features/admin/pages/PlexMediaDetailsPage';
+import { NASStorageMobileDrawer } from './features/admin/components/NASStorageMobileDrawer';
+import { BulkTorrentSearch } from './features/admin/components/BulkTorrentSearch';
+import { SettingsPage } from './features/settings/pages/SettingsPage';
+import { UserSettingsPage } from './features/user/pages/UserSettingsPage';
+import { UserRequestHistoryPage } from './features/user/pages/UserRequestHistoryPage';
+import { PersonalizationPage } from './features/personalization/pages/PersonalizationPage';
+import { TasteProfilePage } from './features/personalization/pages/TasteProfilePage';
+import { AdminUserTasteProfilePage } from './features/admin/pages/AdminUserTasteProfilePage';
+import { ErrorBoundary } from './shared/components/ErrorBoundary';
+import { AuthGuard } from './features/authentication/components/AuthGuard';
+import { PerformanceMonitor } from './shared/components/PerformanceMonitor';
+
+const AppContent = () => {
+  const { isAuthenticated, login, plexOAuthLogin, completeAutoLogin, autoLoginUser, loading, error } = useAuth();
+  const { state, modals } = useUI();
+  const { marginStyle } = useSidebarLayout();
+  
+  const { hasNewVersion, reloadApp } = useVersionCheck({
+    checkInterval: 60000, // Check every minute
+    enabled: isAuthenticated, // Only check when user is logged in
+  });
+
+  const { dismiss: dismissNewlyAvailable } = useNewlyAvailable();
+
+  // Initialize push notification service only after authentication is resolved
+  useEffect(() => {
+    // Only initialize push notifications if user is authenticated or auth check is complete
+    if (!loading) {
+      pushNotificationService.initialize().catch(console.error);
+    }
+  }, [loading]);
+
+  // Expose debug functions to browser console
+  useEffect(() => {
+    // Expose debug functions to browser console (development only)
+    if (import.meta.env.DEV) {
+      (window as Window & typeof globalThis & {
+        clearAPICache?: () => void;
+        getAPICacheSize?: () => number;
+        inspectAPICache?: () => Map<string, unknown>;
+      }).clearAPICache = () => {
+        apiClient.clearLocalCache();
+        console.log('🧹 API client cache cleared');
+      };
+      (window as Window & typeof globalThis & {
+        clearAPICache?: () => void;
+        getAPICacheSize?: () => number;
+        inspectAPICache?: () => Map<string, unknown>;
+      }).getAPICacheSize = () => {
+        const size = (apiClient as unknown as { cache: { size: number } }).cache.size;
+        console.log(`📊 API client cache size: ${size}`);
+        return size;
+      };
+      (window as Window & typeof globalThis & {
+        clearAPICache?: () => void;
+        getAPICacheSize?: () => number;
+        inspectAPICache?: () => Map<string, unknown>;
+      }).inspectAPICache = () => {
+        const cache = (apiClient as unknown as { cache: Map<string, unknown> }).cache;
+        console.log('🔍 API client cache contents:', Array.from(cache.keys()));
+        return cache;
+      };
+    }
+  }, [loading]);
+
+  // Show loading spinner during initial authentication check
+  if (loading && !isAuthenticated) {
+    return (
+      <div className="min-h-screen bg-plex-black flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-plex-orange mx-auto mb-4"></div>
+          <p className="text-white">Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <>
+        <IOSAppPromoBanner />
+        <Login
+          onLogin={login}
+          onPlexOAuthLogin={plexOAuthLogin}
+          onCompleteAutoLogin={completeAutoLogin}
+          autoLoginUser={autoLoginUser}
+          loading={loading}
+          error={error || undefined}
+        />
+      </>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-plex-black font-plex flex flex-col relative">
+      {/* Plex-style background pattern */}
+      <div
+        className="fixed inset-0"
+        style={{
+          backgroundColor: '#3f4245',
+          backgroundImage: 'url(/plex/static/images/backgrounds/plex-auth-bg.png)',
+          backgroundSize: '100% 100%'
+        }}
+      ></div>
+      {/* Dark overlay for better content readability */}
+      <div className="absolute inset-0 bg-black/60"></div>
+      <div className="relative z-10">
+        <ScrollToTop />
+        <IOSAppPromoBanner />
+        <Header />
+        <SideNavigation />
+        <main 
+          className="flex-1 transition-all duration-300 ease-in-out"
+          style={marginStyle}
+        >
+        <Routes>
+          <Route path="/" element={<RequestPage />} />
+          <Route path="/discover" element={
+            <ErrorBoundary>
+              <DiscoverPage />
+            </ErrorBoundary>
+          } />
+          <Route path="/list" element={
+            <ErrorBoundary>
+              <BrowseListsPage />
+            </ErrorBoundary>
+          } />
+          <Route path="/list/:id" element={
+            <ErrorBoundary>
+              <ListDetailPage />
+            </ErrorBoundary>
+          } />
+          <Route path="/settings" element={
+            <ErrorBoundary>
+              <SettingsPage />
+            </ErrorBoundary>
+          } />
+          <Route path="/settings/:category/:section" element={
+            <ErrorBoundary>
+              <SettingsPage />
+            </ErrorBoundary>
+          } />
+          <Route path="/notifications" element={
+            <ErrorBoundary>
+              <UserSettingsPage />
+            </ErrorBoundary>
+          } />
+          <Route path="/personalization" element={
+            <AuthGuard>
+              <ErrorBoundary>
+                <PersonalizationPage />
+              </ErrorBoundary>
+            </AuthGuard>
+          } />
+          <Route path="/personalization/profile" element={
+            <AuthGuard>
+              <ErrorBoundary>
+                <TasteProfilePage />
+              </ErrorBoundary>
+            </AuthGuard>
+          } />
+          <Route path="/admin/users/:userId/taste" element={
+            <AuthGuard requireAdmin={true}>
+              <ErrorBoundary>
+                <AdminUserTasteProfilePage />
+              </ErrorBoundary>
+            </AuthGuard>
+          } />
+          <Route path="/request-history" element={
+            <ErrorBoundary>
+              <UserRequestHistoryPage />
+            </ErrorBoundary>
+          } />
+          <Route path="/user-admin" element={
+            <AuthGuard requireAdmin={true}>
+              <ErrorBoundary>
+                <SimpleUserAdminPage />
+              </ErrorBoundary>
+            </AuthGuard>
+          } />
+          <Route path="/nas-storage" element={
+            <AuthGuard requireAdmin={true}>
+              <ErrorBoundary>
+                <NASStoragePage />
+              </ErrorBoundary>
+            </AuthGuard>
+          } />
+          <Route path="/media/:plexRatingKey" element={
+            <AuthGuard requireAdmin={true}>
+              <ErrorBoundary>
+                <PlexMediaDetailsPage />
+              </ErrorBoundary>
+            </AuthGuard>
+          } />
+          <Route path="/bulk-search" element={
+            <AuthGuard requireAdmin={true}>
+              <ErrorBoundary>
+                <BulkTorrentSearch />
+              </ErrorBoundary>
+            </AuthGuard>
+          } />
+          <Route path="/watchlist" element={
+            <AuthGuard>
+              <WatchlistPage />
+            </AuthGuard>
+          } />
+          <Route path="/movie/:id" element={<MovieDetailsPage />} />
+          <Route path="/tv/:id" element={<TVShowDetailsPage />} />
+          <Route path="/tv/:tvShowId/season/:seasonNumber" element={<SeasonDetailsPage />} />
+          <Route path="/tv/:tvShowId/season/:seasonNumber/episode/:episodeNumber" element={<EpisodeDetailsPage />} />
+          <Route path="/person/:id/:slug?" element={<PersonDetailsPage />} />
+        </Routes>
+        </main>
+        {/* Mobile Bottom Navigation */}
+        <BottomNavigation />
+      </div>
+
+      {/* Search Drawer */}
+      <SearchDrawer />
+
+      {/* Details Drawer (mobile/tablet) */}
+      <DetailsDrawer />
+
+      {/* Settings Drawer (mobile/tablet) - Global */}
+      <SettingsDrawerGlobal />
+
+      {/* NAS Storage Drawer (mobile/tablet) */}
+      <NASStorageMobileDrawer />
+
+      {/* Request History Drawer (mobile/tablet) */}
+      <RequestHistoryDrawer />
+
+      {/* Watchlist Drawer (mobile/tablet) */}
+      <WatchlistDrawer />
+
+      {/* Collections Drawer (mobile/tablet) */}
+      <CollectionsDrawer />
+
+      {/* Global Modals */}
+      <RequestProcessingModal
+        isOpen={state.modals.processingModal.isOpen}
+        movieTitle={state.modals.processingModal.movieTitle || ''}
+        moviePoster={state.modals.processingModal.moviePoster}
+        steps={state.modals.processingModal.steps || []}
+        torrentAvailability={state.modals.processingModal.torrentAvailability}
+        isComplete={state.modals.processingModal.isComplete || false}
+        onClose={modals.closeProcessingModal}
+      />
+
+      {/* Version Update Modal */}
+      <VersionUpdateModal
+        isOpen={hasNewVersion}
+        onReload={reloadApp}
+      />
+
+      {/* Newly Available Announcement Modal */}
+      <NewlyAvailableModal
+        isOpen={state.modals.newlyAvailableModal.isOpen}
+        requests={state.modals.newlyAvailableModal.requests}
+        onDismiss={dismissNewlyAvailable}
+      />
+
+      {/* Performance Monitor (Dev Mode Only) */}
+      <PerformanceMonitor />
+
+      {/* Breakpoint Indicator (Dev Mode Only) - Hidden for now */}
+      {/* <BreakpointIndicator /> */}
+
+      {/* Global Toast Notifications */}
+      <Toast />
+    </div>
+  );
+};
+
+function App() {
+  // Always use /plex basename for both development and production
+  const basename = '/plex';
+  
+  return (
+    <BrowserRouter basename={basename}>
+      <UIProvider>
+        <AuthProvider>
+          <ServerEventsProvider>
+            <DownloadingMoviesProvider>
+              <DownloadingEpisodesProvider>
+                <SettingsProvider>
+                  <FollowsProvider>
+                    <SideNavigationProvider>
+                      <RequestProvider>
+                        <UnifiedTVShowProvider>
+                          <SearchProvider>
+                            <HeaderSearchProvider>
+                              <MovieCacheProvider>
+                                <BreadcrumbProvider>
+                                  <DetailsDrawerProvider>
+                                    <WatchlistProvider>
+                                      <AppContent />
+                                    </WatchlistProvider>
+                                  </DetailsDrawerProvider>
+                                </BreadcrumbProvider>
+                              </MovieCacheProvider>
+                            </HeaderSearchProvider>
+                          </SearchProvider>
+                        </UnifiedTVShowProvider>
+                      </RequestProvider>
+                    </SideNavigationProvider>
+                  </FollowsProvider>
+                </SettingsProvider>
+              </DownloadingEpisodesProvider>
+            </DownloadingMoviesProvider>
+          </ServerEventsProvider>
+        </AuthProvider>
+      </UIProvider>
+    </BrowserRouter>
+  );
+}
+
+export default App;

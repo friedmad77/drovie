@@ -1,0 +1,31 @@
+{
+  "id": "torrentday",
+  "name": "TorrentDay",
+  "description": "TorrentDay (TD) is a Private site for TV / MOVIES / GENERAL",
+  "type": "private",
+  "language": "en-US",
+  "encoding": "UTF-8",
+  "followredirect": false,
+  "testlinktorrent": false,
+  "certificate": "",
+  "configurationItems": [
+    {
+      "id": "username",
+      "type": "inputstring",
+      "name": "Username",
+      "value": "YOUR_USERNAME_HERE"
+    },
+    {
+      "id": "password",
+      "type": "password",
+      "name": "Password",
+      "value": "YOUR_PASSWORD_HERE"
+    },
+    {
+      "id": "freeleech",
+      "type": "inputbool",
+      "name": "Search freeleech only",
+      "value": false
+    }
+  ]
+}

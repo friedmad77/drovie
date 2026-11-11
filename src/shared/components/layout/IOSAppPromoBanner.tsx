@@ -1,0 +1,100 @@
+import { useEffect, useRef, useState } from 'react';
+
+const STORAGE_KEY = 'plex_app_promo_dismissed_v1';
+const DISMISS_WINDOW_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+const MARKETING_PATH = '/plex/app';
+// Header.tsx and SideNavigation.tsx read this var to shift their fixed
+// positioning down when the banner is visible.
+const HEIGHT_VAR = '--promo-banner-h';
+
+const isRecentlyDismissed = (): boolean => {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return false;
+    const dismissedAt = new Date(raw).getTime();
+    if (Number.isNaN(dismissedAt)) return false;
+    return Date.now() - dismissedAt < DISMISS_WINDOW_MS;
+  } catch {
+    return false;
+  }
+};
+
+const isAndroid = (): boolean => /Android/i.test(navigator.userAgent);
+
+const isOnMarketingPage = (): boolean => {
+  const p = window.location.pathname;
+  return p === MARKETING_PATH || p.startsWith(`${MARKETING_PATH}/`);
+};
+
+export const IOSAppPromoBanner = () => {
+  // Start hidden to avoid a flash on dismissed/Android visitors. Reveal in useEffect.
+  const [visible, setVisible] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (isAndroid()) return;
+    if (isOnMarketingPage()) return;
+    if (isRecentlyDismissed()) return;
+    setVisible(true);
+  }, []);
+
+  // Publish height to a CSS variable so the fixed Header and SideNav can offset.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (!visible || !ref.current) {
+      root.style.removeProperty(HEIGHT_VAR);
+      return;
+    }
+    const setHeight = () => {
+      const h = ref.current?.getBoundingClientRect().height ?? 0;
+      root.style.setProperty(HEIGHT_VAR, `${h}px`);
+    };
+    setHeight();
+    const observer = new ResizeObserver(setHeight);
+    observer.observe(ref.current);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty(HEIGHT_VAR);
+    };
+  }, [visible]);
+
+  const dismiss = () => {
+    try {
+      localStorage.setItem(STORAGE_KEY, new Date().toISOString());
+    } catch {
+      // localStorage unavailable (private mode, quota) — still hide for this session
+    }
+    setVisible(false);
+  };
+
+  if (!visible) return null;
+
+  return (
+    <div ref={ref} className="fixed top-0 left-0 right-0 z-[201] bg-plex-orange-light text-plex-black text-sm font-medium shadow-sm">
+      <div className="max-w-screen-xl mx-auto px-4 py-2 flex items-center justify-between gap-3">
+        <a
+          href="/plex/app/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex items-center gap-2 hover:underline flex-1 min-w-0"
+        >
+          <span aria-hidden="true">📱</span>
+          <span className="truncate">
+            PlexDrop is here — your Plex night, on iPhone.
+          </span>
+          <span className="font-semibold whitespace-nowrap">Get the app →</span>
+        </a>
+        <button
+          type="button"
+          aria-label="Dismiss"
+          onClick={dismiss}
+          className="flex-shrink-0 w-6 h-6 flex items-center justify-center rounded hover:bg-black/10 text-base leading-none"
+        >
+          ×
+        </button>
+      </div>
+    </div>
+  );
+};
+
+IOSAppPromoBanner.displayName = 'IOSAppPromoBanner';
