@@ -24,7 +24,6 @@ build
 # Documentation
 README.md
 CLAUDE.md
-GIT_WORKFLOW.md
 *.md
 
 # IDE files
