@@ -65,6 +65,7 @@ import { newsletterRouter } from './features/admin/routes/newsletter';
 import deletionCandidatesRoutes from './features/storage/routes/deletionCandidates';
 import loginRoutes from './features/login/routes/login';
 import setupRoutes from './features/setup/routes/setup';
+import capabilitiesRoutes from './features/setup/routes/capabilities';
 import discoverBatchRoutes from './features/movies/routes/discoverBatch';
 import federatedSearchRoutes from './features/search/routes/search';
 import { authRouter } from './features/authentication/routes/auth';
@@ -268,6 +269,7 @@ app.use('/api/storage', deletionCandidatesRoutes);
 app.use('/api/newsletter', newsletterRouter);
 app.use('/api/login', loginRoutes);
 app.use('/api/setup', setupRoutes);
+app.use('/api/capabilities', capabilitiesRoutes);
 
 // Single app image (PLX-213): serve the built web app when it ships beside the
 // backend. Production's backend image has no frontend build, so this is skipped.

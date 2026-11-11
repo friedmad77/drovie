@@ -9,6 +9,9 @@ import { usePushNotifications } from '../../user/hooks/usePushNotifications';
 import { useAuth } from '../../authentication/AuthContext';
 import { Smartphone, AlertCircle, RefreshCw } from '../../../shared/components/ui/icons';
 import { DeviceManager } from './DeviceManager';
+import { useCapabilities } from '../../../shared/hooks/useCapabilities';
+import { SetupPrompt } from '../../../shared/components/ui/SetupPrompt';
+import { SETUP_PATHS } from '../../../shared/utils/setupPaths';
 
 // Using emoji and simple icons for Bell, BellOff, CheckCircle, TestTube to avoid import issues
 const Bell = ({ className }: { className?: string }) => (
@@ -94,6 +97,8 @@ export function UserNotificationSettings() {
   const [emailEnabled, setEmailEnabled] = useState<boolean>(true);
   const [adminSettingsLoading, setAdminSettingsLoading] = useState(true);
   const [deviceRefreshKey, setDeviceRefreshKey] = useState(0);
+  // Email switched on but no provider configured: toggles would save, nothing would send.
+  const emailUnconfigured = useCapabilities()?.email === false;
 
   // Load admin settings and user notification preferences
   useEffect(() => {
@@ -273,6 +278,15 @@ export function UserNotificationSettings() {
         </Card>
       )}
 
+      {!adminSettingsLoading && emailEnabled && emailUnconfigured && (
+        <SetupPrompt
+          title="Email isn't set up"
+          message="No email provider is configured on this server, so email notifications can't be sent."
+          settingsPath={SETUP_PATHS.email}
+          actionLabel="Set up email"
+        />
+      )}
+
       {/* About Notifications - Only show when at least one service is enabled */}
       {!adminSettingsLoading && (adminEnabled || emailEnabled) && (
         <Card className="p-4 sm:p-6 bg-blue-50 border-blue-200">
@@ -435,7 +449,7 @@ export function UserNotificationSettings() {
               label="My Request Updates"
               description="Get notified when you submit requests and when they are approved, rejected, or updated"
               pushDisabled={!adminEnabled || !subscribed || preferencesLoading || preferencesSaving}
-              emailDisabled={!emailEnabled || preferencesLoading || preferencesSaving}
+              emailDisabled={!emailEnabled || emailUnconfigured || preferencesLoading || preferencesSaving}
             />
 
             <NotificationTypeToggle
@@ -446,7 +460,7 @@ export function UserNotificationSettings() {
               label="Media Available"
               description="Get notified when your requested movies or TV shows become available on Plex"
               pushDisabled={!adminEnabled || !subscribed || preferencesLoading || preferencesSaving}
-              emailDisabled={!emailEnabled || preferencesLoading || preferencesSaving}
+              emailDisabled={!emailEnabled || emailUnconfigured || preferencesLoading || preferencesSaving}
             />
 
             {/* Taste profile updates — push only (no email channel) */}
@@ -472,7 +486,7 @@ export function UserNotificationSettings() {
                 label="New Requests"
                 description="Get notified when users submit new requests for approval (admin-only)"
                 pushDisabled={!adminEnabled || !subscribed || preferencesLoading || preferencesSaving}
-                emailDisabled={!emailEnabled || preferencesLoading || preferencesSaving}
+                emailDisabled={!emailEnabled || emailUnconfigured || preferencesLoading || preferencesSaving}
                 adminOnly
               />
             )}
@@ -487,7 +501,7 @@ export function UserNotificationSettings() {
                 label="Torrent Available"
                 description="Get notified when torrents become available for requested movies (admin-only)"
                 pushDisabled={!adminEnabled || !subscribed || preferencesLoading || preferencesSaving}
-                emailDisabled={!emailEnabled || preferencesLoading || preferencesSaving}
+                emailDisabled={!emailEnabled || emailUnconfigured || preferencesLoading || preferencesSaving}
                 adminOnly
               />
             )}
@@ -506,7 +520,7 @@ export function UserNotificationSettings() {
               label="Weekly Newsletter"
               description="Receive a weekly email featuring recently added content and recommendations"
               pushDisabled={true}
-              emailDisabled={!emailEnabled || preferencesLoading || preferencesSaving}
+              emailDisabled={!emailEnabled || emailUnconfigured || preferencesLoading || preferencesSaving}
               showPush={false}
             />
 

@@ -1,6 +1,8 @@
 import React, { useMemo } from 'react';
 import { Card } from '../../../shared/components/ui/Card';
 import { Sparkles } from '../../../shared/components/ui/icons';
+import { SetupPrompt } from '../../../shared/components/ui/SetupPrompt';
+import { SETUP_PATHS } from '../../../shared/utils/setupPaths';
 import { getPosterUrl, handlePosterError } from '../../../shared/utils/posterUtils';
 import { titleDetailHref } from '../utils/detailHref';
 import type { TasteSummary, ProfileTitleReference } from '../types';
@@ -43,18 +45,12 @@ export const TasteProfileHero: React.FC<Props> = ({
 
   if (apiKeyMissing && !summary) {
     return (
-      <Card className="p-6 border-white/10">
-        <div className="flex items-start gap-3">
-          <Sparkles className="h-5 w-5 text-gray-500 mt-0.5 flex-shrink-0" />
-          <div className="text-gray-400 text-sm">
-            <div className="font-medium text-gray-300 mb-1">AI summary unavailable</div>
-            <p>
-              The personalized prose summary needs an Anthropic API key configured in admin
-              settings. The structured panels below still reflect your taste from your signals.
-            </p>
-          </div>
-        </div>
-      </Card>
+      <SetupPrompt
+        title="AI summary unavailable"
+        message="The written summary of your taste needs an Anthropic API key. The panels below still reflect your taste from your signals."
+        settingsPath={SETUP_PATHS.externalApis}
+        actionLabel="Add an Anthropic key"
+      />
     );
   }
 

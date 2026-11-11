@@ -5,8 +5,21 @@ import { createServiceLogger } from '../../../utils/logger';
 import { logBatchedErrors } from '../../../utils/sentryLogger';
 import { sseManager } from '../../../shared/services/sseManager';
 import torrentSearchService, { RequestItem, TorrentResult } from '../../torrents/services/torrentSearchService';
+import settingsService from '../../admin/services/settingsService';
 
 const logger = createServiceLogger('Availability');
+
+/**
+ * Thrown by manualCheck when Jackett isn't set up. Without it the search would
+ * "succeed" with zero results and stamp torrent_last_checked, so every surface
+ * would say "no sources found" when nothing was searched.
+ */
+export class TorrentSearchNotConfiguredError extends Error {
+  constructor() {
+    super('Torrent search is not set up. Add Jackett in Settings to check for sources.');
+    this.name = 'TorrentSearchNotConfiguredError';
+  }
+}
 
 interface AvailabilityResult {
   torrentCount: number;
@@ -77,6 +90,13 @@ class AvailabilityService {
   async checkAvailability(manualCheck: boolean = false, silent: boolean = false): Promise<void> {
     if (this.isCheckInProgress) {
       logger.info('Check already in progress, skipping');
+      return;
+    }
+
+    // No Jackett means no search: leave torrent_last_checked NULL so clients show
+    // "not checked" rather than "no sources found".
+    if (!(await settingsService.isJackettConfigured())) {
+      logger.info('Torrent search is not set up; skipping availability check');
       return;
     }
 
@@ -634,6 +654,10 @@ class AvailabilityService {
   private async performManualCheck(requestId: number, signal?: AbortSignal, silent: boolean = false): Promise<AvailabilityResult> {
     if (signal?.aborted) {
       throw new Error('AbortError');
+    }
+
+    if (!(await settingsService.isJackettConfigured())) {
+      throw new TorrentSearchNotConfiguredError();
     }
 
     const query = 'SELECT title, year, imdb_id, tmdb_id FROM requests WHERE id = $1';

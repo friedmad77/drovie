@@ -1,11 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { SetupWizard } from '../../../src/features/setup/components/SetupWizard';
+import { IntegrationsStep } from '../../../src/features/setup/components/IntegrationsStep';
 
 /**
  * First-run setup wizard (PLX-212): walks the owner through server, TMDB,
- * address and finish, sending each step to /api/setup with the session token,
- * and shows the server's own error text when a step is refused.
+ * address, optional integrations and finish, sending each step to /api/setup
+ * with the session token, and shows the server's own error text when a step is
+ * refused.
  */
 
 type Handler = (body: unknown) => { status?: number; body: unknown };
@@ -35,6 +37,13 @@ const servers = [{
   ],
 }];
 
+const integrations = {
+  omdb: false, fanart: false, trakt: false, anthropic: false,
+  putio: { enabled: false, tokenConfigured: false },
+  jackett: { url: null, apiKeyConfigured: false },
+  plexSync: { enabled: true, intervalMinutes: 60 },
+};
+
 describe('SetupWizard', () => {
   beforeEach(() => {
     // The global test setup replaces localStorage with bare vi.fn()s.
@@ -53,6 +62,7 @@ describe('SetupWizard', () => {
       'POST /server': () => ({ body: { name: 'Basement', uri: 'https://relay.plex.direct:8443' } }),
       'POST /tmdb': () => ({ body: { ok: true } }),
       'POST /app-url': (b) => ({ body: { appUrl: (b as { appUrl: string }).appUrl } }),
+      'GET /integrations': () => ({ body: integrations }),
       'POST /complete': () => ({ body: { completed: true } }),
     });
 
@@ -71,6 +81,8 @@ describe('SetupWizard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save address' }));
 
     fireEvent.click(await screen.findByRole('button', { name: 'Continue' }));
+    await screen.findByText('Plex library sync');
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Finish setup' }));
 
     await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
@@ -107,5 +119,70 @@ describe('SetupWizard', () => {
 
     expect(await screen.findByText(/No servers you own were found/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Use this server' })).toBeDisabled();
+  });
+
+  describe('integrations step', () => {
+    const renderStep = (routes: Record<string, Handler>) => {
+      const calls = mockApi(routes);
+      const onDone = vi.fn();
+      render(<IntegrationsStep onBack={vi.fn()} onDone={onDone} />);
+      return { calls, onDone };
+    };
+
+    it('explains each integration and only asks for keys once one is ticked', async () => {
+      renderStep({ 'GET /integrations': () => ({ body: integrations }) });
+
+      expect(await screen.findByText(/Rotten Tomatoes scores/)).toBeInTheDocument();
+      expect(screen.getByText(/Searches your torrent indexers/)).toBeInTheDocument();
+      expect(screen.queryByLabelText('OMDb API key')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByLabelText('Use OMDb'));
+
+      expect(screen.getByLabelText('OMDb API key')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Save and continue' })).toBeDisabled();
+    });
+
+    it('sends only the ticked integrations and the sync schedule', async () => {
+      const { calls, onDone } = renderStep({
+        'GET /integrations': () => ({ body: integrations }),
+        'POST /integrations': () => ({ body: { ...integrations, omdb: true, plexSync: { enabled: true, intervalMinutes: 30 } } }),
+      });
+
+      fireEvent.click(await screen.findByLabelText('Use OMDb'));
+      fireEvent.change(screen.getByLabelText('OMDb API key'), { target: { value: 'omdb-key' } });
+      fireEvent.click(screen.getByLabelText('Use Fanart.tv'));
+      fireEvent.click(screen.getByLabelText('Use Fanart.tv'));
+      fireEvent.change(screen.getByLabelText('Minutes between syncs'), { target: { value: '30' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
+
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith(['OMDb']));
+      expect(calls.find(c => c.method === 'POST')?.body).toEqual({
+        omdbApiKey: 'omdb-key', plexSyncEnabled: true, plexSyncIntervalMinutes: 30,
+      });
+    });
+
+    it('keeps a saved key when its field is left blank, and turns put.io on with the switch', async () => {
+      const saved = { ...integrations, putio: { enabled: false, tokenConfigured: true } };
+      const { calls } = renderStep({
+        'GET /integrations': () => ({ body: saved }),
+        'POST /integrations': () => ({ body: { ...saved, putio: { enabled: true, tokenConfigured: true } } }),
+      });
+
+      fireEvent.click(await screen.findByLabelText('Use put.io downloads'));
+      fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
+
+      await waitFor(() => expect(calls.some(c => c.method === 'POST')).toBe(true));
+      expect(calls.find(c => c.method === 'POST')?.body).toEqual({
+        putioEnabled: true, plexSyncEnabled: true, plexSyncIntervalMinutes: 60,
+      });
+    });
+
+    it('blocks a sync interval under 15 minutes', async () => {
+      renderStep({ 'GET /integrations': () => ({ body: integrations }) });
+
+      fireEvent.change(await screen.findByLabelText('Minutes between syncs'), { target: { value: '5' } });
+
+      expect(screen.getByRole('button', { name: 'Save and continue' })).toBeDisabled();
+    });
   });
 });

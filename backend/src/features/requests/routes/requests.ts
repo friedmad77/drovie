@@ -8,7 +8,7 @@ import { plexMissingSql } from '../../external-services/services/plexMissing';
 import settingsService from '../../admin/services/settingsService';
 import emailService from '../../admin/services/emailService';
 import pushNotificationService from '../../external-services/services/pushNotificationService';
-import { getAvailabilityService } from '../services/availabilityService';
+import { getAvailabilityService, TorrentSearchNotConfiguredError } from '../services/availabilityService';
 import auditLogService from '../../admin/services/auditLogService';
 import { extractYearFromRequest } from '../../../shared/utils/dateUtils';
 import { STAMP_AVAILABLE_AT, stampAvailableAtWhen } from '../../../shared/utils/requestSql';
@@ -285,9 +285,11 @@ router.post('/', authenticateToken, async (req: AuthenticatedRequest, res) => {
       notes: requestResult.rows[0].notes
     };
 
-    // Check torrent availability if requested
+    // Check torrent availability if requested. Without Jackett there is nothing
+    // to search, so leave it null: clients show "torrent search isn't set up"
+    // instead of a made-up "no torrents found".
     let torrentAvailability = null;
-    if (checkAvailability) {
+    if (checkAvailability && await settingsService.isJackettConfigured()) {
       try {
         const availabilityService = getAvailabilityService();
         if (availabilityService) {
@@ -1292,6 +1294,9 @@ router.post('/:id/check-availability', authenticateToken, requireAdmin, async (r
       }
     });
   } catch (error) {
+    if (error instanceof TorrentSearchNotConfiguredError) {
+      return res.status(409).json({ error: error.message, code: 'torrent_search_not_configured' });
+    }
     logger.error(`Error running manual availability check for request ${requestId}:`, error);
     const message = error instanceof Error ? error.message : 'Availability check failed';
     // Distinguish request-not-found so the client can clean up stale rows.

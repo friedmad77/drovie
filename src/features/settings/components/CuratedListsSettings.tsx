@@ -7,6 +7,9 @@ import { api } from '../../../shared/utils/api';
 import { useAsyncOperation } from '../../../shared/hooks/useAsyncOperation';
 import { List, RefreshCw, Clock, AlertCircle, CheckCircle, Trash2, Edit2, Plus, X, Save, Star } from '../../../shared/components/ui/icons';
 import { Setting } from '../../../shared/types/settings';
+import { useCapabilities } from '../../../shared/hooks/useCapabilities';
+import { SetupPrompt } from '../../../shared/components/ui/SetupPrompt';
+import { SETUP_PATHS } from '../../../shared/utils/setupPaths';
 
 interface CuratedList {
   id: number;
@@ -226,6 +229,7 @@ export const CuratedListsSettings: React.FC<CuratedListsSettingsProps> = ({
   const [editingList, setEditingList] = useState<number | null>(null);
   const [showNewListForm, setShowNewListForm] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const traktOff = useCapabilities()?.trakt === false;
   const [suggestions, setSuggestions] = useState<ListSuggestion[]>([]);
   const [newListData, setNewListData] = useState({
     name: '',
@@ -444,6 +448,15 @@ export const CuratedListsSettings: React.FC<CuratedListsSettingsProps> = ({
           </div>
         </div>
       </Card>
+
+      {traktOff && (
+        <SetupPrompt
+          title="Trakt isn't set up"
+          message="Trakt lists can't sync, and popular-list suggestions won't load, until a Trakt client ID is added. TMDB lists still work."
+          settingsPath={SETUP_PATHS.externalApis}
+          actionLabel="Add a Trakt client ID"
+        />
+      )}
 
       {/* Trakt.tv Connection Test */}
       <Card>

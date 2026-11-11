@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Button } from '../../../shared/components/ui/Button';
 import { Input } from '../../../shared/components/ui/Input';
 import { BASE_PATH } from '../../../shared/utils/basePath';
+import { setupRequest } from '../api';
+import { IntegrationsStep } from './IntegrationsStep';
 
 interface ServerConnection {
   uri: string;
@@ -21,33 +23,16 @@ interface SetupState {
   appUrl: string | null;
 }
 
-type Step = 'plex' | 'tmdb' | 'appUrl' | 'email' | 'finish';
+type Step = 'plex' | 'tmdb' | 'appUrl' | 'email' | 'integrations' | 'finish';
 
 const STEPS: Array<{ id: Step; label: string }> = [
   { id: 'plex', label: 'Plex server' },
   { id: 'tmdb', label: 'TMDB' },
   { id: 'appUrl', label: 'Address' },
   { id: 'email', label: 'Email' },
+  { id: 'integrations', label: 'Extras' },
   { id: 'finish', label: 'Finish' },
 ];
-
-/** POST/GET a setup endpoint with the session token; throws the server's own error text. */
-async function setupRequest<T>(path: string, body?: unknown): Promise<T> {
-  const token = localStorage.getItem('authToken');
-  const response = await fetch(`/api/setup${path}`, {
-    method: body === undefined ? 'GET' : 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error((data as { error?: string }).error || `Request failed (${response.status})`);
-  }
-  return data as T;
-}
 
 const connectionLabel = (c: ServerConnection) =>
   c.relay ? 'Relay (slow, works anywhere)' : c.local ? 'Local network' : 'Remote';
@@ -61,8 +46,8 @@ export interface SetupWizardProps {
 /**
  * First-run setup (PLX-212). The owner has already claimed the install by
  * signing in with Plex; this collects the rest: which Plex server, a TMDB key,
- * the public address, and a pointer to email setup. Every value can be changed
- * later in Settings.
+ * the public address, a pointer to email setup, and the optional integrations.
+ * Every value can be changed later in Settings.
  */
 export const SetupWizard: React.FC<SetupWizardProps> = ({ ownerName, onComplete, onSignOut }) => {
   const [step, setStep] = useState<Step>('plex');
@@ -76,6 +61,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ ownerName, onComplete,
   const [savedServer, setSavedServer] = useState<string | null>(null);
 
   const [tmdbKey, setTmdbKey] = useState('');
+  const [extras, setExtras] = useState<string[]>([]);
   const [appUrlValue, setAppUrlValue] = useState(`${window.location.origin}${BASE_PATH}`.replace(/\/+$/, ''));
 
   const run = useCallback(async (action: () => Promise<void>) => {
@@ -277,9 +263,16 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ ownerName, onComplete,
               </p>
               <div className="flex gap-3 justify-between">
                 <Button variant="ghost" onClick={() => go('appUrl')} disabled={busy}>Back</Button>
-                <Button onClick={() => go('finish')}>Continue</Button>
+                <Button onClick={() => go('integrations')}>Continue</Button>
               </div>
             </>
+          )}
+
+          {step === 'integrations' && (
+            <IntegrationsStep
+              onBack={() => go('email')}
+              onDone={enabled => { setExtras(enabled); go('finish'); }}
+            />
           )}
 
           {step === 'finish' && (
@@ -289,13 +282,14 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ ownerName, onComplete,
                 <li>{state?.plexConfigured ? '✓' : '✗'} Plex server</li>
                 <li>{state?.tmdbConfigured ? '✓' : '✗'} TMDB key</li>
                 <li>✓ Address: {appUrlValue}</li>
+                {extras.length > 0 && <li>✓ Extras: {extras.join(', ')}</li>}
               </ul>
               <p className="text-sm text-gray-400">
                 Anyone you share your Plex server with can now sign in with Plex. Everything here can be
                 changed later in Settings.
               </p>
               <div className="flex gap-3 justify-between">
-                <Button variant="ghost" onClick={() => go('email')} disabled={busy}>Back</Button>
+                <Button variant="ghost" onClick={() => go('integrations')} disabled={busy}>Back</Button>
                 <Button onClick={() => void finish()} disabled={busy || !state?.plexConfigured || !state?.tmdbConfigured}>
                   {busy ? 'Finishing…' : 'Finish setup'}
                 </Button>

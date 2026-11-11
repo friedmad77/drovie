@@ -4,6 +4,9 @@ import { SignalStrength } from '../ui/SignalStrength';
 import { FadeInPoster } from '../ui/FadeInPoster';
 import { BottomDrawer } from '../ui/BottomDrawer';
 import { useViewportDetection } from '../../hooks/useViewportDetection';
+import { useCapabilities } from '../../hooks/useCapabilities';
+import { SetupPrompt } from '../ui/SetupPrompt';
+import { SETUP_PATHS } from '../../utils/setupPaths';
 
 export interface ProcessingStep {
   id: string;
@@ -41,6 +44,9 @@ export const RequestProcessingModal: React.FC<RequestProcessingModalProps> = ({
 }) => {
   const { isMobile, isTablet } = useViewportDetection();
   const isSmallOrMedium = isMobile || isTablet;
+  // Without Jackett nothing is searched, so there's no availability to show.
+  // Only an explicit false hides it: unknown keeps the normal flow.
+  const torrentSearchOff = useCapabilities()?.torrentSearch === false;
 
   // Handle escape key and body scroll lock (desktop only)
   useEffect(() => {
@@ -135,12 +141,15 @@ export const RequestProcessingModal: React.FC<RequestProcessingModalProps> = ({
 
   const availabilityInfo = getAvailabilityMessage();
 
-  // Check if availability step is currently processing
-  const availabilityStep = steps.find(step => step.id === 'availability');
+  // The availability step is dropped entirely when torrent search isn't set up.
+  const visibleSteps = torrentSearchOff ? steps.filter(step => step.id !== 'availability') : steps;
+  const availabilityStep = visibleSteps.find(step => step.id === 'availability');
   const isCheckingAvailability = availabilityStep?.status === 'processing';
-  
-  // Also show skeleton if availability step exists but no results yet
-  const shouldShowSkeleton = isCheckingAvailability || (availabilityStep && !torrentAvailability);
+
+  // Skeleton while the check is queued or running. Once the step is done with
+  // no result, show nothing rather than a spinner that never resolves.
+  const shouldShowSkeleton = isCheckingAvailability
+    || (!!availabilityStep && availabilityStep.status === 'pending' && !torrentAvailability);
   
 
   // Skeleton loader component for availability section
@@ -219,7 +228,7 @@ export const RequestProcessingModal: React.FC<RequestProcessingModalProps> = ({
 
       {/* Processing Steps */}
       <div className="space-y-4 mb-6">
-        {steps.map((step) => (
+        {visibleSteps.map((step) => (
           <div key={step.id} className="flex items-center space-x-3">
             {getStepIcon(step)}
             <div className="flex-1">
@@ -246,7 +255,7 @@ export const RequestProcessingModal: React.FC<RequestProcessingModalProps> = ({
         <AvailabilitySkeleton />
       )}
 
-      {!shouldShowSkeleton && torrentAvailability && availabilityInfo && (
+      {!torrentSearchOff && !shouldShowSkeleton && torrentAvailability && availabilityInfo && (
         <div className="bg-white/10 border border-white/20 rounded-xl p-4 mb-6 backdrop-blur-sm shadow-xl animate-in fade-in-0 duration-500">
           <div className="flex items-start space-x-3 mb-3">
             {availabilityInfo.icon}
@@ -275,6 +284,17 @@ export const RequestProcessingModal: React.FC<RequestProcessingModalProps> = ({
             </div>
           )}
         </div>
+      )}
+
+      {torrentSearchOff && isComplete && (
+        <SetupPrompt
+          className="mb-6"
+          title="No availability check"
+          message="Your request is saved. Torrent search isn't set up, so nobody checked whether it can be found yet."
+          settingsPath={SETUP_PATHS.torrentSearch}
+          actionLabel="Set up Jackett"
+          onNavigate={onClose}
+        />
       )}
 
       {/* Action Button */}

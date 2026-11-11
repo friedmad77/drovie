@@ -10,7 +10,9 @@
  *    on the owner's plex.tv account, only at an address plex.tv lists, and
  *    only after the server answers there;
  *  - the TMDB key is checked before it is stored;
- *  - setup cannot complete without a Plex server and a TMDB key.
+ *  - setup cannot complete without a Plex server and a TMDB key;
+ *  - optional integrations save only the keys given, never wipe stored ones,
+ *    and put.io cannot be switched on without a token.
  */
 
 import express from 'express';
@@ -36,6 +38,8 @@ jest.mock('../../../../shared/utils/configHelper', () => ({
   default: {
     getPlexToken: jest.fn(),
     getTmdbApiKey: jest.fn(),
+    getOmdbApiKey: jest.fn(),
+    getTraktClientId: jest.fn(),
     clearCache: jest.fn(),
   },
 }));
@@ -45,7 +49,18 @@ jest.mock('../../../plex/services/plexAuthService', () => ({
   default: { resetCaches: jest.fn() },
 }));
 
+const syncService = { stop: jest.fn(), startWithSettings: jest.fn() };
+jest.mock('../../../plex/services/plexSyncService', () => ({
+  getPlexSyncService: () => syncService,
+}));
+
+jest.mock('../../../personalization/services/tasteSummaryService', () => ({
+  __esModule: true,
+  default: { invalidateApiKeyCache: jest.fn() },
+}));
+
 import { pool } from '../../../../shared/database/db';
+import tasteSummaryService from '../../../personalization/services/tasteSummaryService';
 import { tmdbGet } from '../../../../shared/tmdb/tmdbClient';
 import configHelper from '../../../../shared/utils/configHelper';
 import setupRouter from '../setup';
@@ -101,6 +116,11 @@ describe('/api/setup', () => {
     global.fetch = fetchMock as unknown as typeof fetch;
     config.getPlexToken.mockResolvedValue(null);
     config.getTmdbApiKey.mockResolvedValue(null);
+    config.getOmdbApiKey.mockResolvedValue(null);
+    config.getTraktClientId.mockResolvedValue(null);
+    (tasteSummaryService.invalidateApiKeyCache as jest.Mock).mockClear();
+    syncService.stop.mockClear();
+    syncService.startWithSettings.mockClear();
 
     query.mockImplementation(async (sql: string, params: unknown[] = []) => {
       if (sql.startsWith('SELECT * FROM users WHERE id')) {
@@ -324,6 +344,104 @@ describe('/api/setup', () => {
       expect(settings.setup_completed).toBe('true');
       const again = await complete();
       expect(again.status).toBe(409);
+    });
+  });
+  describe('integrations', () => {
+    const save = (body: unknown) =>
+      request(app()).post('/api/setup/integrations').set('Authorization', bearer(1)).send(body as object);
+
+    it('reports what is configured, counting env-provided keys', async () => {
+      config.getOmdbApiKey.mockResolvedValue('from-env');
+      settings.putio_enabled = 'false';
+      settings.jackett_url = 'http://jackett:9117';
+
+      const res = await request(app()).get('/api/setup/integrations').set('Authorization', bearer(1));
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({
+        omdb: true, fanart: false, trakt: false, anthropic: false,
+        putio: { enabled: false, tokenConfigured: false },
+        jackett: { url: 'http://jackett:9117', apiKeyConfigured: false },
+        plexSync: { enabled: false, intervalMinutes: 60 },
+      });
+    });
+
+    it('stores only the keys given and leaves the rest alone', async () => {
+      settings.fanart_api_key = 'existing-fanart';
+
+      const res = await save({ omdbApiKey: ' omdb-key ', fanartApiKey: '', anthropicApiKey: 'sk-ant-x' });
+
+      expect(res.status).toBe(200);
+      expect(settings.omdb_api_key).toBe('omdb-key');
+      expect(settings.fanart_api_key).toBe('existing-fanart');
+      expect(settings.anthropic_api_key).toBe('sk-ant-x');
+      expect(settings).not.toHaveProperty('putio_enabled');
+      expect(syncService.stop).not.toHaveBeenCalled();
+      expect(tasteSummaryService.invalidateApiKeyCache).toHaveBeenCalled();
+      expect(res.body.fanart).toBe(true);
+      expect(res.body.anthropic).toBe(true);
+    });
+
+    it('refuses to turn put.io on without a token', async () => {
+      const res = await save({ putioEnabled: true });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toContain('put.io');
+      expect(settings).not.toHaveProperty('putio_enabled');
+    });
+
+    it('turns put.io on with a token and a normalized Jackett address', async () => {
+      const res = await save({
+        putioEnabled: true, putioOauthToken: 'tok', jackettUrl: 'http://jackett:9117/', jackettApiKey: 'jk',
+      });
+
+      expect(res.status).toBe(200);
+      expect(settings).toMatchObject({
+        putio_enabled: 'true', putio_oauth_token: 'tok', jackett_url: 'http://jackett:9117', jackett_api_key: 'jk',
+      });
+    });
+
+    it('rejects a Jackett address that is not a URL, saving nothing', async () => {
+      const res = await save({ omdbApiKey: 'k', jackettUrl: 'jackett:9117' });
+
+      expect(res.status).toBe(400);
+      expect(settings).not.toHaveProperty('omdb_api_key');
+    });
+
+    it('saves the library sync schedule and restarts the sync on it', async () => {
+      settings.plex_sync_enabled = 'true';
+
+      const res = await save({ plexSyncEnabled: true, plexSyncIntervalMinutes: 30 });
+
+      expect(res.status).toBe(200);
+      expect(settings).toMatchObject({ plex_sync_enabled: 'true', plex_sync_interval_minutes: '30' });
+      expect(syncService.stop).toHaveBeenCalled();
+      expect(syncService.startWithSettings).toHaveBeenCalledWith(true, 30);
+      expect(res.body.plexSync).toEqual({ enabled: true, intervalMinutes: 30 });
+    });
+
+    it('stops the sync when it is switched off', async () => {
+      const res = await save({ plexSyncEnabled: false });
+
+      expect(res.status).toBe(200);
+      expect(settings.plex_sync_enabled).toBe('false');
+      expect(syncService.stop).toHaveBeenCalled();
+      expect(syncService.startWithSettings).not.toHaveBeenCalled();
+    });
+
+    it('refuses a sync interval under 15 minutes', async () => {
+      const res = await save({ plexSyncEnabled: true, plexSyncIntervalMinutes: 5 });
+
+      expect(res.status).toBe(400);
+      expect(settings).not.toHaveProperty('plex_sync_interval_minutes');
+    });
+
+    it('locks once setup is complete', async () => {
+      settings.setup_completed = 'true';
+
+      const res = await save({ omdbApiKey: 'k' });
+
+      expect(res.status).toBe(409);
     });
   });
 });
