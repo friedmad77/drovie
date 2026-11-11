@@ -101,6 +101,26 @@ router.post('/app-url', ...ownerOnly, async (req: AuthenticatedRequest, res: Res
   }
 });
 
+router.get('/integrations', ...ownerOnly, async (_req: AuthenticatedRequest, res: Response) => {
+  try {
+    res.json(await setupService.getIntegrations());
+  } catch (error) {
+    sendError(res, error, 'Failed to read integrations');
+  }
+});
+
+router.post('/integrations', ...ownerOnly, async (req: AuthenticatedRequest, res: Response) => {
+  const body = req.body;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return res.status(400).json({ error: 'Send the integrations as a JSON object' });
+  }
+  try {
+    res.json(await setupService.saveIntegrations(body));
+  } catch (error) {
+    sendError(res, error, 'Failed to save integrations');
+  }
+});
+
 router.post('/complete', ...ownerOnly, async (_req: AuthenticatedRequest, res: Response) => {
   try {
     await setupService.complete();

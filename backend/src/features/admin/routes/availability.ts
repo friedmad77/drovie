@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getAvailabilityService } from '../../requests/services/availabilityService';
+import { getAvailabilityService, TorrentSearchNotConfiguredError } from '../../requests/services/availabilityService';
 import { authenticateToken, requireAdmin } from '../../../shared/middleware/auth';
 
 import { createServiceLogger } from '../../../utils/logger';
@@ -62,6 +62,9 @@ router.post('/check/:requestId', authenticateToken, requireAdmin, async (req, re
     const availability = await service.manualCheck(requestId, true);
     res.json(availability);
   } catch (error) {
+    if (error instanceof TorrentSearchNotConfiguredError) {
+      return res.status(409).json({ error: error.message, code: 'torrent_search_not_configured' });
+    }
     logger.error('Error checking availability:', error);
     res.status(500).json({ error: 'Failed to check availability' });
   }

@@ -44,6 +44,7 @@ describe('AvailabilityService', () => {
   let mockQuery: jest.MockedFunction<any>;
   let mockPool: jest.Mocked<Pool>;
   let mockTorrentSearchService: { searchForRequest: jest.Mock };
+  let settingsServiceMock: { isJackettConfigured: jest.Mock };
 
   beforeEach(() => {
     // Create a mock pool
@@ -124,6 +125,9 @@ describe('AvailabilityService', () => {
     const freshPushNotificationService = require('../../../external-services/services/pushNotificationService').default;
     const freshSseManager = require('../../../../shared/services/sseManager').sseManager;
     mockTorrentSearchService = require('../../../torrents/services/torrentSearchService').default;
+    // Jackett is set up unless a test says otherwise.
+    freshSettingsService.isJackettConfigured = jest.fn().mockResolvedValue(true);
+    settingsServiceMock = freshSettingsService;
 
     // Initialize service with mock pool
     try {
@@ -681,6 +685,28 @@ describe('AvailabilityService', () => {
       const result = await service.manualCheck(1);
       expect(result.torrentCount).toBe(0);
       expect(result.healthScore).toBe(0);
+    });
+  });
+
+  describe('when torrent search is not set up', () => {
+    beforeEach(() => {
+      settingsServiceMock.isJackettConfigured.mockResolvedValue(false);
+    });
+
+    it('skips the sweep without searching or writing anything', async () => {
+      mockQuery.mockClear();
+      await service.checkAvailability();
+      expect(mockTorrentSearchService.searchForRequest).not.toHaveBeenCalled();
+      expect(mockQuery).not.toHaveBeenCalled();
+    });
+
+    it('refuses a manual check instead of reporting zero sources', async () => {
+      const { TorrentSearchNotConfiguredError } = require('../availabilityService');
+      mockQuery.mockClear();
+      await expect(service.manualCheck(1)).rejects.toBeInstanceOf(TorrentSearchNotConfiguredError);
+      expect(mockTorrentSearchService.searchForRequest).not.toHaveBeenCalled();
+      // No torrent_last_checked stamp: the row stays "not checked".
+      expect(mockQuery.mock.calls.some(([q]: unknown[]) => typeof q === 'string' && q.includes('UPDATE'))).toBe(false);
     });
   });
 

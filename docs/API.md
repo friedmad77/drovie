@@ -16,6 +16,12 @@ This document describes the REST API surface used by the web app and the PlexDro
 | GET | `/api/settings/public-ui` | Login-page UI config (e.g. login design). Returns `{ login_page_design? }`. | Web |
 | GET | `/api/settings/sentry/frontend` | Sentry DSN for frontend (if any). | Web |
 
+### Capabilities (authenticated)
+
+| Method | Path | Auth | Description | Used by |
+|--------|------|------|-------------|---------|
+| GET | `/api/capabilities` | Bearer (any user) | Which optional integrations are set up. Booleans only: `{ torrentSearch, downloads, ratings, artwork, trakt, aiSummaries, plexSync, email }` (Jackett, put.io, OMDb, Fanart.tv, Trakt, Anthropic, scheduled Plex sync, email provider). A check that fails reads as `false`. Clients show a "not set up" prompt for a feature whose flag is `false`, and keep normal behaviour while it's unknown. | Web |
+
 ---
 
 ## Auth
@@ -49,6 +55,8 @@ Base path: **`/api/setup`**. Everything but `/status` needs an admin session and
 | POST | `/server` | Admin | `{ machineIdentifier, uri }`. `uri` must be one plex.tv lists for that server, and the server must answer `/identity` there; then its URL and access token are saved. Returns `{ name, uri }`. | Web |
 | POST | `/tmdb` | Admin | `{ apiKey }`. Checked against TMDB before saving. | Web |
 | POST | `/app-url` | Admin | `{ appUrl }` (http/https). Saved as the public address for email and push links. Returns `{ appUrl }` normalized. | Web |
+| GET | `/integrations` | Admin | Optional integrations: `{ omdb, fanart, trakt, anthropic, putio: { enabled, tokenConfigured }, jackett: { url, apiKeyConfigured }, plexSync: { enabled, intervalMinutes } }`. Booleans only; keys are never returned. | Web |
+| POST | `/integrations` | Admin | Any of `omdbApiKey`, `fanartApiKey`, `traktClientId`, `traktClientSecret`, `anthropicApiKey`, `putioOauthToken`, `jackettUrl`, `jackettApiKey` (strings), `putioEnabled`, `plexSyncEnabled` (booleans), `plexSyncIntervalMinutes` (integer ≥ 15). Absent or blank fields keep their stored value. `putioEnabled: true` needs a token. Changing library sync restarts it, which runs a first sync. Returns the same shape as GET. | Web |
 | POST | `/complete` | Admin | Marks setup complete. 400 until a Plex server and TMDB key are configured. | Web |
 
 ---
@@ -69,7 +77,8 @@ Base path: **`/api/movie-requests`**
 |--------|------|------|-------------|---------|
 | GET | `/` | Bearer | List **all** requests from **all** users. Not admin-gated and not scoped to the caller — every authenticated client sees every user's requests (this is what powers "requested by someone else" badges). Query: `status`, etc. Returns `{ requests: MovieRequest[] }` or array. | Web, TV |
 | GET | `/user/:username` | Bearer | List requests for a user. Scoped: **403** unless the caller is `:username` or an admin. Returns array of `MovieRequest`. | Web, TV |
-| POST | `/` | Bearer | Create request. Body: `{ tmdbId, title, year?, ... }`. Returns `MovieRequest`. | Web, TV |
+| POST | `/` | Bearer | Create request. Body: `{ tmdbId, title, year?, ... }`. Returns `MovieRequest`. With `checkAvailability: true` the response carries `torrentAvailability`; it is `null` when torrent search (Jackett) isn't set up, because nothing was searched. | Web, TV |
+| POST | `/:id/check-availability` | Bearer | Re-run the torrent availability check. Admin only. Returns `{ torrentAvailability }`. **409** `{ error, code: "torrent_search_not_configured" }` when Jackett isn't set up (the row is left unchecked, `torrent_last_checked` stays `null`). | TV (admin) |
 | PATCH | `/:id/status` | Bearer | Update status. Body: `{ status }` (e.g. approved, rejected, available). Admin only for approve/reject. | Web, TV (admin) |
 | PATCH | `/:id/screener` | Bearer | Set the screener quality flag. Body: `{ isScreener: boolean }`. Admin only. Returns `{ message, isScreener }`. **400** if `isScreener` is not a boolean. | Web (admin) |
 | POST | `/:id/download` | Bearer | Start a Put.io download. Body: `{ magnetUri, torrentTitle? }`. When `torrentTitle` indicates a screener (e.g. contains `SCREENER`/`DVDSCR`), the request's `isScreener` flag is set automatically. Admin only. | Web (admin) |
@@ -633,6 +642,9 @@ Poster/backdrop URLs returned by the API may be:
 
 ## Changelog / versioning
 
+- **2026-11-11** — **Additive: `GET /api/capabilities`; behavioural: no fake torrent checks without Jackett.** When Jackett isn't set up, the background availability sweep no longer runs, so requests keep `torrent_last_checked = null` ("not checked") instead of being stamped with zero sources. `POST /api/movie-requests` returns `torrentAvailability: null` in that case, and `POST /api/movie-requests/:id/check-availability` (and `/api/availability/check/:requestId`) answer **409** with `code: "torrent_search_not_configured"` instead of reporting zero. Servers with Jackett configured are unaffected.
+
+- **2026-11-11** — **Additive: setup wizard integrations (`GET`/`POST /api/setup/integrations`).** The wizard can switch on OMDb, Fanart.tv, Trakt, Anthropic, Jackett, put.io and set the Plex library sync schedule. Same settings rows as the Settings page; no existing route changed.
 - **2026-11-11** — **Additive: first-run setup (`/api/setup/*`).** Owner detection no longer needs `PLEX_SERVER_OWNER_*`: on a fresh install the first Plex sign-in claims ownership and admin, and the recorded owner skips the server-membership check on every login route. Existing installs (any user in the database) are marked set up by migration 195 and keep their current owner detection.
 - **2026-09-30** — **Additive: "downloaded but not found on Plex" flag.** `GET /api/movie-requests/downloading` items gain `putioTransfer.plexMissing` and `GET /api/tv-requests/episodes` items gain `putioTransferPlexMissing` (both boolean, always present on new servers; treat absence as `false`). It is `true` when put.io finished the transfer more than 2 hours ago but the request still is not on Plex — typically the wrong release was downloaded, so no detector will ever match it. Clients should stop rendering such an item as a completed download and let admins cancel/reset it. Not carried on SSE. Also behavioural: deleting an in-flight request, or cancelling one via `POST /api/putio/requests/:requestId/cancel`, now cancels its put.io transfer only once no other in-flight request (e.g. the rest of a season pack) still uses it — cancel previously cancelled the shared transfer outright.
 - **2026-08-20** — **NAS storage (`/api/nas-storage/*`) documented for the first time**, plus behavior fixes clients can rely on. `POST /snapshot`, `GET /overview?refresh=true` and `GET /current` now answer **409** when a scan is already running instead of starting a second concurrent filesystem walk (new: `GET /status` to query scan state). `nas:scan-start` is now broadcast **before** the walk rather than after it, so clients can drop guards against a late start event. `nas:scan-complete` — documented but never emitted — is now sent per library. `nas:scan-cancelled` goes to the scan's owner and canceller instead of every connected admin. The cached `/overview` now includes the `other` bucket and reports whole-filesystem usage rather than the alphabetically-first library's directory size.

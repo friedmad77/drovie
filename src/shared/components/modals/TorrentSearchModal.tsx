@@ -8,6 +8,9 @@ import { useAuth } from '../../../features/authentication/AuthContext';
 import { FilteringFunnel } from '../../../features/admin/components/FilteringFunnel';
 import { useViewportDetection } from '../../hooks/useViewportDetection';
 import { useSafeAreaInsets } from '../../hooks/useSafeAreaInsets';
+import { useCapabilities } from '../../hooks/useCapabilities';
+import { SetupPrompt } from '../ui/SetupPrompt';
+import { SETUP_PATHS } from '../../utils/setupPaths';
 import type { FilteringStats, TorrentFilterDecision } from '../../utils/apiTypes';
 
 interface TorrentResult {
@@ -60,6 +63,10 @@ export const TorrentSearchModal: React.FC<TorrentSearchModalProps> = ({
   episodeData
 }) => {
   const { token } = useAuth();
+  const capabilities = useCapabilities();
+  // Explicit false only: while unknown, search and download behave as before.
+  const torrentSearchOff = capabilities?.torrentSearch === false;
+  const downloadsOff = capabilities?.downloads === false;
   const { isDesktop } = useViewportDetection();
   const { bottom: bottomInset } = useSafeAreaInsets();
   const [isDrawerAnimating, setIsDrawerAnimating] = useState(false);
@@ -260,7 +267,7 @@ export const TorrentSearchModal: React.FC<TorrentSearchModalProps> = ({
   };
 
   const handleSearch = async () => {
-    if (!searchQuery.trim()) return;
+    if (!searchQuery.trim() || torrentSearchOff) return;
 
     setSearching(true);
     setError(null);
@@ -623,7 +630,30 @@ export const TorrentSearchModal: React.FC<TorrentSearchModalProps> = ({
             </div>
           </div>
 
+            {torrentSearchOff && (
+              <SetupPrompt
+                className="mb-4"
+                title="Torrent search isn't set up"
+                message="Searching needs a Jackett server with your indexers. Add its address and API key in Settings."
+                settingsPath={SETUP_PATHS.torrentSearch}
+                actionLabel="Set up Jackett"
+                onNavigate={onClose}
+              />
+            )}
+
+            {!torrentSearchOff && downloadsOff && (
+              <SetupPrompt
+                className="mb-4"
+                title="Downloads aren't set up"
+                message="You can search, but sending a result to download needs put.io. Add your put.io token in Settings."
+                settingsPath={SETUP_PATHS.downloads}
+                actionLabel="Set up put.io"
+                onNavigate={onClose}
+              />
+            )}
+
             {/* Search Input */}
+            {!torrentSearchOff && (
             <div className="flex flex-col sm:flex-row gap-2 mb-4">
               <Input
                 value={searchQuery}
@@ -645,6 +675,7 @@ export const TorrentSearchModal: React.FC<TorrentSearchModalProps> = ({
                 Search
               </Button>
             </div>
+            )}
 
             {/* Filters */}
             {hasSearched && (
@@ -757,7 +788,7 @@ export const TorrentSearchModal: React.FC<TorrentSearchModalProps> = ({
             )}
 
             {/* Error Message */}
-            {error && (
+            {error && !torrentSearchOff && (
               <div className="mb-4 p-3 bg-red-900/30 border border-red-600/30 rounded-lg">
                 <p className="text-red-400 text-sm">{error}</p>
               </div>
@@ -871,7 +902,7 @@ export const TorrentSearchModal: React.FC<TorrentSearchModalProps> = ({
                               });
                               handleDownload(torrent.downloadUrl, torrent.title);
                             }}
-                            disabled={downloadingUrl === torrent.downloadUrl}
+                            disabled={downloadsOff || downloadingUrl === torrent.downloadUrl}
                             className="w-full flex items-center justify-center gap-2 bg-plex-orange/10 hover:bg-plex-orange/20 text-plex-orange border border-plex-orange/30 py-2"
                           >
                             {downloadingUrl === torrent.downloadUrl ? (
@@ -1036,7 +1067,7 @@ export const TorrentSearchModal: React.FC<TorrentSearchModalProps> = ({
                                       });
                                       handleDownload(torrent.downloadUrl, torrent.title);
                                     }}
-                                    disabled={downloadingUrl === torrent.downloadUrl}
+                                    disabled={downloadsOff || downloadingUrl === torrent.downloadUrl}
                                     variant="ghost"
                                     className="flex items-center space-x-1 text-plex-orange border border-white/15 hover:bg-white/10 px-2 py-1"
                                   >

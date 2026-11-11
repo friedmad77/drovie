@@ -38,6 +38,7 @@ import type {
 } from './apiTypes';
 import type { CrewMember, Season, Episode, TVEpisodeRequest, TVShowRequest, Person } from '../types';
 import type { SettingUpdate } from '../types/settings';
+import type { Capabilities } from '../types/capabilities';
 import { movieCoalescer, tvShowCoalescer, seasonCoalescer, searchCoalescer, getAllCoalescerMetrics } from './requestCoalescer';
 import { movieCache, tvShowCache, searchCache, getAllCacheMetrics } from '../services/hierarchicalCache';
 
@@ -889,6 +890,11 @@ class APIClient {
   // Settings Page Specific API Methods
   async getJackettStatus(): Promise<APIResponse> {
     return this.request<APIResponse>('GET', '/api/torrents/status', { cache: false });
+  }
+
+  /** Which optional integrations are set up (booleans only). See useCapabilities. */
+  async getCapabilities(): Promise<Capabilities> {
+    return this.request<Capabilities>('GET', '/api/capabilities', { cache: false });
   }
 
   async getPutioStatus(): Promise<APIResponse> {

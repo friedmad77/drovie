@@ -2,7 +2,13 @@
 
 Plex Request is a full-stack movie and TV request platform that combines a modern React UI with an Express + PostgreSQL backend. It helps users discover content, submit requests, and track availability on a Plex server, while giving admins the tools to manage requests, automate updates, and monitor the system.
 
-The application runs under the `/plex` base path in both development and production.
+The web app is served at `/` by default; set `VITE_BASE_PATH` at build time for a sub-path.
+
+## Self-hosting
+
+Run it with Docker Compose: one app container plus Postgres, and a setup wizard
+on first sign-in. See [docs/self-hosting](docs/self-hosting/README.md) for the
+quick start, reverse proxy setup, upgrades, backups and troubleshooting.
 
 ## Feature and capability overview
 This evaluation reflects the current product surface area across end users, administrators, automation, and operations.

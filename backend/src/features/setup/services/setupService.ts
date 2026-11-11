@@ -2,6 +2,8 @@ import { pool } from '../../../shared/database/db';
 import configHelper from '../../../shared/utils/configHelper';
 import { tmdbGet } from '../../../shared/tmdb/tmdbClient';
 import plexAuthService from '../../plex/services/plexAuthService';
+import tasteSummaryService from '../../personalization/services/tasteSummaryService';
+import { getPlexSyncService } from '../../plex/services/plexSyncService';
 import { createServiceLogger } from '../../../utils/logger';
 import { getOwnerPlexId, isSetupCompleted, SETUP_COMPLETED_KEY } from './ownerService';
 
@@ -46,6 +48,52 @@ export interface SetupStatus {
   tmdbConfigured: boolean;
   appUrl: string | null;
 }
+
+/** Optional integrations the wizard can switch on. Each maps to existing settings rows. */
+export interface IntegrationStatus {
+  omdb: boolean;
+  fanart: boolean;
+  trakt: boolean;
+  anthropic: boolean;
+  putio: { enabled: boolean; tokenConfigured: boolean };
+  jackett: { url: string | null; apiKeyConfigured: boolean };
+  plexSync: { enabled: boolean; intervalMinutes: number };
+}
+
+const DEFAULT_SYNC_MINUTES = 60;
+const MIN_SYNC_MINUTES = 15;
+
+/**
+ * Values the wizard may write. A field that is absent or blank leaves the
+ * stored value alone, so "Skip" and "Keep current" never wipe a key that was
+ * set earlier or in Settings.
+ */
+export interface IntegrationInput {
+  omdbApiKey?: unknown;
+  fanartApiKey?: unknown;
+  traktClientId?: unknown;
+  traktClientSecret?: unknown;
+  anthropicApiKey?: unknown;
+  putioEnabled?: unknown;
+  putioOauthToken?: unknown;
+  jackettUrl?: unknown;
+  jackettApiKey?: unknown;
+  plexSyncEnabled?: unknown;
+  plexSyncIntervalMinutes?: unknown;
+}
+
+const SECRET_FIELDS: Array<[keyof IntegrationInput, string, string, string]> = [
+  ['omdbApiKey', 'omdb_api_key', 'Open Movie Database API key for Rotten Tomatoes ratings', 'api_keys'],
+  ['fanartApiKey', 'fanart_api_key', 'Fanart.tv API key for logos and background artwork', 'external_apis'],
+  ['traktClientId', 'trakt_client_id', 'Trakt.tv client ID for streaming service integration', 'external_apis'],
+  ['traktClientSecret', 'trakt_client_secret', 'Trakt.tv client secret for API access', 'external_apis'],
+  ['anthropicApiKey', 'anthropic_api_key', 'Anthropic API key for taste profile summaries', 'external_apis'],
+  ['putioOauthToken', 'putio_oauth_token', 'Put.io OAuth token for download integration', 'putio_config'],
+  ['jackettApiKey', 'jackett_api_key', 'Jackett API key for torrent indexer access', 'torrent_config'],
+];
+
+const filled = (value: unknown): string | null =>
+  typeof value === 'string' && value.trim() ? value.trim() : null;
 
 async function upsertSetting(key: string, value: string, description: string, category: string, isSensitive: boolean) {
   await pool.query(
@@ -205,6 +253,106 @@ class SetupService {
     const value = `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, '');
     await upsertSetting('email_app_url', value, 'Application URL for links in emails', 'email_config', false);
     return value;
+  }
+
+  async getIntegrations(): Promise<IntegrationStatus> {
+    const [omdb, fanart, traktId, anthropic, putioEnabled, putioToken, jackettUrl, jackettKey, syncEnabled, syncMinutes] = await Promise.all([
+      configHelper.getOmdbApiKey(),
+      readSetting('fanart_api_key'),
+      configHelper.getTraktClientId(),
+      readSetting('anthropic_api_key'),
+      readSetting('putio_enabled'),
+      readSetting('putio_oauth_token'),
+      readSetting('jackett_url'),
+      readSetting('jackett_api_key'),
+      readSetting('plex_sync_enabled'),
+      readSetting('plex_sync_interval_minutes'),
+    ]);
+    const minutes = parseInt(syncMinutes ?? '', 10);
+    return {
+      omdb: !!omdb,
+      fanart: !!fanart,
+      trakt: !!traktId,
+      anthropic: !!anthropic,
+      putio: { enabled: putioEnabled === 'true', tokenConfigured: !!putioToken },
+      jackett: { url: jackettUrl, apiKeyConfigured: !!jackettKey },
+      // Same reading as plexSyncService: only 'true' is on, and a bad interval means the default.
+      plexSync: {
+        enabled: syncEnabled === 'true',
+        intervalMinutes: Number.isFinite(minutes) && minutes >= MIN_SYNC_MINUTES ? minutes : DEFAULT_SYNC_MINUTES,
+      },
+    };
+  }
+
+  /** Store the optional integrations. Keys are saved as given; Settings has the connection tests. */
+  async saveIntegrations(input: IntegrationInput): Promise<IntegrationStatus> {
+    let jackettUrl: string | null = null;
+    const rawJackett = filled(input.jackettUrl);
+    if (rawJackett) {
+      try {
+        const parsed = new URL(rawJackett);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('protocol');
+        jackettUrl = `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, '');
+      } catch {
+        throw new SetupError('Enter the Jackett address in full, like http://jackett:9117.');
+      }
+    }
+
+    const putioEnabled = input.putioEnabled;
+    if (putioEnabled !== undefined && typeof putioEnabled !== 'boolean') {
+      throw new SetupError('putioEnabled must be true or false.');
+    }
+    if (putioEnabled === true && !filled(input.putioOauthToken) && !(await readSetting('putio_oauth_token'))) {
+      throw new SetupError('Add your put.io OAuth token to turn put.io on.');
+    }
+
+    const syncEnabled = input.plexSyncEnabled;
+    if (syncEnabled !== undefined && typeof syncEnabled !== 'boolean') {
+      throw new SetupError('plexSyncEnabled must be true or false.');
+    }
+    const syncMinutes = input.plexSyncIntervalMinutes;
+    if (syncMinutes !== undefined && (typeof syncMinutes !== 'number' || !Number.isInteger(syncMinutes) || syncMinutes < MIN_SYNC_MINUTES)) {
+      throw new SetupError(`Sync the Plex library every ${MIN_SYNC_MINUTES} minutes or more.`);
+    }
+
+    for (const [field, key, description, category] of SECRET_FIELDS) {
+      const value = filled(input[field]);
+      if (value) await upsertSetting(key, value, description, category, true);
+    }
+    if (jackettUrl) {
+      await upsertSetting('jackett_url', jackettUrl, 'Jackett server URL for torrent search', 'torrent_config', false);
+    }
+    if (typeof putioEnabled === 'boolean') {
+      await upsertSetting('putio_enabled', String(putioEnabled), 'Enable Put.io integration for downloading', 'putio_config', false);
+    }
+    if (filled(input.anthropicApiKey)) {
+      tasteSummaryService.invalidateApiKeyCache();
+    }
+    if (typeof syncEnabled === 'boolean' || typeof syncMinutes === 'number') {
+      await this.applyPlexSync(syncEnabled as boolean | undefined, syncMinutes as number | undefined);
+    }
+
+    const saved = SECRET_FIELDS.filter(([field]) => filled(input[field])).map(([, key]) => key);
+    logger.info(`Setup: integrations saved (${saved.join(', ') || 'no keys'}${typeof putioEnabled === 'boolean' ? `, put.io ${putioEnabled ? 'on' : 'off'}` : ''})`);
+    return this.getIntegrations();
+  }
+
+  /**
+   * Store the library sync settings and restart the sync service on them. A
+   * restart also runs a first sync a few seconds later, which on a fresh
+   * install is the first time the chosen Plex server gets read.
+   */
+  private async applyPlexSync(enabled: boolean | undefined, minutes: number | undefined): Promise<void> {
+    const current = (await this.getIntegrations()).plexSync;
+    const nextEnabled = enabled ?? current.enabled;
+    const nextMinutes = minutes ?? current.intervalMinutes;
+    await upsertSetting('plex_sync_enabled', String(nextEnabled), 'Enable automatic Plex library synchronization', 'plex_config', false);
+    await upsertSetting('plex_sync_interval_minutes', String(nextMinutes), 'Minutes between Plex library sync operations', 'plex_config', false);
+
+    const sync = getPlexSyncService(pool);
+    sync.stop();
+    if (nextEnabled) await sync.startWithSettings(true, nextMinutes);
+    logger.info(`Setup: Plex library sync ${nextEnabled ? `every ${nextMinutes} minutes` : 'off'}`);
   }
 
   async complete(): Promise<void> {
