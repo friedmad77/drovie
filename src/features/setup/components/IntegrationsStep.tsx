@@ -109,8 +109,10 @@ function storedFields(status: IntegrationStatus): Set<string> {
 
 export interface IntegrationsStepProps {
   onBack: () => void;
-  /** Called after saving (or skipping) with the titles of the integrations now on. */
+  /** Called after saving with the titles of the integrations now on. */
   onDone: (enabled: string[]) => void;
+  /** The owner skipped this step without saving. */
+  onSkip: () => void;
 }
 
 /**
@@ -118,7 +120,7 @@ export interface IntegrationsStepProps {
  * a key, and a switch to turn it on. Nothing here is required, and every value
  * can be changed later in Settings.
  */
-export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({ onBack, onDone }) => {
+export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({ onBack, onDone, onSkip }) => {
   const [status, setStatus] = useState<IntegrationStatus | null>(null);
   const [enabled, setEnabled] = useState<Set<IntegrationId>>(new Set());
   const [values, setValues] = useState<Record<string, string>>({});
@@ -290,7 +292,7 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({ onBack, onDo
       <div className="flex gap-3 justify-between">
         <Button variant="ghost" onClick={onBack} disabled={busy}>Back</Button>
         <div className="flex gap-3">
-          <Button variant="ghost" onClick={() => onDone(status ? titlesOf(new Set(INTEGRATIONS.filter(i => isConfigured(i.id, status)).map(i => i.id))) : [])} disabled={busy}>
+          <Button variant="ghost" onClick={onSkip} disabled={busy}>
             Skip
           </Button>
           <Button onClick={() => void save()} disabled={busy || status === null || incomplete.length > 0 || syncInvalid}>

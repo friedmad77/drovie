@@ -10,6 +10,8 @@ import { SettingsMenuStack } from '../../../features/settings/components/Setting
 import { api } from '../../utils/api';
 import { Setting } from '../../types/settings';
 import { ChevronRight, ChevronDown } from '../../components/ui/icons';
+import { useSetupReminders } from '../../hooks/useSetupReminders';
+import { ReminderDot } from '../ui/ReminderDot';
 
 export const SideNavigation: React.FC = React.memo(() => {
   const location = useLocation();
@@ -19,6 +21,7 @@ export const SideNavigation: React.FC = React.memo(() => {
   const { user } = useAuth();
   const isAdmin = user?.isAdmin ?? false;
   const readyForDownloadCount = useReadyForDownloadBadgeCount();
+  const { reminders } = useSetupReminders(isAdmin);
   const hoverTimeoutRef = useRef<number | null>(null);
   const [settings, setSettings] = useState<Setting[]>([]);
   const [settingsExpanded, setSettingsExpanded] = useState(false);
@@ -187,6 +190,9 @@ export const SideNavigation: React.FC = React.memo(() => {
                 {/* Downward chevron below gear icon when settings expanded and sidebar collapsed */}
                 {isSettingsItem && settingsExpanded && !isActuallyExpanded && (
                   <ChevronDown className="h-3 w-3 text-white -mt-0.5" />
+                )}
+                {isSettingsItem && reminders.length > 0 && (
+                  <ReminderDot label="A setup step was skipped" className="absolute -top-0.5 -right-0.5 z-20" />
                 )}
                 {item.id === 'home' && readyForDownloadCount > 0 && (
                   <span className="absolute -top-1.5 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-green-500 text-white text-[10px] font-bold flex items-center justify-center shadow-lg shadow-black/40 ring-1 ring-black/30">

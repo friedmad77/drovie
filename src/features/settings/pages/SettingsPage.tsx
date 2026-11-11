@@ -10,6 +10,7 @@ import { useViewportDetection } from '../../../shared/hooks/useViewportDetection
 // Import settings components
 import { SettingsContainer } from '../components';
 import { SettingsSectionRenderer } from '../components/SettingsSectionRenderer';
+import { SetupReminderBanner } from '../components/SetupReminderBanner';
 import { SettingsMobileDrawer } from '../components/SettingsMobileDrawer';
 import { SettingsFAB } from '../components/SettingsFAB';
 
@@ -395,6 +396,7 @@ export const SettingsPage: React.FC = () => {
 
           return (
             <div id={`section-${sectionToDisplay.sectionId}`}>
+              <SetupReminderBanner sectionId={sectionToDisplay.sectionId} />
               <SettingsSectionRenderer
                 sectionId={sectionToDisplay.sectionId}
                 settings={sectionSettings}

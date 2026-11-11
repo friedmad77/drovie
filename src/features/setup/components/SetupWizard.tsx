@@ -4,6 +4,7 @@ import { Input } from '../../../shared/components/ui/Input';
 import { BASE_PATH } from '../../../shared/utils/basePath';
 import { setupRequest } from '../api';
 import { IntegrationsStep } from './IntegrationsStep';
+import { EmailStep } from './EmailStep';
 
 interface ServerConnection {
   uri: string;
@@ -24,6 +25,15 @@ interface SetupState {
 }
 
 type Step = 'plex' | 'tmdb' | 'appUrl' | 'email' | 'integrations' | 'finish';
+
+/** Optional steps the owner can skip. Each one skipped becomes a reminder dot in Settings. */
+type SkippableStep = 'appUrl' | 'email' | 'integrations';
+
+const SKIPPED_LABELS: Record<SkippableStep, string> = {
+  appUrl: 'Public address',
+  email: 'Email',
+  integrations: 'Extras',
+};
 
 const STEPS: Array<{ id: Step; label: string }> = [
   { id: 'plex', label: 'Plex server' },
@@ -46,7 +56,8 @@ export interface SetupWizardProps {
 /**
  * First-run setup (PLX-212). The owner has already claimed the install by
  * signing in with Plex; this collects the rest: which Plex server, a TMDB key,
- * the public address, a pointer to email setup, and the optional integrations.
+ * the public address, email, and the optional integrations. The last three
+ * can be skipped; a skipped step leaves a reminder dot in the Settings menu.
  * Every value can be changed later in Settings.
  */
 export const SetupWizard: React.FC<SetupWizardProps> = ({ ownerName, onComplete, onSignOut }) => {
@@ -62,6 +73,8 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ ownerName, onComplete,
 
   const [tmdbKey, setTmdbKey] = useState('');
   const [extras, setExtras] = useState<string[]>([]);
+  const [emailSummary, setEmailSummary] = useState<string | null>(null);
+  const [skipped, setSkipped] = useState<SkippableStep[]>([]);
   const [appUrlValue, setAppUrlValue] = useState(`${window.location.origin}${BASE_PATH}`.replace(/\/+$/, ''));
 
   const run = useCallback(async (action: () => Promise<void>) => {
@@ -111,10 +124,20 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ ownerName, onComplete,
     go('appUrl');
   });
 
+  const markDone = (item: SkippableStep) => setSkipped(list => list.filter(i => i !== item));
+
   const saveAppUrl = () => run(async () => {
     const result = await setupRequest<{ appUrl: string }>('/app-url', { appUrl: appUrlValue });
     setAppUrlValue(result.appUrl);
+    markDone('appUrl');
     go('email');
+  });
+
+  /** Skip an optional step: the server remembers it and Settings shows a dot until it's set up. */
+  const skip = (item: SkippableStep, next: Step) => run(async () => {
+    await setupRequest('/skip', { step: item });
+    setSkipped(list => (list.includes(item) ? list : [...list, item]));
+    go(next);
   });
 
   const finish = () => run(async () => {
@@ -249,29 +272,28 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ ownerName, onComplete,
               <Input value={appUrlValue} onChange={e => setAppUrlValue(e.target.value)} placeholder="https://requests.example.com" />
               <div className="flex gap-3 justify-between">
                 <Button variant="ghost" onClick={() => go('tmdb')} disabled={busy}>Back</Button>
-                <Button onClick={() => void saveAppUrl()} disabled={busy || !appUrlValue.trim()}>Save address</Button>
+                <div className="flex gap-3">
+                  <Button variant="ghost" onClick={() => void skip('appUrl', 'email')} disabled={busy}>Skip</Button>
+                  <Button onClick={() => void saveAppUrl()} disabled={busy || !appUrlValue.trim()}>Save address</Button>
+                </div>
               </div>
             </>
           )}
 
           {step === 'email' && (
-            <>
-              <h2 className="text-lg font-semibold">Email (optional)</h2>
-              <p className="text-sm text-gray-400">
-                Email tells people when their requests arrive. Push notifications work without it.
-                You can set up SMTP or Resend any time under Settings → Email.
-              </p>
-              <div className="flex gap-3 justify-between">
-                <Button variant="ghost" onClick={() => go('appUrl')} disabled={busy}>Back</Button>
-                <Button onClick={() => go('integrations')}>Continue</Button>
-              </div>
-            </>
+            <EmailStep
+              busy={busy}
+              onBack={() => go('appUrl')}
+              onDone={summary => { setEmailSummary(summary); markDone('email'); go('integrations'); }}
+              onSkip={() => void skip('email', 'integrations')}
+            />
           )}
 
           {step === 'integrations' && (
             <IntegrationsStep
               onBack={() => go('email')}
-              onDone={enabled => { setExtras(enabled); go('finish'); }}
+              onDone={enabled => { setExtras(enabled); markDone('integrations'); go('finish'); }}
+              onSkip={() => void skip('integrations', 'finish')}
             />
           )}
 
@@ -281,9 +303,16 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ ownerName, onComplete,
               <ul className="text-sm text-gray-300 space-y-1">
                 <li>{state?.plexConfigured ? '✓' : '✗'} Plex server</li>
                 <li>{state?.tmdbConfigured ? '✓' : '✗'} TMDB key</li>
-                <li>✓ Address: {appUrlValue}</li>
+                {!skipped.includes('appUrl') && <li>✓ Address: {appUrlValue}</li>}
+                {emailSummary && <li>✓ Email: {emailSummary}</li>}
                 {extras.length > 0 && <li>✓ Extras: {extras.join(', ')}</li>}
               </ul>
+              {skipped.length > 0 && (
+                <p className="text-sm text-gray-300">
+                  Skipped for now: {skipped.map(item => SKIPPED_LABELS[item]).join(', ')}. An orange dot on
+                  Settings will remind you until {skipped.length > 1 ? 'they are' : 'it is'} set up.
+                </p>
+              )}
               <p className="text-sm text-gray-400">
                 Anyone you share your Plex server with can now sign in with Plex. Everything here can be
                 changed later in Settings.

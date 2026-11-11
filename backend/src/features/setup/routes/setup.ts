@@ -2,6 +2,7 @@ import { Router, Response, NextFunction } from 'express';
 import { authenticateToken, requireAdmin, AuthenticatedRequest } from '../../../shared/middleware/auth';
 import { setupService, SetupError } from '../services/setupService';
 import { isSetupCompleted } from '../services/ownerService';
+import { addReminder, isReminderItem } from '../services/setupReminderService';
 import { createServiceLogger } from '../../../utils/logger';
 
 const logger = createServiceLogger('SetupRoutes');
@@ -118,6 +119,49 @@ router.post('/integrations', ...ownerOnly, async (req: AuthenticatedRequest, res
     res.json(await setupService.saveIntegrations(body));
   } catch (error) {
     sendError(res, error, 'Failed to save integrations');
+  }
+});
+
+router.get('/email', ...ownerOnly, async (_req: AuthenticatedRequest, res: Response) => {
+  try {
+    res.json(await setupService.getEmail());
+  } catch (error) {
+    sendError(res, error, 'Failed to read email settings');
+  }
+});
+
+router.post('/email', ...ownerOnly, async (req: AuthenticatedRequest, res: Response) => {
+  const body = req.body;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return res.status(400).json({ error: 'Send the email settings as a JSON object' });
+  }
+  try {
+    res.json(await setupService.saveEmail(body));
+  } catch (error) {
+    sendError(res, error, 'Failed to save email settings');
+  }
+});
+
+/** Checks the saved settings against the provider. Sends nothing. */
+router.post('/email/test', ...ownerOnly, async (_req: AuthenticatedRequest, res: Response) => {
+  try {
+    res.json(await setupService.testEmail());
+  } catch (error) {
+    sendError(res, error, 'Failed to test email');
+  }
+});
+
+/** The owner skipped an optional step: remind them in Settings until it's set up. */
+router.post('/skip', ...ownerOnly, async (req: AuthenticatedRequest, res: Response) => {
+  const { step } = req.body ?? {};
+  if (!isReminderItem(step)) {
+    return res.status(400).json({ error: 'step must be appUrl, email or integrations' });
+  }
+  try {
+    await addReminder(step);
+    res.json({ ok: true });
+  } catch (error) {
+    sendError(res, error, 'Failed to record the skipped step');
   }
 });
 

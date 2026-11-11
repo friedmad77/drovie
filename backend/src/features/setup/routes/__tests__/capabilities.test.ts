@@ -8,6 +8,9 @@
  *  - answers booleans only (no keys, URLs or tokens);
  *  - each flag follows its own integration, and a check that throws reads as
  *    "not set up" instead of failing the whole answer.
+ *
+ * GET /api/capabilities/reminders (admin): setup steps the owner skipped,
+ * each dropping off once it is set up or dismissed.
  */
 
 import express from 'express';
@@ -24,6 +27,14 @@ jest.mock('../../../../shared/middleware/auth', () => ({
     if (!req.headers.authorization) return res.status(401).json({ error: 'Access token required' });
     next();
   },
+  requireAdmin: (req: { headers: Record<string, string> }, res: { status: (n: number) => { json: (b: unknown) => void } }, next: () => void) => {
+    if (req.headers['x-test-admin'] !== 'yes') return res.status(403).json({ error: 'Admin access required' });
+    next();
+  },
+}));
+
+jest.mock('../../../../shared/database/db', () => ({
+  pool: { query: jest.fn() },
 }));
 
 jest.mock('../../../../shared/utils/configHelper', () => ({
@@ -42,6 +53,7 @@ jest.mock('../../../admin/services/emailService', () => ({
 }));
 
 import configHelper from '../../../../shared/utils/configHelper';
+import { pool } from '../../../../shared/database/db';
 import settingsService from '../../../admin/services/settingsService';
 import emailService from '../../../admin/services/emailService';
 import capabilitiesRouter from '../capabilities';
@@ -49,6 +61,8 @@ import capabilitiesRouter from '../capabilities';
 const config = configHelper as unknown as Record<string, jest.Mock>;
 const settingsMock = settingsService as unknown as Record<string, jest.Mock>;
 const email = emailService as unknown as Record<string, jest.Mock>;
+
+const query = pool.query as unknown as jest.Mock;
 
 let settings: Record<string, string>;
 
@@ -70,6 +84,18 @@ beforeEach(() => {
   config.getOmdbApiKey.mockResolvedValue(null);
   config.getTraktClientId.mockResolvedValue(null);
   email.isConfigured.mockResolvedValue(false);
+  delete process.env.APP_URL;
+  query.mockImplementation(async (sql: string, params: unknown[] = []) => {
+    if (sql.startsWith('SELECT value FROM settings')) {
+      const key = params[0] as string;
+      return { rows: key in settings ? [{ value: settings[key] }] : [] };
+    }
+    if (sql.includes('INSERT INTO settings')) {
+      settings[params[0] as string] = params[1] as string;
+      return { rows: [] };
+    }
+    throw new Error(`unexpected query: ${sql}`);
+  });
 });
 
 describe('GET /api/capabilities', () => {
@@ -115,5 +141,63 @@ describe('GET /api/capabilities', () => {
     const res = await get();
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ email: false, torrentSearch: true });
+  });
+});
+
+describe('setup reminders', () => {
+  const admin = (r: request.Test) => r.set('Authorization', 'Bearer x').set('x-test-admin', 'yes');
+  const list = () => admin(request(app()).get('/api/capabilities/reminders'));
+
+  it('is admin-only', async () => {
+    const res = await request(app()).get('/api/capabilities/reminders').set('Authorization', 'Bearer x');
+    expect(res.status).toBe(403);
+  });
+
+  it('lists nothing when no step was skipped', async () => {
+    const res = await list();
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ reminders: [] });
+  });
+
+  it('lists skipped steps that still are not set up', async () => {
+    settings.setup_reminders = JSON.stringify(['appUrl', 'email', 'integrations']);
+    const res = await list();
+    expect(res.body).toEqual({ reminders: ['appUrl', 'email', 'integrations'] });
+  });
+
+  it('drops a step once it is set up', async () => {
+    settings.setup_reminders = JSON.stringify(['appUrl', 'email', 'integrations']);
+    settings.email_app_url = 'https://requests.example.com';
+    email.isConfigured.mockResolvedValue(true);
+    config.getOmdbApiKey.mockResolvedValue('omdb-key');
+    const res = await list();
+    expect(res.body).toEqual({ reminders: [] });
+  });
+
+  it('counts an APP_URL from the environment as an address', async () => {
+    process.env.APP_URL = 'https://env.example.com';
+    settings.setup_reminders = JSON.stringify(['appUrl']);
+    const res = await list();
+    expect(res.body).toEqual({ reminders: [] });
+  });
+
+  it('ignores an unreadable stored value and unknown items', async () => {
+    settings.setup_reminders = 'not json';
+    expect((await list()).body).toEqual({ reminders: [] });
+    settings.setup_reminders = JSON.stringify(['email', 'bogus']);
+    expect((await list()).body).toEqual({ reminders: ['email'] });
+  });
+
+  it('dismisses one reminder and keeps the rest', async () => {
+    settings.setup_reminders = JSON.stringify(['email', 'integrations']);
+    const res = await admin(request(app()).post('/api/capabilities/reminders/email/dismiss'));
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ reminders: ['integrations'] });
+    expect(JSON.parse(settings.setup_reminders)).toEqual(['integrations']);
+  });
+
+  it('refuses to dismiss an unknown reminder', async () => {
+    const res = await admin(request(app()).post('/api/capabilities/reminders/bogus/dismiss'));
+    expect(res.status).toBe(400);
   });
 });

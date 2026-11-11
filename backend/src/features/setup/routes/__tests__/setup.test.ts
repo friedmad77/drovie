@@ -59,7 +59,14 @@ jest.mock('../../../personalization/services/tasteSummaryService', () => ({
   default: { invalidateApiKeyCache: jest.fn() },
 }));
 
+const emailProvider = { testConnection: jest.fn() };
+jest.mock('../../../admin/services/emailProviders', () => ({
+  getActiveProvider: jest.fn(async () => emailProvider),
+  clearAllProviderCaches: jest.fn(),
+}));
+
 import { pool } from '../../../../shared/database/db';
+import { clearAllProviderCaches, getActiveProvider } from '../../../admin/services/emailProviders';
 import tasteSummaryService from '../../../personalization/services/tasteSummaryService';
 import { tmdbGet } from '../../../../shared/tmdb/tmdbClient';
 import configHelper from '../../../../shared/utils/configHelper';
@@ -442,6 +449,114 @@ describe('/api/setup', () => {
       const res = await save({ omdbApiKey: 'k' });
 
       expect(res.status).toBe(409);
+    });
+  });
+
+  describe('email', () => {
+    const save = (body: unknown) =>
+      request(app()).post('/api/setup/email').set('Authorization', bearer(1)).send(body as object);
+    const smtp = {
+      provider: 'smtp', smtpHost: 'smtp.example.com', smtpPort: 587, smtpUsername: 'me',
+      smtpPassword: 'app-password', fromAddress: 'requests@example.com', fromName: 'Requests',
+    };
+
+    beforeEach(() => {
+      (clearAllProviderCaches as jest.Mock).mockClear();
+      emailProvider.testConnection.mockReset();
+      (getActiveProvider as jest.Mock).mockImplementation(async () => emailProvider);
+    });
+
+    it('reports a fresh install as not set up, without secrets', async () => {
+      settings.smtp_password = 'stored-secret';
+      const res = await request(app()).get('/api/setup/email').set('Authorization', bearer(1));
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ provider: 'smtp', configured: false, smtp: { port: 587, passwordSet: true } });
+      expect(JSON.stringify(res.body)).not.toContain('stored-secret');
+    });
+
+    it('stores SMTP settings, switches email on and clears the provider cache', async () => {
+      const res = await save(smtp);
+      expect(res.status).toBe(200);
+      expect(res.body.configured).toBe(true);
+      expect(settings).toMatchObject({
+        email_provider: 'smtp', email_notifications_enabled: 'true', smtp_host: 'smtp.example.com',
+        smtp_port: '587', smtp_secure: 'false', smtp_username: 'me', smtp_password: 'app-password',
+        email_from_address: 'requests@example.com', email_from_name: 'Requests',
+      });
+      expect(clearAllProviderCaches).toHaveBeenCalled();
+    });
+
+    it('defaults to TLS on port 465 and keeps a stored password when none is sent', async () => {
+      settings.smtp_password = 'old-password';
+      const res = await save({ ...smtp, smtpPort: 465, smtpPassword: '' });
+      expect(res.status).toBe(200);
+      expect(settings.smtp_secure).toBe('true');
+      expect(settings.smtp_password).toBe('old-password');
+    });
+
+    it.each([
+      [{ smtpHost: '' }, /SMTP server/],
+      [{ smtpPort: 70000 }, /port/],
+      [{ fromAddress: 'not-an-address' }, /sent from/],
+      [{ smtpSecure: 'yes' }, /smtpSecure/],
+      [{ provider: 'carrier-pigeon' }, /SMTP or Resend/],
+    ])('refuses %j and saves nothing', async (change, message) => {
+      const res = await save({ ...smtp, ...change });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toMatch(message);
+      expect(settings.email_notifications_enabled).toBeUndefined();
+      expect(settings.smtp_host).toBeUndefined();
+    });
+
+    it('stores Resend settings, and requires a key the first time', async () => {
+      const missingKey = await save({ provider: 'resend', resendFromEmail: 'hi@example.com' });
+      expect(missingKey.status).toBe(400);
+      expect(missingKey.body.error).toMatch(/Resend API key/);
+
+      const res = await save({ provider: 'resend', resendApiKey: 're_123', resendFromEmail: 'hi@example.com' });
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ provider: 'resend', configured: true, resend: { apiKeySet: true } });
+      expect(JSON.stringify(res.body)).not.toContain('re_123');
+      expect(settings).toMatchObject({ email_provider: 'resend', resend_api_key: 're_123', resend_from_email: 'hi@example.com' });
+    });
+
+    it("tests the saved settings with the provider and passes on its answer", async () => {
+      emailProvider.testConnection.mockResolvedValue({ success: false, message: 'Invalid login' });
+      const res = await request(app()).post('/api/setup/email/test').set('Authorization', bearer(1)).send({});
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ success: false, message: 'Invalid login' });
+      expect(clearAllProviderCaches).toHaveBeenCalled();
+    });
+
+    it('reports a provider that cannot be built as a failed test', async () => {
+      (getActiveProvider as jest.Mock).mockRejectedValue(new Error('SMTP host is not set'));
+      const res = await request(app()).post('/api/setup/email/test').set('Authorization', bearer(1)).send({});
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ success: false, message: 'SMTP host is not set' });
+    });
+
+    it('is owner-only', async () => {
+      const res = await request(app()).post('/api/setup/email').set('Authorization', bearer(2)).send(smtp);
+      expect(res.status).toBe(403);
+    });
+  });
+
+  describe('POST /skip', () => {
+    const skip = (step: unknown) =>
+      request(app()).post('/api/setup/skip').set('Authorization', bearer(1)).send({ step });
+
+    it('records each skipped step once', async () => {
+      await skip('email');
+      await skip('email');
+      const res = await skip('appUrl');
+      expect(res.status).toBe(200);
+      expect(JSON.parse(settings.setup_reminders)).toEqual(['email', 'appUrl']);
+    });
+
+    it('refuses a step that cannot be skipped', async () => {
+      const res = await skip('plex');
+      expect(res.status).toBe(400);
+      expect(settings.setup_reminders).toBeUndefined();
     });
   });
 });

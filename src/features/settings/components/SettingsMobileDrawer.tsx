@@ -6,6 +6,10 @@ import { getSettingsForSection } from '../utils/settingsGrouping';
 import { Setting, JackettStatus, PutioStatus, AvailabilityStatus } from '../../../shared/types/settings';
 import { useViewportDetection } from '../../../shared/hooks/useViewportDetection';
 import { SettingsSectionRenderer } from './SettingsSectionRenderer';
+import { SetupReminderBanner } from './SetupReminderBanner';
+import { useSetupReminders } from '../../../shared/hooks/useSetupReminders';
+import { ReminderDot } from '../../../shared/components/ui/ReminderDot';
+import { categoryHasReminder, remindersForSection } from '../../../shared/utils/setupPaths';
 import { Button } from '../../../shared/components/ui/Button';
 import api from '../../../shared/utils/apiClient';
 import type { BlockedMovieResponse } from '../../../shared/utils/apiTypes';
@@ -63,6 +67,8 @@ export const SettingsMobileDrawer: React.FC<SettingsMobileDrawerProps> = ({
   onPlexSyncStatusUpdate
 }) => {
   const { isMobile, isTablet } = useViewportDetection();
+  // The settings drawer is admin-only.
+  const { reminders } = useSetupReminders(true);
   const [navigationStack, setNavigationStack] = useState<NavigationState[]>([
     { screen: 'categories' }
   ]);
@@ -437,7 +443,10 @@ export const SettingsMobileDrawer: React.FC<SettingsMobileDrawerProps> = ({
                   className="w-full flex items-center justify-between py-4 text-left active:opacity-70 transition-opacity"
                 >
                   <div className="flex-1 min-w-0">
-                    <div className="text-white font-medium">{category.name}</div>
+                    <div className="text-white font-medium flex items-center gap-2">
+                      {category.name}
+                      {categoryHasReminder(reminders, category.id) && <ReminderDot label="Has a skipped setup step" />}
+                    </div>
                     <div className="text-sm text-gray-400 mt-0.5 truncate">{category.description}</div>
                   </div>
                   <ChevronLeft className="h-5 w-5 text-gray-500 rotate-180 transform flex-shrink-0 ml-3" />
@@ -478,7 +487,10 @@ export const SettingsMobileDrawer: React.FC<SettingsMobileDrawerProps> = ({
                 className="w-full flex items-center justify-between py-4 text-left active:opacity-70 transition-opacity"
               >
                 <div className="flex-1 min-w-0">
-                  <div className="text-white font-medium">{section.name}</div>
+                  <div className="text-white font-medium flex items-center gap-2">
+                    {section.name}
+                    {remindersForSection(reminders, category.id, section.id).length > 0 && <ReminderDot label="Skipped setup step" />}
+                  </div>
                   {section.description && (
                     <div className="text-sm text-gray-400 mt-0.5 truncate">{section.description}</div>
                   )}
@@ -525,6 +537,7 @@ export const SettingsMobileDrawer: React.FC<SettingsMobileDrawerProps> = ({
 
     return (
       <div className="space-y-4 -mx-4 px-4 pt-4">
+        <SetupReminderBanner sectionId={currentState.sectionId} />
         <SettingsSectionRenderer
           sectionId={currentState.sectionId}
           settings={sectionSettings}

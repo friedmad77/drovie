@@ -38,7 +38,7 @@ import type {
 } from './apiTypes';
 import type { CrewMember, Season, Episode, TVEpisodeRequest, TVShowRequest, Person } from '../types';
 import type { SettingUpdate } from '../types/settings';
-import type { Capabilities } from '../types/capabilities';
+import type { Capabilities, SetupReminderItem } from '../types/capabilities';
 import { movieCoalescer, tvShowCoalescer, seasonCoalescer, searchCoalescer, getAllCoalescerMetrics } from './requestCoalescer';
 import { movieCache, tvShowCache, searchCache, getAllCacheMetrics } from '../services/hierarchicalCache';
 
@@ -895,6 +895,15 @@ class APIClient {
   /** Which optional integrations are set up (booleans only). See useCapabilities. */
   async getCapabilities(): Promise<Capabilities> {
     return this.request<Capabilities>('GET', '/api/capabilities', { cache: false });
+  }
+
+  /** Skipped setup steps still waiting to be set up (admin only). */
+  async getSetupReminders(): Promise<{ reminders: SetupReminderItem[] }> {
+    return this.request<{ reminders: SetupReminderItem[] }>('GET', '/api/capabilities/reminders', { cache: false });
+  }
+
+  async dismissSetupReminder(item: SetupReminderItem): Promise<{ reminders: SetupReminderItem[] }> {
+    return this.request<{ reminders: SetupReminderItem[] }>('POST', `/api/capabilities/reminders/${item}/dismiss`, { body: {} });
   }
 
   async getPutioStatus(): Promise<APIResponse> {

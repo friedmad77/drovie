@@ -8,6 +8,8 @@ import { useReadyForDownloadBadgeCount } from '../../hooks/useReadyForDownloadBa
 import { useUI } from '../../contexts/UIContext';
 import { useAuth } from '../../../features/authentication/AuthContext';
 import { useScrollDirection } from '../../hooks/useScrollDirection';
+import { useSetupReminders } from '../../hooks/useSetupReminders';
+import { ReminderDot } from '../ui/ReminderDot';
 
 export const BottomNavigation: React.FC = React.memo(() => {
   const location = useLocation();
@@ -20,6 +22,7 @@ export const BottomNavigation: React.FC = React.memo(() => {
   const { bottomPaddingStyle } = useSafeAreaInsets();
   const readyForDownloadCount = useReadyForDownloadBadgeCount();
   const scrollDirection = useScrollDirection();
+  const { reminders } = useSetupReminders(isAdmin);
 
   // Memoize active tab calculation based on pathname (must be before early return)
   const activeTab = useMemo(() => getActiveTab(location.pathname), [location.pathname]);
@@ -98,6 +101,9 @@ export const BottomNavigation: React.FC = React.memo(() => {
             >
               <div className="relative">
                 <Icon className={`w-6 h-6 ${isActive ? 'drop-shadow-[0_0_8px_rgba(229,160,13,0.5)]' : ''}`} />
+                {isSettingsItem && reminders.length > 0 && (
+                  <ReminderDot label="A setup step was skipped" className="absolute -top-0.5 -right-0.5" />
+                )}
                 {item.id === 'home' && readyForDownloadCount > 0 && (
                   <span className="absolute -top-1.5 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-green-500 text-white text-[10px] font-bold flex items-center justify-center shadow-lg shadow-black/40 ring-1 ring-black/30">
                     {readyForDownloadCount}
