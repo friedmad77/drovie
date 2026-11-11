@@ -1,0 +1,325 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { Button } from '../../../shared/components/ui/Button';
+import { Input } from '../../../shared/components/ui/Input';
+import { BASE_PATH } from '../../../shared/utils/basePath';
+
+interface ServerConnection {
+  uri: string;
+  local: boolean;
+  relay: boolean;
+}
+
+interface PlexServer {
+  name: string;
+  machineIdentifier: string;
+  connections: ServerConnection[];
+}
+
+interface SetupState {
+  plexConfigured: boolean;
+  tmdbConfigured: boolean;
+  appUrl: string | null;
+}
+
+type Step = 'plex' | 'tmdb' | 'appUrl' | 'email' | 'finish';
+
+const STEPS: Array<{ id: Step; label: string }> = [
+  { id: 'plex', label: 'Plex server' },
+  { id: 'tmdb', label: 'TMDB' },
+  { id: 'appUrl', label: 'Address' },
+  { id: 'email', label: 'Email' },
+  { id: 'finish', label: 'Finish' },
+];
+
+/** POST/GET a setup endpoint with the session token; throws the server's own error text. */
+async function setupRequest<T>(path: string, body?: unknown): Promise<T> {
+  const token = localStorage.getItem('authToken');
+  const response = await fetch(`/api/setup${path}`, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error((data as { error?: string }).error || `Request failed (${response.status})`);
+  }
+  return data as T;
+}
+
+const connectionLabel = (c: ServerConnection) =>
+  c.relay ? 'Relay (slow, works anywhere)' : c.local ? 'Local network' : 'Remote';
+
+export interface SetupWizardProps {
+  ownerName?: string;
+  onComplete: () => void;
+  onSignOut: () => void;
+}
+
+/**
+ * First-run setup (PLX-212). The owner has already claimed the install by
+ * signing in with Plex; this collects the rest: which Plex server, a TMDB key,
+ * the public address, and a pointer to email setup. Every value can be changed
+ * later in Settings.
+ */
+export const SetupWizard: React.FC<SetupWizardProps> = ({ ownerName, onComplete, onSignOut }) => {
+  const [step, setStep] = useState<Step>('plex');
+  const [state, setState] = useState<SetupState | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const [servers, setServers] = useState<PlexServer[] | null>(null);
+  const [serverId, setServerId] = useState('');
+  const [uri, setUri] = useState('');
+  const [savedServer, setSavedServer] = useState<string | null>(null);
+
+  const [tmdbKey, setTmdbKey] = useState('');
+  const [appUrlValue, setAppUrlValue] = useState(`${window.location.origin}${BASE_PATH}`.replace(/\/+$/, ''));
+
+  const run = useCallback(async (action: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Something went wrong');
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  const loadServers = useCallback(() => run(async () => {
+    const data = await setupRequest<{ servers: PlexServer[] }>('/servers');
+    setServers(data.servers);
+    if (data.servers.length > 0) {
+      setServerId(data.servers[0].machineIdentifier);
+      setUri(data.servers[0].connections[0]?.uri ?? '');
+    }
+  }), [run]);
+
+  useEffect(() => {
+    void run(async () => {
+      const current = await setupRequest<SetupState>('/state');
+      setState(current);
+      if (current.appUrl) setAppUrlValue(current.appUrl);
+    });
+    void loadServers();
+  }, [run, loadServers]);
+
+  const selectedServer = servers?.find(s => s.machineIdentifier === serverId) ?? null;
+  const stepIndex = STEPS.findIndex(s => s.id === step);
+  const go = (next: Step) => { setError(null); setStep(next); };
+
+  const saveServer = () => run(async () => {
+    const result = await setupRequest<{ name: string; uri: string }>('/server', { machineIdentifier: serverId, uri });
+    setSavedServer(`${result.name} (${result.uri})`);
+    setState(s => (s ? { ...s, plexConfigured: true } : s));
+    go('tmdb');
+  });
+
+  const saveTmdb = () => run(async () => {
+    await setupRequest('/tmdb', { apiKey: tmdbKey });
+    setState(s => (s ? { ...s, tmdbConfigured: true } : s));
+    go('appUrl');
+  });
+
+  const saveAppUrl = () => run(async () => {
+    const result = await setupRequest<{ appUrl: string }>('/app-url', { appUrl: appUrlValue });
+    setAppUrlValue(result.appUrl);
+    go('email');
+  });
+
+  const finish = () => run(async () => {
+    await setupRequest('/complete', {});
+    onComplete();
+  });
+
+  return (
+    <div className="min-h-screen bg-plex-black text-white flex items-start sm:items-center justify-center px-4 py-10">
+      <div className="w-full max-w-xl">
+        <div className="mb-6">
+          <h1 className="text-2xl font-bold">Set up your request server</h1>
+          <p className="text-gray-400 mt-1">
+            {ownerName ? `Signed in as ${ownerName}, the owner. ` : ''}
+            A few steps and your friends can start requesting.
+          </p>
+        </div>
+
+        <ol className="flex gap-2 mb-6 text-xs" aria-label="Setup steps">
+          {STEPS.map((s, i) => (
+            <li
+              key={s.id}
+              aria-current={s.id === step ? 'step' : undefined}
+              className={`flex-1 border-t-2 pt-2 ${i <= stepIndex ? 'border-plex-orange text-white' : 'border-gray-700 text-gray-500'}`}
+            >
+              {s.label}
+            </li>
+          ))}
+        </ol>
+
+        <div className="bg-plex-gray/40 border border-gray-700 rounded-xl p-5 space-y-4">
+          {step === 'plex' && (
+            <>
+              <h2 className="text-lg font-semibold">Choose your Plex server</h2>
+              <p className="text-sm text-gray-400">
+                These are the servers on your Plex account. Pick the address this server can reach;
+                local is usually right when both run at home.
+              </p>
+              {servers === null && busy && <p className="text-sm text-gray-400">Asking plex.tv for your servers…</p>}
+              {servers !== null && servers.length === 0 && (
+                <p className="text-sm text-gray-300">
+                  No servers you own were found on this Plex account. Make sure Plex Media Server is
+                  signed in to the same account, then try again.
+                </p>
+              )}
+              {servers !== null && servers.length > 0 && (
+                <div className="space-y-3">
+                  <label className="block text-sm">
+                    <span className="text-gray-300">Server</span>
+                    <select
+                      className="mt-1 w-full rounded-lg bg-plex-black border border-gray-600 px-3 py-2"
+                      value={serverId}
+                      onChange={e => {
+                        setServerId(e.target.value);
+                        const next = servers.find(s => s.machineIdentifier === e.target.value);
+                        setUri(next?.connections[0]?.uri ?? '');
+                      }}
+                    >
+                      {servers.map(s => <option key={s.machineIdentifier} value={s.machineIdentifier}>{s.name}</option>)}
+                    </select>
+                  </label>
+                  <fieldset className="space-y-2">
+                    <legend className="text-sm text-gray-300">Address</legend>
+                    {selectedServer?.connections.map(c => (
+                      <label key={c.uri} className="flex items-start gap-2 text-sm cursor-pointer">
+                        <input
+                          type="radio"
+                          name="plex-uri"
+                          className="mt-1"
+                          checked={uri === c.uri}
+                          onChange={() => setUri(c.uri)}
+                        />
+                        <span>
+                          <span className="block break-all">{c.uri}</span>
+                          <span className="text-gray-500">{connectionLabel(c)}</span>
+                        </span>
+                      </label>
+                    ))}
+                  </fieldset>
+                </div>
+              )}
+              <div className="flex gap-3 justify-end">
+                <Button variant="secondary" onClick={() => void loadServers()} disabled={busy}>Refresh</Button>
+                {state?.plexConfigured && (
+                  <Button variant="ghost" onClick={() => go('tmdb')} disabled={busy}>Keep current server</Button>
+                )}
+                <Button onClick={() => void saveServer()} disabled={busy || !serverId || !uri}>
+                  {busy ? 'Checking…' : 'Use this server'}
+                </Button>
+              </div>
+            </>
+          )}
+
+          {step === 'tmdb' && (
+            <>
+              <h2 className="text-lg font-semibold">Connect TMDB</h2>
+              <p className="text-sm text-gray-400">
+                Movie and show details come from The Movie Database. Create a free account, then copy
+                the <strong>API Key</strong> from{' '}
+                <a className="text-plex-orange underline" href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer">
+                  themoviedb.org/settings/api
+                </a>.
+              </p>
+              {savedServer && <p className="text-xs text-gray-500">Plex server saved: {savedServer}</p>}
+              <Input
+                type="password"
+                autoComplete="off"
+                placeholder="TMDB API key"
+                value={tmdbKey}
+                onChange={e => setTmdbKey(e.target.value)}
+              />
+              <div className="flex gap-3 justify-between">
+                <Button variant="ghost" onClick={() => go('plex')} disabled={busy}>Back</Button>
+                <div className="flex gap-3">
+                  {state?.tmdbConfigured && (
+                    <Button variant="ghost" onClick={() => go('appUrl')} disabled={busy}>Keep current key</Button>
+                  )}
+                  <Button onClick={() => void saveTmdb()} disabled={busy || !tmdbKey.trim()}>
+                    {busy ? 'Checking…' : 'Save key'}
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
+
+          {step === 'appUrl' && (
+            <>
+              <h2 className="text-lg font-semibold">Public address</h2>
+              <p className="text-sm text-gray-400">
+                The address your users open. It goes into email and notification links.
+              </p>
+              <Input value={appUrlValue} onChange={e => setAppUrlValue(e.target.value)} placeholder="https://requests.example.com" />
+              <div className="flex gap-3 justify-between">
+                <Button variant="ghost" onClick={() => go('tmdb')} disabled={busy}>Back</Button>
+                <Button onClick={() => void saveAppUrl()} disabled={busy || !appUrlValue.trim()}>Save address</Button>
+              </div>
+            </>
+          )}
+
+          {step === 'email' && (
+            <>
+              <h2 className="text-lg font-semibold">Email (optional)</h2>
+              <p className="text-sm text-gray-400">
+                Email tells people when their requests arrive. Push notifications work without it.
+                You can set up SMTP or Resend any time under Settings → Email.
+              </p>
+              <div className="flex gap-3 justify-between">
+                <Button variant="ghost" onClick={() => go('appUrl')} disabled={busy}>Back</Button>
+                <Button onClick={() => go('finish')}>Continue</Button>
+              </div>
+            </>
+          )}
+
+          {step === 'finish' && (
+            <>
+              <h2 className="text-lg font-semibold">All set</h2>
+              <ul className="text-sm text-gray-300 space-y-1">
+                <li>{state?.plexConfigured ? '✓' : '✗'} Plex server</li>
+                <li>{state?.tmdbConfigured ? '✓' : '✗'} TMDB key</li>
+                <li>✓ Address: {appUrlValue}</li>
+              </ul>
+              <p className="text-sm text-gray-400">
+                Anyone you share your Plex server with can now sign in with Plex. Everything here can be
+                changed later in Settings.
+              </p>
+              <div className="flex gap-3 justify-between">
+                <Button variant="ghost" onClick={() => go('email')} disabled={busy}>Back</Button>
+                <Button onClick={() => void finish()} disabled={busy || !state?.plexConfigured || !state?.tmdbConfigured}>
+                  {busy ? 'Finishing…' : 'Finish setup'}
+                </Button>
+              </div>
+            </>
+          )}
+
+          {error && (
+            <div role="alert" className="bg-red-900/50 border border-red-600 rounded-lg p-3 text-sm text-red-200">
+              {error}
+            </div>
+          )}
+        </div>
+
+        <div className="mt-4 text-right">
+          <button type="button" onClick={onSignOut} className="text-sm text-gray-500 hover:text-plex-orange">
+            Sign out
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+SetupWizard.displayName = 'SetupWizard';
+
+export default SetupWizard;

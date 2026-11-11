@@ -113,7 +113,7 @@ export function NotificationTemplates({ settings, onSettingChange, emailProvider
                     label="URL"
                     value={settings.push_template_media_available_url || ''}
                     onChange={(e) => onSettingChange('push_template_media_available_url', e.target.value)}
-                    placeholder="/plex/{mediaRoute}/{mediaId}{episodePath}"
+                    placeholder="/{mediaRoute}/{mediaId}{episodePath}"
                     disabled={!isPushEnabled}
                   />
                 </div>
@@ -148,7 +148,7 @@ export function NotificationTemplates({ settings, onSettingChange, emailProvider
                     label="URL"
                     value={settings.push_template_media_request_ack_url || ''}
                     onChange={(e) => onSettingChange('push_template_media_request_ack_url', e.target.value)}
-                    placeholder="/plex/requests"
+                    placeholder="/requests"
                     disabled={!isPushEnabled}
                   />
                 </div>
@@ -183,7 +183,7 @@ export function NotificationTemplates({ settings, onSettingChange, emailProvider
                     label="URL"
                     value={settings.push_template_admin_media_request_url || ''}
                     onChange={(e) => onSettingChange('push_template_admin_media_request_url', e.target.value)}
-                    placeholder="/plex/requests"
+                    placeholder="/requests"
                     disabled={!isPushEnabled}
                   />
                 </div>
@@ -223,7 +223,7 @@ export function NotificationTemplates({ settings, onSettingChange, emailProvider
                     label="URL"
                     value={settings.push_template_torrent_available_url || ''}
                     onChange={(e) => onSettingChange('push_template_torrent_available_url', e.target.value)}
-                    placeholder="/plex/{mediaRoute}/{mediaId}"
+                    placeholder="/{mediaRoute}/{mediaId}"
                     disabled={!isPushEnabled}
                   />
                 </div>

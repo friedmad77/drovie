@@ -636,6 +636,17 @@ class NASStorageService {
         return { size: BigInt(0), count: 0 };
       }
 
+      // Operator-configured trees to leave alone, such as a downloader's
+      // staging folder. Pruning is not only about the total: on Docker Desktop
+      // for macOS every file the walk stats leaves the VM holding a host-side
+      // handle that survives the container, so a file the downloader then
+      // deletes on an SMB share cannot be removed — macOS parks it as a
+      // full-size `.smbdelete*` tombstone until Docker restarts.
+      for (const extra of await this.getOtherExcludePaths()) {
+        exclusions.push(extra);
+        logger.info(`  Excluding configured path: ${extra}`);
+      }
+
       logger.info(`  Total exclusions: ${exclusions.length}`);
 
       // Use find with -prune to skip Movies and TV directory trees entirely
@@ -1088,6 +1099,20 @@ class NASStorageService {
   private async getOtherPath(): Promise<string | null> {
     const setting = await settingsService.getSetting('nas_other_path');
     return setting?.value || null;
+  }
+
+  /**
+   * `nas_other_exclude_paths`: comma- or newline-separated container paths the
+   * "Other" walk prunes. Trailing slashes are dropped because `find -path`
+   * compares the whole string and `/media/x/` never matches the entry `/media/x`.
+   */
+  private async getOtherExcludePaths(): Promise<string[]> {
+    const setting = await settingsService.getSetting('nas_other_exclude_paths');
+    if (!setting?.value) return [];
+    return setting.value
+      .split(/[\n,]/)
+      .map(p => p.trim().replace(/\/+$/, ''))
+      .filter(p => p.length > 0);
   }
 
   private async getTotalCapacityGB(): Promise<number> {

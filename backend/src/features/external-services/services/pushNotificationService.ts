@@ -9,9 +9,9 @@ import { createServiceLogger } from '../../../utils/logger';
 import apnsService from './apnsService';
 import notificationLogService from '../../notifications/services/notificationLogService';
 import { posterUrl as buildPosterUrl } from '../../../shared/tmdb/imageUrls';
+import { toAppUrl } from '../../../shared/utils/basePath';
 
 const logger = createServiceLogger('PushNotification');
-const APP_BASE_PATH = '/plex';
 
 /** How long after telling a user a request is available we refuse to tell them
  * again. Sized well above the scheduler's interval (60 min default) so a
@@ -372,7 +372,9 @@ class PushNotificationService {
 
       const normalizedPayload = {
         ...payload,
-        url: this.normalizeNotificationUrl(payload.url)
+        url: this.normalizeNotificationUrl(payload.url),
+        ...(payload.icon ? { icon: toAppUrl(payload.icon) } : {}),
+        ...(payload.badge ? { badge: toAppUrl(payload.badge) } : {})
       };
       const pushPayload = JSON.stringify(normalizedPayload);
 
@@ -605,11 +607,11 @@ class PushNotificationService {
       const testPayload: PushNotificationPayload = {
         title: '🎬 Test Notification',
         body: 'This is a test push notification from Plex Request App!',
-        icon: '/plex/static/images/icons/plex-request-icon.png',
-        badge: '/plex/images/plex-request-badge-72.png',
+        icon: '/static/images/icons/plex-request-icon.png',
+        badge: '/images/plex-request-badge-72.png',
         tag: 'test-notification',
         type: 'request_acknowledgment',
-        url: '/plex/',
+        url: '/',
         requireInteraction: false
       };
 
@@ -647,11 +649,11 @@ class PushNotificationService {
       const payload: PushNotificationPayload = {
         title: '🧪 Test Notification',
         body: 'This is a test notification from your Plex Request app!',
-        icon: iconSetting?.value || '/plex/static/images/icons/plex-request-icon.png',
-        badge: '/plex/images/plex-request-badge-72.png',
+        icon: iconSetting?.value || '/static/images/icons/plex-request-icon.png',
+        badge: '/images/plex-request-badge-72.png',
         tag: 'test-notification',
         type: 'request_acknowledgment',
-        url: '/plex/',
+        url: '/',
         requireInteraction: false,
         vibrate: [200, 100, 200]
       };
@@ -748,37 +750,7 @@ class PushNotificationService {
    * Normalize notification URL to ensure it's valid for the app base path.
    */
   private normalizeNotificationUrl(url?: string): string {
-    const baseRoot = `${APP_BASE_PATH}/`;
-
-    if (!url || typeof url !== 'string') {
-      return baseRoot;
-    }
-
-    const trimmed = url.trim();
-    if (trimmed.length === 0) {
-      return baseRoot;
-    }
-
-    if (/^https?:\/\//i.test(trimmed)) {
-      return trimmed;
-    }
-
-    if (trimmed.startsWith(APP_BASE_PATH)) {
-      const nextChar = trimmed.charAt(APP_BASE_PATH.length);
-      if (!nextChar || nextChar === '/' || nextChar === '?' || nextChar === '#') {
-        return trimmed === APP_BASE_PATH ? baseRoot : trimmed;
-      }
-    }
-
-    if (trimmed.startsWith('/')) {
-      return `${APP_BASE_PATH}${trimmed}`;
-    }
-
-    if (trimmed.startsWith('plex/')) {
-      return `/${trimmed}`;
-    }
-
-    return `${APP_BASE_PATH}/${trimmed}`;
+    return toAppUrl(url);
   }
 
   /**
@@ -857,7 +829,7 @@ class PushNotificationService {
         settingsService.getSetting(`push_template_${type}_url`)
       ]);
 
-      const urlValue = urlSetting?.value || '/plex/';
+      const urlValue = urlSetting?.value || '/';
       this.warnIfSuspiciousUrlTemplate(`push_template_${type}_url`, urlValue, actor);
 
       return {
@@ -871,7 +843,7 @@ class PushNotificationService {
       return {
         title: 'Plex Request Notification',
         body: 'You have a new notification',
-        url: '/plex/'
+        url: '/'
       };
     }
   }
@@ -919,8 +891,8 @@ class PushNotificationService {
       const payload: PushNotificationPayload = {
         title: this.processTemplate(template.title, variables),
         body: this.processTemplate(template.body, variables),
-        icon: '/plex/static/images/icons/plex-request-icon.png',
-        badge: '/plex/images/plex-request-badge-72.png',
+        icon: '/static/images/icons/plex-request-icon.png',
+        badge: '/images/plex-request-badge-72.png',
         tag: `admin-torrent-${data.requestId}`,
         type: 'torrent_available',
         url: this.processTemplate(template.url, variables),
@@ -970,11 +942,11 @@ class PushNotificationService {
       const payload: PushNotificationPayload = {
         title: `Request Rejected: ${data.movieTitle}`,
         body: `Your request for "${data.movieTitle}" has been rejected. Reason: ${data.rejectionReason}`,
-        icon: '/plex/static/images/icons/plex-request-icon.png',
-        badge: '/plex/images/plex-request-badge-72.png',
+        icon: '/static/images/icons/plex-request-icon.png',
+        badge: '/images/plex-request-badge-72.png',
         tag: `rejected-${data.requestId}`,
         type: 'request_acknowledgment',
-        url: `/plex/requests`,
+        url: `/requests`,
         requestId: data.requestId,
         requireInteraction: true,
         vibrate: [300, 200, 300],
@@ -1023,17 +995,17 @@ class PushNotificationService {
         'media_available': {
           title: '{mediaEmoji} {mediaType} Available!',
           body: '"{mediaTitle}" is now ready to watch on Plex!{mediaDetails}',
-          url: '/plex/{mediaRoute}/{mediaId}{episodePath}'
+          url: '/{mediaRoute}/{mediaId}{episodePath}'
         },
         'media_request_ack': {
           title: '{mediaEmoji} Request Received',
           body: 'Your request for "{mediaTitle}" has been received!{mediaDetails}',
-          url: '/plex/requests'
+          url: '/requests'
         },
         'admin_media_request': {
           title: '{mediaEmoji} New {mediaType} Request',
           body: '"{mediaTitle}" requested by {requesterName}{mediaDetails}',
-          url: '/plex/requests'
+          url: '/requests'
         }
       };
 
@@ -1052,7 +1024,7 @@ class PushNotificationService {
       return {
         title: '{mediaEmoji} Notification',
         body: 'You have a notification about "{mediaTitle}"',
-        url: '/plex/requests'
+        url: '/requests'
       };
     }
   }
@@ -1208,8 +1180,8 @@ class PushNotificationService {
       const payload: PushNotificationPayload = {
         title: this.processTemplate(template.title, variables),
         body: this.processTemplate(template.body, variables),
-        icon: '/plex/static/images/icons/plex-request-icon.png',
-        badge: '/plex/images/plex-request-badge-72.png',
+        icon: '/static/images/icons/plex-request-icon.png',
+        badge: '/images/plex-request-badge-72.png',
         tag: `media-available-${data.requestId}`,
         type: 'media_available',
         url: this.processTemplate(template.url, variables),
@@ -1286,8 +1258,8 @@ class PushNotificationService {
       const payload: PushNotificationPayload = {
         title: this.processTemplate(template.title, variables),
         body: this.processTemplate(template.body, variables),
-        icon: iconSetting?.value || '/plex/static/images/icons/plex-request-icon.png',
-        badge: '/plex/images/plex-request-badge-72.png',
+        icon: iconSetting?.value || '/static/images/icons/plex-request-icon.png',
+        badge: '/images/plex-request-badge-72.png',
         tag: `media-request-${data.requestId}`,
         type: 'request_acknowledgment',
         url: this.processTemplate(template.url, variables),
@@ -1355,8 +1327,8 @@ class PushNotificationService {
       const payload: PushNotificationPayload = {
         title: this.processTemplate(template.title, variables),
         body: this.processTemplate(template.body, variables),
-        icon: iconSetting?.value || '/plex/static/images/icons/plex-request-icon.png',
-        badge: '/plex/images/plex-request-badge-72.png',
+        icon: iconSetting?.value || '/static/images/icons/plex-request-icon.png',
+        badge: '/images/plex-request-badge-72.png',
         tag: `admin-media-request-${data.requestId}`,
         type: 'admin_new_request',
         url: this.processTemplate(template.url, variables),
@@ -1403,13 +1375,13 @@ class PushNotificationService {
         : 'Your taste profile has new insights based on your recent activity.';
 
       const urlSetting = await settingsService.getSetting('push_url_taste_profile');
-      const url = urlSetting?.value?.trim() || '/plex/personalization/profile';
+      const url = urlSetting?.value?.trim() || '/personalization/profile';
 
       const payload: PushNotificationPayload = {
         title: 'Your taste profile was updated',
         body,
-        icon: '/plex/static/images/icons/plex-request-icon.png',
-        badge: '/plex/images/plex-request-badge-72.png',
+        icon: '/static/images/icons/plex-request-icon.png',
+        badge: '/images/plex-request-badge-72.png',
         tag: `taste-profile-${data.userId}`,
         type: 'taste_profile_updated',
         url,
@@ -1648,8 +1620,8 @@ class PushNotificationService {
       const payload: PushNotificationPayload = {
         title: '🧪 Test Notification',
         body: 'This is a test notification from your Plex Request app!',
-        icon: iconSetting?.value || '/plex/static/images/icons/plex-request-icon.png',
-        badge: '/plex/images/plex-request-badge-72.png',
+        icon: iconSetting?.value || '/static/images/icons/plex-request-icon.png',
+        badge: '/images/plex-request-badge-72.png',
         tag: 'test-notification',
         type: 'request_acknowledgment',
         requireInteraction: false,
@@ -1657,7 +1629,9 @@ class PushNotificationService {
       };
       const normalizedPayload = {
         ...payload,
-        url: this.normalizeNotificationUrl(payload.url)
+        url: this.normalizeNotificationUrl(payload.url),
+        ...(payload.icon ? { icon: toAppUrl(payload.icon) } : {}),
+        ...(payload.badge ? { badge: toAppUrl(payload.badge) } : {})
       };
 
       // Get VAPID subject for test notifications (use request_acknowledgment type as default)

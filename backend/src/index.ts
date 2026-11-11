@@ -64,6 +64,7 @@ import nasStorageRoutes from './features/admin/routes/nas-storage';
 import { newsletterRouter } from './features/admin/routes/newsletter';
 import deletionCandidatesRoutes from './features/storage/routes/deletionCandidates';
 import loginRoutes from './features/login/routes/login';
+import setupRoutes from './features/setup/routes/setup';
 import discoverBatchRoutes from './features/movies/routes/discoverBatch';
 import federatedSearchRoutes from './features/search/routes/search';
 import { authRouter } from './features/authentication/routes/auth';
@@ -83,6 +84,7 @@ import { logger } from './utils/logger';
 import { setSentryConfig } from './utils/sentryLogger';
 import scoringJobService from './features/storage/services/scoringJobService';
 import { setupGraphQL } from './shared/graphql';
+import { basePathApiRewrite, createFrontendRouter, resolveFrontendDir } from './shared/http/frontendStatic';
 import settingsService from './features/admin/services/settingsService';
 import { resolveCorsOrigin, isUsingDefaultAllowlist } from './shared/utils/corsOrigin';
 
@@ -109,6 +111,10 @@ const port = process.env.PORT || 3001;
 // Trust first proxy (Nginx) so express-rate-limit uses real client IPs from X-Forwarded-For
 // Without this, all requests behind the proxy share one rate limit bucket
 app.set('trust proxy', 1);
+
+// `/plex/api/...` → `/api/...` when BASE_PATH is a sub-path, so a proxy that
+// forwards only the base path still reaches the API. No-op at the root.
+app.use(basePathApiRewrite());
 
 // Security middleware
 //
@@ -261,6 +267,15 @@ app.use('/api/nas-storage', nasStorageRoutes);
 app.use('/api/storage', deletionCandidatesRoutes);
 app.use('/api/newsletter', newsletterRouter);
 app.use('/api/login', loginRoutes);
+app.use('/api/setup', setupRoutes);
+
+// Single app image (PLX-213): serve the built web app when it ships beside the
+// backend. Production's backend image has no frontend build, so this is skipped.
+const frontendDir = resolveFrontendDir();
+if (frontendDir) {
+  app.use(createFrontendRouter(frontendDir));
+  startupLogger.info(`Serving the web app from ${frontendDir}`);
+}
 
 // Sentry error handler - must be before other error handlers
 Sentry.setupExpressErrorHandler(app);

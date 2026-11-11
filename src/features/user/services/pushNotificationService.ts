@@ -1,5 +1,6 @@
 // Push Notification Service for Plex Request App
 // Handles subscription management, permission requests, and notification display
+import { appUrl, BASE_PATH, toAppUrl } from '../../../shared/utils/basePath';
 
 export interface PushSubscriptionData {
   endpoint: string;
@@ -24,8 +25,6 @@ export interface PushNotificationPayload {
   vibrate?: number[];
   silent?: boolean;
 }
-
-const APP_BASE_PATH = '/plex';
 
 class PushNotificationService {
   private vapidPublicKey: string | null = null;
@@ -69,8 +68,8 @@ class PushNotificationService {
   private async registerServiceWorker(): Promise<void> {
     try {
       // Service worker should be at the root level but with the correct scope
-      this.swRegistration = await navigator.serviceWorker.register('/plex/sw.js', {
-        scope: '/plex/'
+      this.swRegistration = await navigator.serviceWorker.register(appUrl('sw.js'), {
+        scope: BASE_PATH
       });
       
       
@@ -441,8 +440,8 @@ class PushNotificationService {
       const normalizedUrl = this.normalizeNotificationUrl(payload.url);
       const notification = new Notification(payload.title, {
         body: payload.body,
-        icon: payload.icon || '/plex/static/images/icons/plex-request-icon.png',
-        badge: payload.badge || '/plex/static/images/icons/plex-request-icon.png',
+        icon: payload.icon || appUrl('static/images/icons/plex-request-icon.png'),
+        badge: payload.badge || appUrl('static/images/icons/plex-request-icon.png'),
         tag: payload.tag || 'plex-request',
         requireInteraction: payload.requireInteraction || false,
         silent: payload.silent || false,
@@ -497,37 +496,7 @@ class PushNotificationService {
   }
 
   private normalizeNotificationUrl(url?: string): string {
-    const baseRoot = `${APP_BASE_PATH}/`;
-
-    if (!url || typeof url !== 'string') {
-      return baseRoot;
-    }
-
-    const trimmed = url.trim();
-    if (!trimmed) {
-      return baseRoot;
-    }
-
-    if (/^https?:\/\//i.test(trimmed)) {
-      return trimmed;
-    }
-
-    if (trimmed.startsWith(APP_BASE_PATH)) {
-      const nextChar = trimmed.charAt(APP_BASE_PATH.length);
-      if (!nextChar || nextChar === '/' || nextChar === '?' || nextChar === '#') {
-        return trimmed === APP_BASE_PATH ? baseRoot : trimmed;
-      }
-    }
-
-    if (trimmed.startsWith('/')) {
-      return `${APP_BASE_PATH}${trimmed}`;
-    }
-
-    if (trimmed.startsWith('plex/')) {
-      return `/${trimmed}`;
-    }
-
-    return `${APP_BASE_PATH}/${trimmed}`;
+    return toAppUrl(url);
   }
 }
 

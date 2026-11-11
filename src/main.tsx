@@ -7,6 +7,7 @@ import './index.css';
 // Initialize EventBus debug tools in development
 import './shared/events/eventDebug';
 import { configureLogger } from './shared/utils/logger';
+import { appUrl } from './shared/utils/basePath';
 
 // Sentry fallback DSN (used if settings not yet loaded or API unavailable)
 const SENTRY_DSN_FALLBACK = 'https://f5c724049af1ab2a6974fc57eb8a44aa@o4510757555208192.ingest.us.sentry.io/4510757561171968';
@@ -40,7 +41,7 @@ interface SentryFrontendConfig {
 // Fetch Sentry settings from API and reconfigure
 async function initializeSentryFromSettings(): Promise<void> {
   try {
-    const response = await fetch('/plex/api/settings/sentry/frontend');
+    const response = await fetch(appUrl('api/settings/sentry/frontend'));
     if (!response.ok) {
       console.warn('[Sentry] Could not fetch settings, using defaults');
       return;

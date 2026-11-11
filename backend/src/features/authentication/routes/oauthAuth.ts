@@ -1,6 +1,7 @@
 import express from 'express';
 import plexAuthService from '../../plex/services/plexAuthService';
 import { authService } from '../services/authService';
+import { resolveServerOwner, ensureAdmin } from '../../setup/services/ownerService';
 
 import { createServiceLogger } from '../../../utils/logger';
 
@@ -199,16 +200,16 @@ router.post('/plex/oauth-login', async (req, res) => {
       thumb: userData.thumb
     };
 
-    // Check if user is server owner via environment configuration
-    // SECURITY: Owner detection via environment variable rather than hardcoded values
-    const serverOwnerEmail = process.env.PLEX_SERVER_OWNER_EMAIL?.toLowerCase();
-    const serverOwnerUsername = process.env.PLEX_SERVER_OWNER_USERNAME?.toLowerCase();
-    const isServerOwner = serverOwnerEmail ?
-      plexUser.email?.toLowerCase() === serverOwnerEmail :
-      (serverOwnerUsername ? plexUser.username?.toLowerCase() === serverOwnerUsername : false);
+    // Owner: PLEX_SERVER_OWNER_* override, the recorded owner, or the first
+    // sign-in on a fresh install (the setup-wizard claim).
+    const { isOwner: isServerOwner, claimed } = await resolveServerOwner(plexUser);
+    if (claimed) {
+      logger.info(`${plexUser.username} claimed this install as its owner`);
+    }
 
-    // Check server authorization
-    try {
+    // Check server authorization. The owner always has access to their own
+    // server, and before the wizard picks one there is nothing to check.
+    if (!isServerOwner) try {
       const isAuthorized = await plexAuthService.isUserAuthorizedOnServer({
         username: plexUser.username,
         email: plexUser.email,
@@ -245,7 +246,11 @@ router.post('/plex/oauth-login', async (req, res) => {
     }
 
     // Use AuthService to handle user upsert with the server-scoped token
-    const dbUser = await authService.upsertUserWithToken(plexUser, serverScopedToken, isServerOwner);
+    let dbUser = await authService.upsertUserWithToken(plexUser, serverScopedToken, isServerOwner);
+    if (isServerOwner && !dbUser.is_admin) {
+      await ensureAdmin(dbUser.id);
+      dbUser = { ...dbUser, is_admin: true };
+    }
 
     // Generate JWT token
     const jwtToken = authService.generateJwtToken(dbUser);

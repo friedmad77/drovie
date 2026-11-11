@@ -132,6 +132,12 @@ class PlexAuthService {
     }
   }
 
+  /** Drop cached server info and users, e.g. after the setup wizard switches servers. */
+  resetCaches(): void {
+    this.serverUsersCache = null;
+    this.serverInfoCache = null;
+  }
+
   async getServerMachineId(): Promise<string | null> {
     const info = await this.getServerInfo();
     if (info?.machineIdentifier) {

@@ -8,6 +8,7 @@ import apn from '@parse/node-apn';
 import { pool } from '../../../shared/database/db';
 import { createServiceLogger } from '../../../utils/logger';
 import type { NotificationType, PushNotificationPayload } from './pushNotificationService';
+import { toAppUrl } from '../../../shared/utils/basePath';
 
 const logger = createServiceLogger('APNs');
 const DEVICE_TOKEN_REGEX = /^[a-fA-F0-9]{40,200}$/;
@@ -331,7 +332,7 @@ class ApnsService {
     note.payload = {
       type: payload.type,
       tag: payload.tag,
-      url: payload.url,
+      url: toAppUrl(payload.url),
       requestId: payload.requestId,
       posterUrl: payload.posterUrl,
     };

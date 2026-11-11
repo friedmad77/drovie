@@ -52,7 +52,8 @@ describe('IOSAppPromoBanner', () => {
     render(<IOSAppPromoBanner />);
     expect(screen.getByText(/PlexDrop is here/i)).toBeInTheDocument();
     const link = screen.getByRole('link', { name: /get the app/i });
-    expect(link).toHaveAttribute('href', '/plex/app/');
+    // Default build base is '/'; a /plex build would give /plex/app/.
+    expect(link).toHaveAttribute('href', '/app/');
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', expect.stringContaining('noopener') as unknown as string);
   });

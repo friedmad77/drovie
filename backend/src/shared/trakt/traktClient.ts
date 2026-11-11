@@ -52,7 +52,7 @@ export const TRAKT_BASE_URL = 'https://api.trakt.tv';
  * like bots, and a missing User-Agent is the strongest such signal — axios
  * sends none by default. Keep this identifying and stable.
  */
-export const TRAKT_USER_AGENT = 'plex-request/1.0 (+https://github.com/friedmad77/PlexDrop-Server)';
+export const TRAKT_USER_AGENT = 'plex-request/1.0 (+https://github.com/friedmad77/drovie)';
 
 /** Per-request timeout. List-item pages are the slowest call; 30s matches the prior inline value. */
 const TRAKT_TIMEOUT_MS = 30_000;

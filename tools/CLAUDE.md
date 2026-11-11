@@ -19,6 +19,8 @@ tools/
 │   ├── rollback-prod.sh                # Roll production back to previous image
 │   └── sync-jackett-from-production.sh # Copy production Jackett config to local dev
 └── ci/
+    ├── checks-already-passed.mjs       # CI: skip push-to-main gates when a PR run passed the identical tree
+    ├── smoke-single-image.sh           # CI: boot the single app image on an empty Postgres 17 and check it serves
     └── validate-migrations.sh          # Validate migration files before commit/deploy
 ```
 

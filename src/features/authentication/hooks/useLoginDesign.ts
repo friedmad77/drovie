@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { appUrl } from '../../../shared/utils/basePath';
 
 export type LoginDesign = 'default' | 'posters';
 
@@ -20,7 +21,7 @@ export const useLoginDesign = (): UseLoginDesignReturn => {
   useEffect(() => {
     const fetchDesign = async () => {
       try {
-        const response = await fetch('/plex/api/settings/public-ui');
+        const response = await fetch(appUrl('api/settings/public-ui'));
 
         if (!response.ok) {
           throw new Error('Failed to fetch login design setting');

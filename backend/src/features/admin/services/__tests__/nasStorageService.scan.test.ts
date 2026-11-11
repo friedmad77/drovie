@@ -284,3 +284,51 @@ describe('nasStorageService.getLatestSnapshot', () => {
     expect(result?.filesystem.freeBytes).toBe(BigInt(0));
   });
 });
+
+describe('"Other" walk exclusions', () => {
+  const findArgsFor = (root: string): string[] | undefined =>
+    mockSpawn.mock.calls
+      .map(call => call[1] as string[])
+      .find(args => args[0] === root);
+
+  /** The paths pruned by `find <root> ( -path a -o -path b ) -prune …`. */
+  const prunedPaths = (args: string[]): string[] =>
+    args.slice(0, args.indexOf('-prune'))
+      .flatMap((arg, i, all) => (all[i - 1] === '-path' ? [arg] : []));
+
+  const runWith = async (extra: Record<string, string>): Promise<string[]> => {
+    const settings = { ...SETTINGS, ...extra };
+    mockSettings.getSetting.mockImplementation(async (key: string) =>
+      settings[key] !== undefined ? ({ value: settings[key] } as never) : null
+    );
+    expect(nasStorageService.startSnapshot(1)).toBeNull();
+    await waitForIdle();
+    const args = findArgsFor('/media');
+    expect(args).toBeDefined();
+    return prunedPaths(args!);
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockPool.query.mockResolvedValue({ rows: [], rowCount: 0 });
+    mockStatfs.mockResolvedValue({ bfree: 1024, bsize: 4096 });
+    mockSpawn.mockImplementation(() => {
+      const proc = new FakeFindProcess();
+      setImmediate(() => proc.emit('close', 0));
+      return proc;
+    });
+  });
+
+  it('prunes only Movies and TV when nothing else is configured', async () => {
+    expect(await runWith({})).toEqual(['/media/Movies', '/media/TV']);
+  });
+
+  // A walk that stats the downloader's staging folder leaves Docker Desktop
+  // holding a handle on every file in it, and the downloader's deletes then
+  // stick on the SMB share as .smbdelete tombstones.
+  it('prunes configured paths too, tolerating spaces, newlines and trailing slashes', async () => {
+    expect(
+      await runWith({ nas_other_exclude_paths: ' /media/Put.io Downloads/ ,\n/media/Preroll\n,' })
+    ).toEqual(['/media/Movies', '/media/TV', '/media/Put.io Downloads', '/media/Preroll']);
+  });
+});

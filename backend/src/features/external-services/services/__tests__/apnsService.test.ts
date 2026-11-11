@@ -63,6 +63,8 @@ describe('apnsService.sendToToken', () => {
   });
 
   it('sets mutableContent and forwards posterUrl in custom payload', async () => {
+    // url is resolved against BASE_PATH; a /plex deployment keeps /plex links.
+    process.env.BASE_PATH = '/plex';
     await apnsService.initialize();
 
     const payload: PushNotificationPayload = {
@@ -97,6 +99,7 @@ describe('apnsService.sendToToken', () => {
       requestId: 1,
       posterUrl: 'https://image.tmdb.org/t/p/w500/abc.jpg',
     });
+    delete process.env.BASE_PATH;
   });
 
   it('still sets mutableContent when posterUrl is absent', async () => {

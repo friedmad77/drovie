@@ -11,6 +11,7 @@ import { Input } from '../../../shared/components/ui/Input';
 import { Button } from '../../../shared/components/ui/Button';
 import { Mail, Users, RefreshCw, Eye, Clock, CheckCircle, AlertCircle } from '../../../shared/components/ui/icons';
 import { useAuth } from '../../authentication/AuthContext';
+import { appUrl } from '../../../shared/utils/basePath';
 
 interface NewsletterSettingsProps {
   settings: Record<string, string>;
@@ -89,7 +90,7 @@ export function NewsletterSettings({ settings, onSettingChange }: NewsletterSett
     if (!token) return;
     setIsLoadingRecipients(true);
     try {
-      const response = await fetch('/plex/api/newsletter/recipients', {
+      const response = await fetch(appUrl('api/newsletter/recipients'), {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (response.ok) {
@@ -108,7 +109,7 @@ export function NewsletterSettings({ settings, onSettingChange }: NewsletterSett
   const fetchHistory = useCallback(async () => {
     if (!token) return;
     try {
-      const response = await fetch('/plex/api/newsletter/history?limit=5', {
+      const response = await fetch(appUrl('api/newsletter/history?limit=5'), {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (response.ok) {
@@ -132,7 +133,7 @@ export function NewsletterSettings({ settings, onSettingChange }: NewsletterSett
     setIsSyncing(true);
     setStatusMessage(null);
     try {
-      const response = await fetch('/plex/api/newsletter/recipients/sync', {
+      const response = await fetch(appUrl('api/newsletter/recipients/sync'), {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -157,7 +158,7 @@ export function NewsletterSettings({ settings, onSettingChange }: NewsletterSett
   const handleToggleSubscription = async (recipient: NewsletterRecipient) => {
     if (!token) return;
     try {
-      const response = await fetch(`/plex/api/newsletter/recipients/${recipient.id}/subscribe`, {
+      const response = await fetch(appUrl(`api/newsletter/recipients/${recipient.id}/subscribe`), {
         method: 'PUT',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -192,7 +193,7 @@ export function NewsletterSettings({ settings, onSettingChange }: NewsletterSett
     setIsSendingPreview(true);
     setStatusMessage(null);
     try {
-      const response = await fetch('/plex/api/newsletter/preview', {
+      const response = await fetch(appUrl('api/newsletter/preview'), {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -223,7 +224,7 @@ export function NewsletterSettings({ settings, onSettingChange }: NewsletterSett
     setIsSendingNewsletter(true);
     setStatusMessage(null);
     try {
-      const response = await fetch('/plex/api/newsletter/send', {
+      const response = await fetch(appUrl('api/newsletter/send'), {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -265,7 +266,7 @@ export function NewsletterSettings({ settings, onSettingChange }: NewsletterSett
     setIsSavingSettings(true);
     setStatusMessage(null);
     try {
-      const response = await fetch('/plex/api/newsletter/settings', {
+      const response = await fetch(appUrl('api/newsletter/settings'), {
         method: 'PUT',
         headers: {
           Authorization: `Bearer ${token}`,

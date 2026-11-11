@@ -11,6 +11,7 @@ import { toIsoDateString } from '../../../shared/utils/dateUtils';
 import resendEmailProvider from './emailProviders/resendEmailProvider';
 import { getServerNameSync } from './serverNameService';
 import type { RequestAckEmailProps, MediaAvailableEmailProps, AdminRequestEmailProps, RequestRejectedEmailProps, TorrentAvailableAdminEmailProps } from '../emails';
+import { defaultAppUrl } from '../../../shared/utils/basePath';
 
 // SECURITY (F-8): escape user-controlled text before interpolating into email HTML.
 // Notification emails include request title/overview supplied by users, which would
@@ -197,7 +198,7 @@ class EmailService {
 
     // Hardcoded production URL - email clients need publicly accessible URLs
     // Email clients need publicly accessible URLs - configure via APP_URL env var or email_app_url setting
-    const productionBaseUrl = process.env.APP_URL || 'http://localhost:3000/plex';
+    const productionBaseUrl = process.env.APP_URL || defaultAppUrl();
     const proxyUrl = `${productionBaseUrl}/api/plex/proxy-image?url=${encodeURIComponent(imageUrl)}`;
     return proxyUrl;
   }
@@ -1356,7 +1357,7 @@ ${this.getTorrentAvailabilityText(data.torrentAvailability)}
 ` : ''}
 ${data.movieOverview ? `Plot: ${data.movieOverview}` : ''}
 
-View and manage this request: ${process.env.APP_URL || 'http://localhost:3000/plex'}/movie/${data.movieId}
+View and manage this request: ${process.env.APP_URL || defaultAppUrl()}/movie/${data.movieId}
 
 Best regards,
 ${getServerNameSync()}
@@ -1465,7 +1466,7 @@ ${getServerNameSync()}
       </div>
       
       <div class="cta-section">
-        <a href="${process.env.APP_URL || 'http://localhost:3000/plex'}/movie/${htmlData.movieId}" class="cta-button">📋 Review & Manage Request</a>
+        <a href="${process.env.APP_URL || defaultAppUrl()}/movie/${htmlData.movieId}" class="cta-button">📋 Review & Manage Request</a>
       </div>
       
       <div class="footer">
@@ -1912,7 +1913,7 @@ ${this.getTorrentAvailabilityText(data.torrentAvailability)}
 ` : ''}
 ${data.tvShowOverview ? `Plot: ${data.tvShowOverview}` : ''}
 
-View and manage this request: ${process.env.APP_URL || 'http://localhost:3000/plex'}/tv/${data.tvShowId}
+View and manage this request: ${process.env.APP_URL || defaultAppUrl()}/tv/${data.tvShowId}
 
 Best regards,
 ${getServerNameSync()}
@@ -2025,7 +2026,7 @@ ${getServerNameSync()}
       </div>
 
       <div class="cta-section">
-        <a href="${process.env.APP_URL || 'http://localhost:3000/plex'}/tv/${htmlData.tvShowId}" class="cta-button">📋 Review & Manage Request</a>
+        <a href="${process.env.APP_URL || defaultAppUrl()}/tv/${htmlData.tvShowId}" class="cta-button">📋 Review & Manage Request</a>
       </div>
 
       <div class="footer">
@@ -2389,7 +2390,7 @@ ${getServerNameSync()}
 
       // Get app URL for React Email templates
       const appUrlSetting = await settingsService.getSetting('email_app_url');
-      const rawAppUrl = appUrlSetting?.value || process.env.APP_URL || 'http://localhost:3000/plex';
+      const rawAppUrl = appUrlSetting?.value || process.env.APP_URL || defaultAppUrl();
       const appUrl = rawAppUrl.replace(/\/+$/, ''); // Remove trailing slashes
 
       // Check if we should use React Email (Resend provider)
@@ -2534,7 +2535,7 @@ ${getServerNameSync()}
 
       // Get app URL for React Email templates
       const appUrlSetting = await settingsService.getSetting('email_app_url');
-      const rawAppUrl = appUrlSetting?.value || process.env.APP_URL || 'http://localhost:3000/plex';
+      const rawAppUrl = appUrlSetting?.value || process.env.APP_URL || defaultAppUrl();
       const appUrl = rawAppUrl.replace(/\/+$/, ''); // Remove trailing slashes
 
       // Check if we should use React Email (Resend provider)
@@ -2656,7 +2657,7 @@ ${getServerNameSync()}
 
       // Get app URL for React Email templates
       const appUrlSetting = await settingsService.getSetting('email_app_url');
-      const rawAppUrl = appUrlSetting?.value || process.env.APP_URL || 'http://localhost:3000/plex';
+      const rawAppUrl = appUrlSetting?.value || process.env.APP_URL || defaultAppUrl();
       const appUrl = rawAppUrl.replace(/\/+$/, ''); // Remove trailing slashes
 
       // Check if we should use React Email (Resend provider)
@@ -2813,7 +2814,7 @@ ${getServerNameSync()}
 
       // Get app URL for React Email templates
       const appUrlSetting = await settingsService.getSetting('email_app_url');
-      const rawAppUrl = appUrlSetting?.value || process.env.APP_URL || 'http://localhost:3000/plex';
+      const rawAppUrl = appUrlSetting?.value || process.env.APP_URL || defaultAppUrl();
       const appUrl = rawAppUrl.replace(/\/+$/, ''); // Remove trailing slashes
 
       // Check if we should use React Email (Resend provider)
@@ -3280,7 +3281,7 @@ ${getServerNameSync()}
       }
 
       const appUrlSetting = await settingsService.getSetting('email_app_url');
-      const rawAppUrl = appUrlSetting?.value || process.env.APP_URL || 'http://localhost:3000/plex';
+      const rawAppUrl = appUrlSetting?.value || process.env.APP_URL || defaultAppUrl();
       const appUrl = rawAppUrl.replace(/\/+$/, ''); // Remove trailing slashes
 
       // Sample movie data for testing all email templates
@@ -3824,7 +3825,7 @@ ${getServerNameSync()}
       if (await this.isResendActive()) {
         // Use React Email with Resend
         const appUrlSetting = await settingsService.getSetting('email_app_url');
-        const rawAppUrl = appUrlSetting?.value || process.env.APP_URL || 'http://localhost:3000/plex';
+        const rawAppUrl = appUrlSetting?.value || process.env.APP_URL || defaultAppUrl();
         const appUrl = rawAppUrl.replace(/\/+$/, ''); // Remove trailing slashes
         const subject = `❌ Your request for "${title}" could not be fulfilled`;
         const props = this.convertToRequestRejectedProps(data, appUrl);

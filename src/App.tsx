@@ -61,9 +61,13 @@ import { AdminUserTasteProfilePage } from './features/admin/pages/AdminUserTaste
 import { ErrorBoundary } from './shared/components/ErrorBoundary';
 import { AuthGuard } from './features/authentication/components/AuthGuard';
 import { PerformanceMonitor } from './shared/components/PerformanceMonitor';
+import { appUrl, ROUTER_BASENAME } from './shared/utils/basePath';
+import { SetupWizard } from './features/setup/components/SetupWizard';
+import { useSetupStatus } from './features/setup/hooks/useSetupStatus';
 
 const AppContent = () => {
-  const { isAuthenticated, login, plexOAuthLogin, completeAutoLogin, autoLoginUser, loading, error } = useAuth();
+  const { user, isAuthenticated, login, plexOAuthLogin, completeAutoLogin, autoLoginUser, loading, error, logout } = useAuth();
+  const { status: setupStatus, refresh: refreshSetupStatus } = useSetupStatus();
   const { state, modals } = useUI();
   const { marginStyle } = useSidebarLayout();
   
@@ -132,6 +136,9 @@ const AppContent = () => {
       <>
         <IOSAppPromoBanner />
         <Login
+          setupMessage={setupStatus && !setupStatus.claimed
+            ? 'This server is new and has no owner yet. Sign in with the Plex account that owns your Plex Media Server to set it up.'
+            : undefined}
           onLogin={login}
           onPlexOAuthLogin={plexOAuthLogin}
           onCompleteAutoLogin={completeAutoLogin}
@@ -143,6 +150,17 @@ const AppContent = () => {
     );
   }
 
+  // First run: the owner finishes setup before anything else renders.
+  if (setupStatus && !setupStatus.completed && user?.isAdmin) {
+    return (
+      <SetupWizard
+        ownerName={user.title || user.username}
+        onComplete={() => void refreshSetupStatus()}
+        onSignOut={() => void logout()}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-plex-black font-plex flex flex-col relative">
       {/* Plex-style background pattern */}
@@ -150,7 +168,7 @@ const AppContent = () => {
         className="fixed inset-0"
         style={{
           backgroundColor: '#3f4245',
-          backgroundImage: 'url(/plex/static/images/backgrounds/plex-auth-bg.png)',
+          backgroundImage: `url(${appUrl('static/images/backgrounds/plex-auth-bg.png')})`,
           backgroundSize: '100% 100%'
         }}
       ></div>
@@ -325,8 +343,8 @@ const AppContent = () => {
 };
 
 function App() {
-  // Always use /plex basename for both development and production
-  const basename = '/plex';
+  // Base path comes from VITE_BASE_PATH at build time (default '/').
+  const basename = ROUTER_BASENAME;
   
   return (
     <BrowserRouter basename={basename}>

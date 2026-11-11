@@ -75,7 +75,7 @@ describe('useVersionCheck', () => {
       });
 
       expect(global.fetch).toHaveBeenCalledWith(
-        expect.stringContaining('/plex/version.json?t='),
+        expect.stringMatching(/^\/version\.json\?t=/),
         expect.objectContaining({
           cache: 'no-store',
           headers: { 'Cache-Control': 'no-cache' },

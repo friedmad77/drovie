@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { appUrl } from '../../utils/basePath';
 
 const STORAGE_KEY = 'plex_app_promo_dismissed_v1';
 const DISMISS_WINDOW_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
-const MARKETING_PATH = '/plex/app';
+// Compared against window.location.pathname, so it carries the base path.
+const MARKETING_PATH = appUrl('app');
 // Header.tsx and SideNavigation.tsx read this var to shift their fixed
 // positioning down when the banner is visible.
 const HEIGHT_VAR = '--promo-banner-h';
@@ -73,7 +75,7 @@ export const IOSAppPromoBanner = () => {
     <div ref={ref} className="fixed top-0 left-0 right-0 z-[201] bg-plex-orange-light text-plex-black text-sm font-medium shadow-sm">
       <div className="max-w-screen-xl mx-auto px-4 py-2 flex items-center justify-between gap-3">
         <a
-          href="/plex/app/"
+          href={appUrl('app/')}
           target="_blank"
           rel="noopener noreferrer"
           className="flex items-center gap-2 hover:underline flex-1 min-w-0"

@@ -3,6 +3,7 @@ import { Card } from '../../../shared/components/ui/Card';
 import { User } from '../../../shared/components/ui/icons';
 import { getProfileUrl } from '../../../shared/utils/posterUtils';
 import type { ProfilePersonReference } from '../types';
+import { appUrl } from '../../../shared/utils/basePath';
 
 interface Props {
   people: ProfilePersonReference[];
@@ -24,7 +25,7 @@ export const FavoritePeoplePanel: React.FC<Props> = ({ people }) => {
           return (
             <a
               key={p.tmdbId}
-              href={`/plex/person/${p.tmdbId}`}
+              href={appUrl(`person/${p.tmdbId}`)}
               className="group flex items-center gap-3 bg-white/5 hover:bg-white/10 border border-white/10 hover:border-plex-orange/60 rounded-full pr-4 pl-1 py-1 transition-colors"
             >
               <div className="w-10 h-10 rounded-full overflow-hidden bg-white/10 flex items-center justify-center flex-shrink-0">

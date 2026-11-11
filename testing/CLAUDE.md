@@ -51,7 +51,7 @@ A handful of legacy tests are committed with `.disabled` suffix (e.g. `backend/s
 
 ## CI
 
-All frontend + backend tests run on every PR and on push to `main` via GitHub Actions. Deployments are gated on test success.
+All frontend + backend tests run on every PR and on push to `main` via GitHub Actions. Deployments are gated on test success. Exception: a push to `main` whose tree is byte-identical to a PR run that already passed skips the test jobs and deploys on the strength of that PR run (see `tools/ci/checks-already-passed.mjs`).
 
 ## Patterns Worth Knowing
 

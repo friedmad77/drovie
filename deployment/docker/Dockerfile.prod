@@ -32,7 +32,10 @@ RUN node -e "const fs = require('fs'); \
   fs.writeFileSync('public/sw.js', swContent); \
   console.log('Injected build hash into service worker');"
 
-# Build the application with /plex base path for HTTPS
+# Build the application under the /plex base path (this image's nginx config
+# serves it there). The app itself defaults to '/' when VITE_BASE_PATH is unset.
+ARG VITE_BASE_PATH=/plex/
+ENV VITE_BASE_PATH=${VITE_BASE_PATH}
 ENV HTTPS=true
 RUN npm run build
 

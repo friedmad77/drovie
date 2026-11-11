@@ -17,6 +17,7 @@ import newsletterRecipientService from '../services/newsletterRecipientService';
 import { createServiceLogger } from '../../../utils/logger';
 import { escapeHtml } from '../services/emailService';
 import { getServerName } from '../services/serverNameService';
+import { appPath } from '../../../shared/utils/basePath';
 
 const logger = createServiceLogger('NewsletterAPI');
 const router = Router();
@@ -110,7 +111,7 @@ function getUnsubscribeSuccessHtml(serverName: string): string {
     <div class="icon">✅</div>
     <h1>Successfully Unsubscribed</h1>
     <p>You've been removed from the ${name} newsletter. You won't receive any more newsletter emails.</p>
-    <a href="/plex/" class="button">Visit ${name}</a>
+    <a href="${appPath()}" class="button">Visit ${name}</a>
   </div>
 </body>
 </html>
@@ -170,7 +171,7 @@ function getUnsubscribeErrorHtml(message: string, serverName: string): string {
     <div class="icon">⚠️</div>
     <h1>Unsubscribe Error</h1>
     <p>${message}</p>
-    <a href="/plex/" class="button">Visit ${name}</a>
+    <a href="${appPath()}" class="button">Visit ${name}</a>
   </div>
 </body>
 </html>

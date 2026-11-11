@@ -148,7 +148,7 @@ export function PushNotificationSettings({ settings, onSettingChange }: PushNoti
                   label="Icon URL"
                   value={settings.push_default_icon_url || ''}
                   onChange={(e) => onSettingChange('push_default_icon_url', e.target.value)}
-                  placeholder="/plex/static/images/icons/plex-request-icon.png"
+                  placeholder="/static/images/icons/plex-request-icon.png"
                   disabled={settings.push_notifications_enabled !== 'true'}
                 />
                 <div className="flex items-center space-x-2 mt-2">

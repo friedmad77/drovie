@@ -47,8 +47,15 @@ jest.mock('../../services/authService', () => ({
   },
 }));
 
+jest.mock('../../../setup/services/ownerService', () => ({
+  ...jest.requireActual('../../../setup/services/ownerService'),
+  resolveServerOwner: jest.fn(),
+  ensureAdmin: jest.fn(),
+}));
+
 import plexAuthService from '../../../plex/services/plexAuthService';
 import { authService } from '../../services/authService';
+import * as ownerService from '../../../setup/services/ownerService';
 import { passwordAuthRouter } from '../passwordAuth';
 
 const plex = plexAuthService as unknown as Record<string, jest.Mock>;
@@ -76,6 +83,15 @@ describe('POST /api/auth/login with plexToken', () => {
   // jest.config sets resetMocks, which wipes factory implementations before
   // every test, so the collaborators' behaviour is (re)installed here.
   beforeEach(() => {
+    // Owner resolution reads the database; here it follows the env override
+    // only, the way an install with PLEX_SERVER_OWNER_* set behaves.
+    (ownerService.resolveServerOwner as jest.Mock).mockImplementation(
+      async (account: ownerService.OwnerCandidate, options?: { loginUsername?: string }) => ({
+        isOwner: ownerService.matchesOwnerEnv(account, options?.loginUsername),
+        claimed: false,
+      }),
+    );
+    (ownerService.ensureAdmin as jest.Mock).mockResolvedValue(undefined);
     auth.generateJwtToken.mockReturnValue('jwt');
     auth.createRefreshTokenIfNeeded.mockResolvedValue(undefined);
     auth.logAuthEvent.mockResolvedValue(undefined);
@@ -167,5 +183,21 @@ describe('POST /api/auth/login with plexToken', () => {
 
     expect(res.status).toBe(500);
     expect(auth.upsertUserWithToken).not.toHaveBeenCalled();
+  });
+
+  it('lets a first sign-in claim a fresh install, keeping its own token', async () => {
+    delete process.env.PLEX_SERVER_OWNER_EMAIL;
+    plex.validateUserToken.mockResolvedValue(strangerAccount);
+    (ownerService.resolveServerOwner as jest.Mock).mockResolvedValue({ isOwner: true, claimed: true });
+
+    const res = await request(app())
+      .post('/api/auth/login')
+      .send({ plexToken: 'first-token' });
+
+    expect(res.status).toBe(200);
+    expect(plex.isUserAuthorizedOnServer).not.toHaveBeenCalled();
+    const [, token, isAdmin] = auth.upsertUserWithToken.mock.calls[0];
+    expect(isAdmin).toBe(true);
+    expect(token).toBe('first-token');
   });
 });

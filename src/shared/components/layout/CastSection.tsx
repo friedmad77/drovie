@@ -4,6 +4,7 @@ import { Users } from '../ui/icons';
 import { FadeInImage } from '../ui/FadeInImage';
 import { useDetailsNavigation } from '../../hooks/useDetailsNavigation';
 import { PersonThumbs } from '../../../features/personalization/components/PersonThumbs';
+import { appUrl } from '../../utils/basePath';
 
 interface CastSectionProps {
   cast: CastMember[];
@@ -35,7 +36,7 @@ export const CastSection: React.FC<CastSectionProps> = ({
 
   const getProfileImageUrl = (profilePath: string | null): string => {
     if (!profilePath) {
-      return '/plex/static/images/placeholders/placeholder-person.svg';
+      return appUrl('static/images/placeholders/placeholder-person.svg');
     }
     return `https://image.tmdb.org/t/p/w185${profilePath}`;
   };
@@ -62,7 +63,7 @@ export const CastSection: React.FC<CastSectionProps> = ({
                 src={getProfileImageUrl(member.profile_path)}
                 alt={member.name}
                 className="w-full h-48 object-cover rounded-full border-2 border-transparent transition-all duration-200 [@media(hover:hover)_and_(pointer:fine)]:group-hover:border-plex-orange"
-                fallbackSrc="/plex/static/images/placeholders/placeholder-person.svg"
+                fallbackSrc={appUrl('static/images/placeholders/placeholder-person.svg')}
               />
               <div className="absolute inset-0 rounded-full bg-black bg-opacity-0 transition-all duration-200 [@media(hover:hover)_and_(pointer:fine)]:group-hover:bg-opacity-20" />
               <PersonThumbs

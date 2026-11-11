@@ -20,6 +20,7 @@ import { NewsletterEmail, NewsletterEmailProps } from '../emails/NewsletterEmail
 import { posterUrl as tmdbPosterUrl } from '../../../shared/tmdb/imageUrls';
 import rottenTomatoesService from '../../movies/services/rottenTomatoesService';
 import { getServerName } from './serverNameService';
+import { defaultAppUrl } from '../../../shared/utils/basePath';
 
 const logger = createServiceLogger('Newsletter');
 
@@ -409,7 +410,7 @@ class NewsletterService {
 
     // Get the base URL for image proxying (used in email templates)
     const appUrlSetting = await settingsService.getSetting('email_app_url');
-    const rawBaseUrl = appUrlSetting?.value || process.env.APP_URL || 'http://localhost:3000/plex';
+    const rawBaseUrl = appUrlSetting?.value || process.env.APP_URL || defaultAppUrl();
     const baseUrl = rawBaseUrl.replace(/\/+$/, ''); // Remove trailing slashes
 
     logger.info(`Newsletter settings: lookbackDays=${lookbackDays}, maxMovies=${maxMovies}, maxTVShows=${maxTVShows}, maxHighlights=${maxHighlights}, baseUrl=${baseUrl}`);
@@ -1050,7 +1051,7 @@ class NewsletterService {
 
       // Get app URL for links (without trailing slash for consistent URL construction)
       const appUrlSetting = await settingsService.getSetting('email_app_url');
-      const rawAppUrl = appUrlSetting?.value || process.env.APP_URL || 'http://localhost:3000/plex';
+      const rawAppUrl = appUrlSetting?.value || process.env.APP_URL || defaultAppUrl();
       const appUrl = rawAppUrl.replace(/\/+$/, ''); // Remove trailing slashes
 
       // Send to each recipient
