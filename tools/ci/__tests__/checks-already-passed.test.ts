@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parse } from 'yaml';
 import { describe, expect, it } from 'vitest';
@@ -92,10 +92,16 @@ describe('ci.yml skip wiring', () => {
   const NOT_GATES = new Set(['prior-pass', 'record-pass', 'deploy']);
   const gates = Object.keys(jobs).filter((name) => !NOT_GATES.has(name));
 
+  // The public snapshot (tools/release/public-snapshot.sh) strips both tools/release/ and the
+  // self-hosted deploy job, so a checkout without the former must not have the latter either.
+  const isPublicSnapshot = !existsSync(path.resolve(__dirname, '../../release'));
+
   it('has the jobs this test reasons about', () => {
-    for (const name of [...NOT_GATES, 'frontend-test', 'backend-test', 'integration-test']) {
+    for (const name of ['prior-pass', 'record-pass', 'frontend-test', 'backend-test', 'integration-test']) {
       expect(jobs[name], name).toBeDefined();
     }
+    if (isPublicSnapshot) expect(jobs.deploy, 'deploy (public snapshot)').toBeUndefined();
+    else expect(jobs.deploy, 'deploy').toBeDefined();
   });
 
   it('record-pass needs every gate job', () => {
@@ -112,7 +118,7 @@ describe('ci.yml skip wiring', () => {
     }
   });
 
-  it('deploy only proceeds past skipped gates when the tree was verified', () => {
+  it.skipIf(isPublicSnapshot)('deploy only proceeds past skipped gates when the tree was verified', () => {
     const cond = jobs.deploy.if ?? '';
     expect(cond).toContain('!cancelled()');
     expect(cond).toContain("needs.prior-pass.outputs.verified == 'true'");
