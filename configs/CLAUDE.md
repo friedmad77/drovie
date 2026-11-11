@@ -15,17 +15,9 @@ configs/
 │   ├── tsconfig.json             # Root TS config (project references)
 │   ├── tsconfig.app.json         # App code
 │   └── tsconfig.node.json        # Node-side (vite.config.ts, etc.)
-├── database/                     # ⚠️ ALL STALE — see below. Nothing loads these.
-│   ├── jest.config.js            # DEAD (backend/jest.config.js is the live one)
-│   ├── migrate.config.js         # DEAD (runner is backend/run-unified-migrations.js)
-│   └── tsconfig.backend.json     # DEAD (backend/tsconfig.json is the live one)
 └── indexers/
     └── torrentday-template.json  # Jackett indexer config template
 ```
-
-### `configs/database/` is dead
-
-Every file in it is unreferenced — `grep -rn "configs/database"` outside this doc returns nothing. `jest.config.js` is a stale duplicate of `backend/jest.config.js` whose `setupFilesAfterEach` still points at `src/test/setup.ts`, a path that moved to `src/shared/test/setup.ts`; it would fail if anyone ran it. The backend's real configs live in `backend/` and are auto-discovered from cwd `backend/`. Treat this directory as pending deletion, not as documentation of where backend config lives.
 
 ## ⚠️ Configs That Must Stay at the Root
 
@@ -61,7 +53,7 @@ When you find a duplicate config, resolve it — delete it, or turn it into a re
 ### TypeScript
 - Strict mode on
 - Project references via `configs/build/tsconfig.json`
-- Backend uses `backend/tsconfig.json`, auto-discovered by the bare `tsc` in `backend/package.json`. (`configs/database/tsconfig.backend.json` is dead — see above.)
+- Backend uses `backend/tsconfig.json`, auto-discovered by the bare `tsc` in `backend/package.json`.
 
 ### Tailwind
 - Extended `orange-light` / `orange-hover` Plex theme colors
@@ -75,6 +67,6 @@ When you find a duplicate config, resolve it — delete it, or turn it into a re
 - Run via `npm run lint` (uses `configs/build/eslint.config.js`)
 
 ### Jest (backend)
-- Config: `configs/database/jest.config.js`
+- Config: `backend/jest.config.js` (auto-discovered by the bare `jest` in `backend/package.json`)
 - Backend tests live in `backend/src/**/__tests__/`
 - Requires running local Postgres for DB-touching tests (`docker-compose.local.yml`)

@@ -43,7 +43,7 @@ npm run test:prod              # circular + tests + build
 ## Configuration Locations
 
 - **Vitest**: `configs/build/vitest.config.ts`, frontend setup at `src/test/setup.ts`
-- **Jest**: `configs/database/jest.config.js` (backend)
+- **Jest**: `backend/jest.config.js` (backend)
 
 ## Disabled Tests
 

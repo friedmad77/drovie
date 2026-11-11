@@ -8,7 +8,6 @@ Project documentation. Use this as a map to find existing docs — don't duplica
 |---|---|
 | [API.md](API.md) | REST API contract used by the web app and PlexDrop tvOS client. Update when changing routes or response shapes. |
 | [ONBOARDING.md](ONBOARDING.md) | New developer onboarding |
-| [GIT_WORKFLOW.md](GIT_WORKFLOW.md) | Git/branching conventions |
 | [PLX-8-TV-Show-Support-PRD.md](PLX-8-TV-Show-Support-PRD.md) | TV show feature PRD |
 
 ## architecture/
@@ -16,9 +15,6 @@ Design records and migration plans.
 - `architecture-decisions.md` — ADR log
 - `security-architecture.md` — Auth, JWT, audit logging
 - `PLEX_WEBHOOK_API.md` — Plex webhook payload reference
-- `frontend-reorganization-plan.md` — features/ + shared/ migration
-- `graphql-migration-plan.md` — REST → GraphQL migration plan
-- `file-naming-analysis.md` — Naming conventions audit
 
 ## deployment/
 Production deployment, CI/CD, Docker.
@@ -32,7 +28,6 @@ Local dev setup and workflow.
 - `getting-started.md` — Local dev quickstart
 - `DEVELOPMENT.md` — Detailed setup
 - `migration-guide.md` — Database migrations how-to
-- `GIT_WORKFLOW.md` — Workflow (duplicate of top-level; prefer top-level)
 
 ## specs/
 Feature specs by date.
@@ -42,10 +37,8 @@ Feature specs by date.
 ## testing/
 Test plans and SSE/EventBus testing references.
 - `TESTING.md` — Overall testing strategy
-- `TEST_COVERAGE_ANALYSIS.md`
 - `SSE_TESTING_GUIDE.md`, `SSE-MANUAL-TEST.md`
-- `EVENTBUS_TEST_PLAN.md`, `EVENTBUS_FIXES.md`, `EVENT_TRIGGER_MAP.md`
-- `eventbus-console-test.js` — Browser-console snippet for manual EventBus testing
+- `EVENTBUS_TEST_PLAN.md`, `EVENT_TRIGGER_MAP.md`
 
 ## superpowers/
 Project-specific skill/agent definitions.

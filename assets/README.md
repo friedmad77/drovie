@@ -11,14 +11,10 @@ assets/
 │   │   ├── plex-request-bg.png
 │   │   └── welcome_movie.mp4
 │   ├── icons/             # Application icons and favicons
-│   │   ├── favicon-dev.ico
 │   │   └── plex-request-icon.png
 │   ├── logos/             # Brand logos and banners
 │   │   ├── daves-plex-banner.png
-│   │   ├── daves-plex-banner.png.old.png
-│   │   ├── daves-plex-logo.png
-│   │   ├── logo.png
-│   │   └── plex-logo.svg
+│   │   └── logo.png
 │   └── placeholders/      # Placeholder images
 │       └── placeholder-person.svg
 ├── fonts/                 # Custom fonts (currently empty)

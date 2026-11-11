@@ -30,7 +30,7 @@ Tailwind v3 and PostCSS are never passed a path — they are found by searching 
 - Deleting `tailwind.config.js` → `npm run build` **fails**, exit 1.
 - Deleting `postcss.config.js` → build **exits 0** but Tailwind silently stops running and the emitted CSS drops from ~134 KB to ~9 KB. That failure ships.
 
-The same applies one directory down: `backend/package.json` runs bare `jest`, `eslint src`, and `tsc`, so `backend/jest.config.js`, `backend/eslint.config.mjs`, and `backend/tsconfig.json` are the live backend configs. Nothing under `configs/database/` is loaded by anything — that whole directory is stale.
+The same applies one directory down: `backend/package.json` runs bare `jest`, `eslint src`, and `tsc`, so `backend/jest.config.js`, `backend/eslint.config.mjs`, and `backend/tsconfig.json` are the live backend configs.
 
 Everything else at the root is either a thin re-export of the `configs/build/` file (`eslint.config.js`, `vitest.config.ts` — kept because editors and a bare `vitest` auto-discover the root) or an IDE-facing tsconfig.
 
