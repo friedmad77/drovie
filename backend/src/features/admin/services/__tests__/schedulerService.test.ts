@@ -289,6 +289,63 @@ describe('SchedulerService', () => {
     });
   });
 
+  describe('applySettings', () => {
+    it('starts the scheduler when it was stopped', async () => {
+      await scheduler.applySettings(true, 30);
+      const status = scheduler.getStatus();
+      expect(status.isRunning).toBe(true);
+      expect(status.runningIntervalMinutes).toBe(30);
+      expect(status.nextRunAt).not.toBeNull();
+    });
+
+    it('stops the scheduler when switched off', async () => {
+      await scheduler.startWithSettings(true, 60);
+      await scheduler.applySettings(false, 60);
+      const status = scheduler.getStatus();
+      expect(status.isRunning).toBe(false);
+      expect(status.runningIntervalMinutes).toBeNull();
+      expect(status.nextRunAt).toBeNull();
+    });
+
+    it('re-arms on a new interval without running a check straight away', async () => {
+      await scheduler.startWithSettings(true, 60);
+      await flushMicrotasks();
+      const checkSpy = jest.spyOn(scheduler as any, 'checkAndUpdateStatuses');
+
+      await scheduler.applySettings(true, 1);
+      expect(checkSpy).not.toHaveBeenCalled();
+      expect(scheduler.getStatus().runningIntervalMinutes).toBe(1);
+
+      jest.advanceTimersByTime(60 * 1000);
+      expect(checkSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('does nothing when the interval is unchanged', async () => {
+      await scheduler.startWithSettings(true, 60);
+      const before = scheduler.getStatus().nextRunAt;
+      jest.advanceTimersByTime(1000);
+      await scheduler.applySettings(true, 60);
+      expect(scheduler.getStatus().nextRunAt).toBe(before);
+    });
+
+    it('applyStoredSettings follows the saved switch', async () => {
+      await scheduler.applyStoredSettings();
+      expect(scheduler.getStatus().isRunning).toBe(true);
+
+      (settingsService.getSetting as jest.Mock).mockImplementation(async (key: string) =>
+        key === 'plex_auto_detection' ? { value: 'false' } : { value: '60' }
+      );
+      await scheduler.applyStoredSettings();
+      expect(scheduler.getStatus().isRunning).toBe(false);
+    });
+
+    it('records when the last check finished', async () => {
+      await scheduler.startWithSettings(true, 60);
+      await flushMicrotasks(50);
+      expect(scheduler.getStatus().lastRunAt).not.toBeNull();
+    });
+  });
+
   describe('triggerManualCheck', () => {
     it('should trigger status check manually', async () => {
       const plexService = getPlexAvailabilityService();
