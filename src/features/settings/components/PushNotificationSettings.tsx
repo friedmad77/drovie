@@ -1,38 +1,99 @@
 // Push Notification Settings Component
+//
+// One push pipeline, two delivery channels: web push (browsers) and APNs (the
+// iOS app). The master switch and "What gets sent" govern both; everything in
+// the "Browsers only" group is web-push-only and never reaches an iPhone.
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { Button } from '../../../shared/components/ui/Button';
 import { Toggle } from '../../../shared/components/ui/Toggle';
 import { Input } from '../../../shared/components/ui/Input';
 import { SettingsSection } from './SettingsSection';
 import { Smartphone } from '../../../shared/components/ui/icons';
+import apiClient from '../../../shared/utils/apiClient';
+import { sectionPath } from '../config/categories';
+import { settingAnchorId } from '../utils/settingsSearch';
 
+interface PushStats {
+  totalSubscriptions: number;
+  activeSubscriptions: number;
+  recentSubscriptions: number;
+}
+
+export interface ApnsStatus {
+  ready: boolean;
+  bundleId: string | null;
+  sandbox: boolean;
+  production: boolean;
+  missing: string[];
+  devices: { total: number; production: number; sandbox: number; active: number };
+}
 
 interface PushNotificationSettingsProps {
   settings: Record<string, string>;
   onSettingChange: (key: string, value: string) => void;
 }
 
-export function PushNotificationSettings({ settings, onSettingChange }: PushNotificationSettingsProps) {
-  const [stats, setStats] = useState<{ totalSubscriptions: number; activeSubscriptions: number; recentSubscriptions: number } | null>(null);
-  const [savingMasterSwitch, setSavingMasterSwitch] = useState(false);
+function StatusCard({ title, badge, children }: { title: string; badge?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="rounded-md bg-plex-gray/60 border border-plex-gray-light p-4">
+      <div className="flex items-center justify-between mb-3">
+        <h4 className="text-sm font-semibold text-white">{title}</h4>
+        {badge}
+      </div>
+      {children}
+    </div>
+  );
+}
 
-  // Load push notification stats
+function Stat({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div>
+      <dt className="text-xs text-gray-400">{label}</dt>
+      <dd className="text-lg font-semibold text-white">{value}</dd>
+    </div>
+  );
+}
+
+function Badge({ on, onText, offText }: { on: boolean; onText: string; offText: string }) {
+  return (
+    <span
+      className={`text-xs rounded-full px-2 py-0.5 border ${
+        on ? 'border-green-500/40 text-green-300 bg-green-500/10' : 'border-gray-500/40 text-gray-300 bg-gray-500/10'
+      }`}
+    >
+      {on ? onText : offText}
+    </span>
+  );
+}
+
+export function PushNotificationSettings({ settings, onSettingChange }: PushNotificationSettingsProps) {
+  const [stats, setStats] = useState<PushStats | null>(null);
+  const [apns, setApns] = useState<ApnsStatus | null>(null);
+  const [iconFailed, setIconFailed] = useState<string | null>(null);
+  const [testState, setTestState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
+  const pushOn = settings.push_notifications_enabled === 'true';
+
   useEffect(() => {
     const loadStats = async () => {
       try {
-        const response = await fetch('/api/push/stats');
-        if (response.ok) {
-          const data = await response.json();
-          setStats(data);
-        }
+        setStats(await apiClient.get<PushStats>('/api/push/stats', { cache: false }));
       } catch (error) {
         console.error('Failed to load push notification stats:', error);
       }
     };
+    const loadApns = async () => {
+      try {
+        setApns(await apiClient.get<ApnsStatus>('/api/push/apns/status', { cache: false }));
+      } catch (error) {
+        console.error('Failed to load iOS push status:', error);
+      }
+    };
 
     loadStats();
-    
+    loadApns();
+
     // Refresh stats every 30 seconds
     const interval = setInterval(loadStats, 30000);
     return () => clearInterval(interval);
@@ -40,72 +101,33 @@ export function PushNotificationSettings({ settings, onSettingChange }: PushNoti
 
   const handleCleanup = async () => {
     try {
-      const response = await fetch('/api/push/cleanup', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}) // Let backend use configured expiry settings
-      });
-      
-      if (response.ok) {
-        const data = await response.json();
-        console.log(`Cleaned up ${data.cleanedUp} expired subscriptions`);
-        // Refresh stats
-        const statsResponse = await fetch('/api/push/stats');
-        if (statsResponse.ok) {
-          const statsData = await statsResponse.json();
-          setStats(statsData);
-        }
-      }
+      // Empty body: the backend uses the configured expiry setting.
+      const data = await apiClient.post<{ cleanedUp: number }>('/api/push/cleanup', {});
+      console.log(`Cleaned up ${data.cleanedUp} expired subscriptions`);
+      setStats(await apiClient.get<PushStats>('/api/push/stats', { cache: false }));
     } catch (error) {
       console.error('Failed to cleanup subscriptions:', error);
     }
   };
 
-  const handleMasterToggleChange = async (enabled: boolean) => {
-    setSavingMasterSwitch(true);
+  const handleSendTest = async () => {
+    setTestState('sending');
     try {
-      // Update local state immediately for UI responsiveness
-      onSettingChange('push_notifications_enabled', enabled ? 'true' : 'false');
-      
-      // Save immediately to database for this critical setting
-      const response = await fetch('/api/settings', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('authToken')}`,
-        },
-        body: JSON.stringify([{
-          key: 'push_notifications_enabled',
-          value: enabled ? 'true' : 'false'
-        }])
-      });
-      
-      if (!response.ok) {
-        throw new Error('Failed to save push notification setting');
-      }
-      
-      console.log(`✅ Push notifications ${enabled ? 'enabled' : 'disabled'} successfully`);
-    } catch (error) {
-      console.error('❌ Failed to save push notification setting:', error);
-      // Revert the local change on error
-      onSettingChange('push_notifications_enabled', enabled ? 'false' : 'true');
-    } finally {
-      setSavingMasterSwitch(false);
+      await apiClient.post('/api/push/test', {});
+      setTestState('sent');
+    } catch {
+      setTestState('failed');
     }
+  };
+
+  const handleMasterToggleChange = (enabled: boolean) => {
+    onSettingChange('push_notifications_enabled', enabled ? 'true' : 'false');
   };
 
   const masterToggle = (
     <div className="flex items-center space-x-3">
       <span className="text-sm text-gray-300">Enabled:</span>
-      <Toggle
-        enabled={settings.push_notifications_enabled === 'true'}
-        onChange={handleMasterToggleChange}
-        label=""
-        disabled={savingMasterSwitch}
-      />
-      {savingMasterSwitch && (
-        <span className="text-xs text-blue-400">Saving...</span>
-      )}
+      <Toggle enabled={pushOn} onChange={handleMasterToggleChange} label="" />
     </div>
   );
 
@@ -116,187 +138,180 @@ export function PushNotificationSettings({ settings, onSettingChange }: PushNoti
       icon={<Smartphone className="h-6 w-6 text-pink-400" />}
       actions={masterToggle}
     >
-      <div className="space-y-6">
+      <div className="space-y-8">
+        <p id={settingAnchorId('push_notifications_enabled')} className="text-sm text-gray-400 scroll-mt-28">
+          Push goes to two places: browsers that allowed notifications, and the iOS app. The switch above
+          turns both off. To choose which events send a push, use{' '}
+          <Link to={sectionPath('notifications', 'events')} className="text-plex-orange hover:underline">
+            What gets sent
+          </Link>
+          . Each person can also mute events for themselves, on the web or in the app.
+        </p>
 
-        {/* Content & Behavior Settings */}
+        {/* Where push goes */}
         <div>
-          <h3 className="text-lg font-semibold text-white mb-4">Content & Behavior</h3>
-          
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <StatusCard title="Browsers" badge={<Badge on={pushOn} onText="On" offText="Off" />}>
+              <dl className="grid grid-cols-2 gap-3">
+                <Stat label="Subscribed" value={stats?.totalSubscriptions ?? '—'} />
+                <Stat label="Active in the last 7 days" value={stats?.activeSubscriptions ?? '—'} />
+              </dl>
+            </StatusCard>
+
+            <StatusCard
+              title="iOS app"
+              badge={apns && <Badge on={apns.ready && pushOn} onText="On" offText={apns.ready ? 'Off' : 'Not set up'} />}
+            >
+              {!apns ? (
+                <p className="text-sm text-gray-400">Checking…</p>
+              ) : (
+                <>
+                  <dl className="grid grid-cols-2 gap-3">
+                    <Stat label="Registered devices" value={apns.devices.total} />
+                    <Stat label="Active in the last 7 days" value={apns.devices.active} />
+                  </dl>
+                  <ul className="mt-3 space-y-1 text-xs text-gray-400">
+                    <li>
+                      App Store and TestFlight builds:{' '}
+                      <span className={apns.production ? 'text-green-300' : 'text-gray-300'}>
+                        {apns.production ? 'sending' : 'not set up'}
+                      </span>
+                    </li>
+                    <li>
+                      Xcode builds (sandbox):{' '}
+                      <span className={apns.sandbox ? 'text-green-300' : 'text-gray-300'}>
+                        {apns.sandbox ? 'sending' : 'not set up'}
+                      </span>
+                    </li>
+                    {apns.bundleId && <li>App ID: <code className="text-gray-300">{apns.bundleId}</code></li>}
+                  </ul>
+                  {apns.missing.length > 0 && (
+                    <p className="mt-3 text-xs text-gray-400">
+                      iOS push uses an Apple key that is set on the server, not here. Add{' '}
+                      {apns.missing.map((name, i) => (
+                        <span key={name}>
+                          {i > 0 && (i === apns.missing.length - 1 ? ' and ' : ', ')}
+                          <code className="text-gray-300">{name}</code>
+                        </span>
+                      ))}{' '}
+                      to the server environment and restart it.
+                    </p>
+                  )}
+                </>
+              )}
+            </StatusCard>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <Button onClick={handleSendTest} variant="secondary" size="sm" disabled={!pushOn || testState === 'sending'}>
+              {testState === 'sending' ? 'Sending…' : 'Send a test to my devices'}
+            </Button>
+            <span className="text-sm text-gray-400" role="status">
+              {testState === 'sent' && 'Sent. It should arrive on your browsers and iPhone within a few seconds.'}
+              {testState === 'failed' &&
+                'None of your devices got it. Allow notifications in this browser or the iOS app, and check that "My requests" is not muted.'}
+            </span>
+          </div>
+        </div>
+
+        {/* Browsers only */}
+        <div>
+          <h3 className="text-lg font-semibold text-white">Browsers only</h3>
+          <p className="text-sm text-gray-400 mb-4">These settings change browser notifications. The iOS app ignores them.</p>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* App Settings */}
             <div className="space-y-4">
-              <h4 className="text-md font-medium text-white mb-3">Application</h4>
-              
-              <Input
-                label="App Name"
-                value={settings.push_app_name || ''}
-                onChange={(e) => onSettingChange('push_app_name', e.target.value)}
-                placeholder="Plex Request"
-                disabled={settings.push_notifications_enabled !== 'true'}
-              />
-              
-              <Input
-                label="Sender/Server Name"
-                value={settings.push_vapid_subject || ''}
-                onChange={(e) => onSettingChange('push_vapid_subject', e.target.value)}
-                placeholder="mailto:admin@example.com"
-                disabled={settings.push_notifications_enabled !== 'true'}
-              />
-              
-              <div className="space-y-2">
+              <div id={settingAnchorId('push_vapid_subject')} className="scroll-mt-28">
+                <Input
+                  label="Contact for push services"
+                  value={settings.push_vapid_subject || ''}
+                  onChange={(e) => onSettingChange('push_vapid_subject', e.target.value)}
+                  placeholder="mailto:admin@example.com"
+                  disabled={!pushOn}
+                />
+                <p className="text-xs text-gray-500 mt-1">
+                  An email (mailto:) or web address that browser push services can contact about your server.
+                </p>
+              </div>
+
+              <div id={settingAnchorId('push_default_icon_url')} className="space-y-2 scroll-mt-28">
                 <Input
                   label="Icon URL"
                   value={settings.push_default_icon_url || ''}
                   onChange={(e) => onSettingChange('push_default_icon_url', e.target.value)}
                   placeholder="/static/images/icons/plex-request-icon.png"
-                  disabled={settings.push_notifications_enabled !== 'true'}
+                  disabled={!pushOn}
                 />
-                <div className="flex items-center space-x-2 mt-2">
-                  <span className="text-sm text-gray-400">Preview:</span>
-                  <div className="w-8 h-8 border border-gray-600 rounded bg-gray-800 flex items-center justify-center">
-                    <img 
-                      src={settings.push_default_icon_url || 'https://via.placeholder.com/192x192/4F46E5/FFFFFF?text=🔔'} 
-                      alt="Notification icon preview" 
-                      className="w-full h-full rounded object-cover"
-                      onError={(e) => {
-                        const target = e.currentTarget;
-                        target.style.display = 'none';
-                        const parent = target.parentElement;
-                        if (parent) {
-                          // Replace innerHTML with safer DOM manipulation
-                          const fallbackDiv = document.createElement('div');
-                          fallbackDiv.className = 'w-6 h-6 bg-indigo-600 rounded flex items-center justify-center text-white text-xs';
-                          fallbackDiv.textContent = '🔔';
-                          parent.appendChild(fallbackDiv);
-                        }
-                      }}
-                      onLoad={(e) => {
-                        console.log('Icon loaded successfully:', e.currentTarget.src);
-                      }}
+                {settings.push_default_icon_url && iconFailed !== settings.push_default_icon_url && (
+                  <div className="flex items-center space-x-2 mt-2">
+                    <span className="text-sm text-gray-400">Preview:</span>
+                    <img
+                      src={settings.push_default_icon_url}
+                      alt="Notification icon preview"
+                      className="w-8 h-8 rounded border border-gray-600 bg-gray-800 object-cover"
+                      onError={() => setIconFailed(settings.push_default_icon_url)}
                     />
                   </div>
-                </div>
+                )}
               </div>
-              
             </div>
 
-            {/* Behavior Settings */}
             <div className="space-y-4">
-              <h4 className="text-md font-medium text-white mb-3">Behavior</h4>
-              
-              <Toggle
-                enabled={settings.push_require_interaction_admin === 'true'}
-                onChange={(enabled) => 
-                  onSettingChange('push_require_interaction_admin', enabled ? 'true' : 'false')
-                }
-                label="Admin Require Interaction"
-                disabled={settings.push_notifications_enabled !== 'true'}
-              />
-              
-              <Toggle
-                enabled={settings.push_require_interaction_user === 'true'}
-                onChange={(enabled) => 
-                  onSettingChange('push_require_interaction_user', enabled ? 'true' : 'false')
-                }
-                label="User Require Interaction"
-                disabled={settings.push_notifications_enabled !== 'true'}
-              />
-              
-              <Toggle
-                enabled={settings.push_enable_vibration === 'true'}
-                onChange={(enabled) => 
-                  onSettingChange('push_enable_vibration', enabled ? 'true' : 'false')
-                }
-                label="Enable Vibration"
-                disabled={settings.push_notifications_enabled !== 'true'}
-              />
-              
-              <Input
-                label="Vibration Pattern"
-                value={settings.push_vibration_pattern || ''}
-                onChange={(e) => onSettingChange('push_vibration_pattern', e.target.value)}
-                placeholder="200,100,200"
-                disabled={settings.push_notifications_enabled !== 'true' || settings.push_enable_vibration !== 'true'}
-              />
+              <div id={settingAnchorId('push_require_interaction_admin')} className="scroll-mt-28">
+                <Toggle
+                  enabled={settings.push_require_interaction_admin === 'true'}
+                  onChange={(enabled) => onSettingChange('push_require_interaction_admin', enabled ? 'true' : 'false')}
+                  label="Keep admin alerts on screen until clicked"
+                  disabled={!pushOn}
+                />
+              </div>
+              <div id={settingAnchorId('push_require_interaction_user')} className="scroll-mt-28">
+                <Toggle
+                  enabled={settings.push_require_interaction_user === 'true'}
+                  onChange={(enabled) => onSettingChange('push_require_interaction_user', enabled ? 'true' : 'false')}
+                  label="Keep user alerts on screen until clicked"
+                  disabled={!pushOn}
+                />
+              </div>
+              <div id={settingAnchorId('push_enable_vibration')} className="scroll-mt-28">
+                <Toggle
+                  enabled={settings.push_enable_vibration === 'true'}
+                  onChange={(enabled) => onSettingChange('push_enable_vibration', enabled ? 'true' : 'false')}
+                  label="Vibrate (Android browsers)"
+                  disabled={!pushOn}
+                />
+              </div>
+              <div id={settingAnchorId('push_vibration_pattern')} className="scroll-mt-28">
+                <Input
+                  label="Vibration pattern (ms)"
+                  value={settings.push_vibration_pattern || ''}
+                  onChange={(e) => onSettingChange('push_vibration_pattern', e.target.value)}
+                  placeholder="200,100,200"
+                  disabled={!pushOn || settings.push_enable_vibration !== 'true'}
+                />
+              </div>
             </div>
           </div>
-        </div>
 
-        {/* Subscription Management Settings */}
-        <div className="pt-6">
-          <h3 className="text-lg font-semibold text-white mb-4">Subscription Expiry</h3>
-          
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <Input
-              label="Expiry Days"
-              type="number"
-              value={settings.push_subscription_expiry_days || ''}
-              onChange={(e) => onSettingChange('push_subscription_expiry_days', e.target.value)}
-              placeholder="30"
-              disabled={settings.push_notifications_enabled !== 'true'}
-            />
-            
-            <div className="space-y-4">
-              <Toggle
-                enabled={settings.push_auto_cleanup_enabled === 'true'}
-                onChange={(enabled) => 
-                  onSettingChange('push_auto_cleanup_enabled', enabled ? 'true' : 'false')
-                }
-                label="Auto Cleanup"
-                disabled={settings.push_notifications_enabled !== 'true'}
-              />
-              
+          <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-6 items-end">
+            <div id={settingAnchorId('push_subscription_expiry_days')} className="scroll-mt-28">
               <Input
-                label="Cleanup Interval (Hours)"
+                label="Forget browsers not seen for (days)"
                 type="number"
-                value={settings.push_auto_cleanup_interval_hours || ''}
-                onChange={(e) => onSettingChange('push_auto_cleanup_interval_hours', e.target.value)}
-                placeholder="24"
-                disabled={settings.push_notifications_enabled !== 'true' || settings.push_auto_cleanup_enabled !== 'true'}
+                value={settings.push_subscription_expiry_days || ''}
+                onChange={(e) => onSettingChange('push_subscription_expiry_days', e.target.value)}
+                placeholder="30"
+                disabled={!pushOn}
               />
             </div>
-          </div>
-        </div>
-
-        {/* Admin Statistics & Management */}
-        <div className="pt-6">
-          <h3 className="text-lg font-semibold text-white mb-4">Subscription Management</h3>
-          
-          {/* Statistics */}
-          {stats && (
-            <div className="mb-6">
-              <h4 className="text-md font-medium text-white mb-3">Server Statistics</h4>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="bg-blue-50 p-4 rounded-lg">
-                  <p className="text-2xl font-bold text-blue-600">{stats.totalSubscriptions}</p>
-                  <p className="text-sm text-blue-600">Total Subscriptions</p>
-                </div>
-                <div className="bg-green-50 p-4 rounded-lg">
-                  <p className="text-2xl font-bold text-green-600">{stats.activeSubscriptions}</p>
-                  <p className="text-sm text-green-600">Active (7 days)</p>
-                </div>
-                <div className="bg-purple-50 p-4 rounded-lg">
-                  <p className="text-2xl font-bold text-purple-600">{stats.recentSubscriptions}</p>
-                  <p className="text-sm text-purple-600">Recent (7 days)</p>
-                </div>
-              </div>
+            <div>
+              <Button onClick={handleCleanup} variant="secondary" size="sm" disabled={!pushOn}>
+                Remove old browsers now
+              </Button>
+              <p className="text-xs text-gray-500 mt-1">
+                iPhones are removed automatically when Apple reports the app was deleted.
+              </p>
             </div>
-          )}
-
-          {/* Admin Actions */}
-          <div>
-            <h4 className="text-md font-medium text-white mb-3">Maintenance</h4>
-            <Button
-              onClick={handleCleanup}
-              variant="secondary"
-              size="sm"
-              disabled={settings.push_notifications_enabled !== 'true'}
-            >
-              Cleanup Expired Subscriptions
-            </Button>
-            <p className="text-sm text-gray-600 mt-2">
-              Remove subscriptions older than {settings.push_subscription_expiry_days || '30'} days to keep the database clean
-            </p>
           </div>
         </div>
       </div>

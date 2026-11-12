@@ -1,6 +1,6 @@
 import React from 'react';
 import { SettingsSection } from './SettingsSection';
-import { SettingField } from './SettingField';
+import { SettingFieldList } from './SettingFieldList';
 import { useSettingsToggle } from '../hooks/useSettingsToggle';
 import { SettingsSectionProps, PutioStatus } from '../../../shared/types/settings';
 
@@ -123,20 +123,13 @@ export const PutioSettings: React.FC<PutioSettingsProps> = ({
 
           // Show normal settings when enabled
           return (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {settings.filter(setting => 
-                // Filter out putio_enabled since it's now in the header
-                setting.key !== 'putio_enabled'
-              ).map((setting) => (
-                <SettingField
-                  key={setting.id}
-                  setting={setting}
-                  value={formData[setting.key] !== undefined ? formData[setting.key] : (setting.value || '')}
-                  onChange={(value) => onSettingChange(setting.key, value)}
-                  disabled={loading}
-                />
-              ))}
-            </div>
+            <SettingFieldList
+              // putio_enabled is the switch in the header
+              settings={settings.filter(setting => setting.key !== 'putio_enabled')}
+              formData={formData}
+              onSettingChange={onSettingChange}
+              disabled={loading}
+            />
           );
         })()}
 

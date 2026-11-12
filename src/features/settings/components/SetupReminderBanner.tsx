@@ -7,7 +7,7 @@ import type { SetupReminderItem } from '../../../shared/types/capabilities';
 const MESSAGES: Record<SetupReminderItem, string> = {
   appUrl: 'You skipped the public address during setup. Set the app URL below so links in emails and notifications open your server.',
   email: 'You skipped email during setup. Choose SMTP or Resend below and turn on email notifications so people hear when their requests arrive.',
-  integrations: 'You skipped the extras during setup. Add a key below to turn on ratings, artwork, Trakt lists or written taste summaries. Jackett and put.io have their own sections under Integrations.',
+  integrations: 'You skipped the extras during setup. Add a key below to turn on ratings, artwork, Trakt lists or written taste summaries. Jackett and put.io have their own pages under Downloads.',
 };
 
 interface SetupReminderBannerProps {

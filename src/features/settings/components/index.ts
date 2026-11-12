@@ -1,7 +1,8 @@
 export { SettingField } from './SettingField';
 export { SettingsSection } from './SettingsSection';
 export { SettingsContainer } from './SettingsContainer';
-export { PlexSettings } from './PlexSettings';
+export { PlexConnectionSettings, PlexRequestChecks } from './PlexSettings';
+export { BackgroundJobsSettings } from './BackgroundJobsSettings';
 export { PlexSyncSettings } from './PlexSyncSettings';
 export { JackettSettings } from './JackettSettings';
 export { UISettings } from './UISettings';

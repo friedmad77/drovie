@@ -210,7 +210,7 @@ class SetupService {
       completed,
       plexConfigured: !!plexToken,
       tmdbConfigured: !!tmdbKey,
-      appUrl: process.env.APP_URL || appUrl,
+      appUrl: appUrl || process.env.APP_URL || null,
     };
   }
 

@@ -45,7 +45,6 @@ import { CollectionsDrawer } from './shared/components/drawers/CollectionsDrawer
 import { WatchlistProvider } from './shared/contexts/WatchlistContext';
 import WatchlistPage from './features/watchlist/pages/WatchlistPage';
 import { DetailsDrawer } from './shared/components/drawers/DetailsDrawer';
-import { SettingsDrawerGlobal } from './features/settings/components/SettingsDrawerGlobal';
 import { useSidebarLayout } from './shared/hooks/useSidebarLayout';
 import { SimpleUserAdminPage } from './features/admin/pages/SimpleUserAdminPage';
 import { NASStoragePage } from './features/admin/pages/NASStoragePage';
@@ -200,12 +199,8 @@ const AppContent = () => {
               <ListDetailPage />
             </ErrorBoundary>
           } />
-          <Route path="/settings" element={
-            <ErrorBoundary>
-              <SettingsPage />
-            </ErrorBoundary>
-          } />
-          <Route path="/settings/:category/:section" element={
+          {/* One route, so unsaved edits survive moving between settings pages and the overview. */}
+          <Route path="/settings/:category?/:section?" element={
             <ErrorBoundary>
               <SettingsPage />
             </ErrorBoundary>
@@ -292,7 +287,6 @@ const AppContent = () => {
       <DetailsDrawer />
 
       {/* Settings Drawer (mobile/tablet) - Global */}
-      <SettingsDrawerGlobal />
 
       {/* NAS Storage Drawer (mobile/tablet) */}
       <NASStorageMobileDrawer />

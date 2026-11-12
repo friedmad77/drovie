@@ -78,6 +78,8 @@ import { initializePlexAvailabilityService } from './features/plex/services/plex
 import { createPlexSyncService } from './features/plex/services/plexSyncService';
 import pushNotificationService from './features/external-services/services/pushNotificationService';
 import { getServerName } from './features/admin/services/serverNameService';
+import { getAppBaseUrl } from './features/admin/services/appBaseUrlService';
+import { seedSettingsFromEnv } from './features/setup/services/envSeedService';
 import apnsService from './features/external-services/services/apnsService';
 import { processorStatusService } from './features/external-services/services/processorStatusService';
 import { sseManager } from './shared/services/sseManager';
@@ -404,9 +406,14 @@ if (process.env.NODE_ENV !== 'test') {
   // emitter. Regression test: `src/__tests__/startupNotificationTransportOrder.test.ts`.
   // ---------------------------------------------------------------------------
 
+  // First boot only: copy env values (TMDB_API_KEY, APP_URL, ...) into empty
+  // settings rows. After setup, a value saved in Settings always wins.
+  await seedSettingsFromEnv();
+
   // Resolve the admin-configured server name before anything can send an
   // email, so templates built synchronously don't fall back to the default.
   await getServerName();
+  await getAppBaseUrl();
 
   // Initialize push notification service
   try {

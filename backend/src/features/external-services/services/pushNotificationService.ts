@@ -3,6 +3,7 @@
 
 import webpush from 'web-push';
 import { pool } from '../../../shared/database/db';
+import { isNotificationEventEnabled, type NotificationEvent } from '../../admin/services/notificationEventSettings';
 import settingsService from '../../admin/services/settingsService';
 import auditLogService from '../../admin/services/auditLogService';
 import { createServiceLogger } from '../../../utils/logger';
@@ -648,7 +649,7 @@ class PushNotificationService {
 
       const payload: PushNotificationPayload = {
         title: '🧪 Test Notification',
-        body: 'This is a test notification from your Plex Request app!',
+        body: 'If you can read this, push is working.',
         icon: iconSetting?.value || '/static/images/icons/plex-request-icon.png',
         badge: '/images/plex-request-badge-72.png',
         tag: 'test-notification',
@@ -868,6 +869,10 @@ class PushNotificationService {
         logger.info('Push notifications are globally disabled');
         return;
       }
+      if (!(await isNotificationEventEnabled('push', 'torrent_available' as NotificationEvent))) {
+        logger.debug('Skipping torrent_available push: turned off in notification settings');
+        return;
+      }
 
       // Get template settings
       const actor = options?.actor || { type: 'system' };
@@ -931,6 +936,10 @@ class PushNotificationService {
       const globalEnabled = await settingsService.getSetting('push_notifications_enabled');
       if (globalEnabled?.value !== 'true') {
         logger.info('Push notifications are globally disabled');
+        return;
+      }
+      if (!(await isNotificationEventEnabled('push', 'user_request' as NotificationEvent))) {
+        logger.debug('Skipping user_request push: turned off in notification settings');
         return;
       }
 
@@ -1157,6 +1166,10 @@ class PushNotificationService {
         logger.info('Push notifications are globally disabled');
         return;
       }
+      if (!(await isNotificationEventEnabled('push', 'media_available' as NotificationEvent))) {
+        logger.debug('Skipping media_available push: turned off in notification settings');
+        return;
+      }
 
       // Suppress before the inbox write, not after: a notification we decided
       // not to deliver should leave no trace in the user's history either.
@@ -1234,6 +1247,10 @@ class PushNotificationService {
         logger.info('Push notifications are globally disabled');
         return;
       }
+      if (!(await isNotificationEventEnabled('push', 'user_request' as NotificationEvent))) {
+        logger.debug('Skipping user_request push: turned off in notification settings');
+        return;
+      }
 
       // Get content settings and templates
       const actor = options?.actor || { id: data.userId, type: 'user' };
@@ -1298,6 +1315,10 @@ class PushNotificationService {
       const globalEnabled = await settingsService.getSetting('push_notifications_enabled');
       if (globalEnabled?.value !== 'true') {
         logger.info('Push notifications are globally disabled');
+        return;
+      }
+      if (!(await isNotificationEventEnabled('push', 'admin_request' as NotificationEvent))) {
+        logger.debug('Skipping admin_request push: turned off in notification settings');
         return;
       }
 
@@ -1424,11 +1445,15 @@ class PushNotificationService {
         const expirySetting = await settingsService.getSetting('push_subscription_expiry_days');
         expiryDays = parseInt(expirySetting?.value || '30', 10);
       }
-      
-      const result = await pool.query(`
-        DELETE FROM push_subscriptions 
-        WHERE updated_at < CURRENT_TIMESTAMP - INTERVAL '${expiryDays} days'
-      `);
+      if (!Number.isInteger(expiryDays) || expiryDays < 1) {
+        expiryDays = 30;
+      }
+
+      const result = await pool.query(
+        `DELETE FROM push_subscriptions
+         WHERE updated_at < CURRENT_TIMESTAMP - make_interval(days => $1)`,
+        [expiryDays]
+      );
 
       logger.info(`Cleaned up ${result.rowCount} expired push subscriptions (older than ${expiryDays} days)`);
       return result.rowCount || 0;
@@ -1619,7 +1644,7 @@ class PushNotificationService {
 
       const payload: PushNotificationPayload = {
         title: '🧪 Test Notification',
-        body: 'This is a test notification from your Plex Request app!',
+        body: 'If you can read this, push is working.',
         icon: iconSetting?.value || '/static/images/icons/plex-request-icon.png',
         badge: '/images/plex-request-badge-72.png',
         tag: 'test-notification',

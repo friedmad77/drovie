@@ -3,7 +3,7 @@
 import express from 'express';
 import pushNotificationService from '../services/pushNotificationService';
 import apnsService, { isValidDeviceToken } from '../services/apnsService';
-import { requireAuth, AuthenticatedRequest } from '../../../shared/middleware/auth';
+import { requireAuth, requireAdmin, AuthenticatedRequest } from '../../../shared/middleware/auth';
 
 import { createServiceLogger } from '../../../utils/logger';
 
@@ -205,7 +205,7 @@ router.post('/test', requireAuth, async (req: AuthenticatedRequest, res) => {
  * GET /api/push/stats
  * Get push notification statistics
  */
-router.get('/stats', async (_req, res) => {
+router.get('/stats', requireAuth, requireAdmin, async (_req, res) => {
   try {
     const stats = await pushNotificationService.getStats();
     res.json(stats);
@@ -320,10 +320,18 @@ router.post('/subscriptions/:endpoint/test', requireAuth, async (req: Authentica
  * POST /api/push/cleanup
  * Cleanup expired subscriptions (admin only)
  */
-router.post('/cleanup', async (req, res) => {
+router.post('/cleanup', requireAuth, requireAdmin, async (req, res) => {
   try {
-    const { daysOld = 30 } = req.body;
-    
+    // Omitted → the service falls back to push_subscription_expiry_days.
+    const raw = req.body?.daysOld;
+    let daysOld: number | undefined;
+    if (raw !== undefined && raw !== null) {
+      daysOld = Number(raw);
+      if (!Number.isInteger(daysOld) || daysOld < 1 || daysOld > 3650) {
+        return res.status(400).json({ error: 'daysOld must be a whole number from 1 to 3650' });
+      }
+    }
+
     const cleanedUp = await pushNotificationService.cleanupExpiredSubscriptions(daysOld);
     
     res.json({ 
@@ -336,6 +344,19 @@ router.post('/cleanup', async (req, res) => {
     res.status(500).json({ 
       error: 'Failed to cleanup expired subscriptions' 
     });
+  }
+});
+
+/**
+ * GET /api/push/apns/status
+ * iOS push readiness and registered device counts (admin only).
+ */
+router.get('/apns/status', requireAuth, requireAdmin, async (_req, res) => {
+  try {
+    res.json(await apnsService.getStatus());
+  } catch (error) {
+    logger.error('Error getting APNs status:', error);
+    res.status(500).json({ error: 'Failed to get APNs status' });
   }
 });
 
@@ -396,7 +417,7 @@ router.post('/apns/test', requireAuth, async (req: AuthenticatedRequest, res) =>
       return res.status(503).json({ error: 'APNs not configured on the server' });
     }
     const result = await apnsService.sendToUser(user.id, 'notify_on_my_requests', {
-      title: 'PlexDrop test 🎬',
+      title: 'Drovie test 🎬',
       body: 'If you can read this, push is working.',
       type: 'request_acknowledgment',
       tag: 'apns-test',

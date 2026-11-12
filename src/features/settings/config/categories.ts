@@ -1,53 +1,60 @@
 /**
- * Settings Category Configuration
- * 
- * Maps 28 existing database categories to 5 logical UI categories
- * for improved information architecture and user experience.
+ * Settings information architecture.
+ *
+ * Six groups, ordered the way a new install gets set up: who and where you
+ * are, what you connect, how things get downloaded, what users see, who gets
+ * told, and the machinery underneath. Each page has one job.
+ *
+ * A page claims settings two ways:
+ * - `databaseCategories`: every setting whose `category` column matches.
+ * - `keys`: specific settings, wherever they are stored. A claimed key goes
+ *   only to the page that claims it, even when its category maps elsewhere
+ *   (e.g. `auto_archive_after_hours` is stored under `scheduler` but belongs
+ *   on General › Requests).
  */
 
-export type CategoryId = 
-  | 'media_content'
-  | 'integrations'
-  | 'workflow_automation'
+export type CategoryId =
+  | 'general'
+  | 'connections'
+  | 'downloads'
+  | 'discover'
   | 'notifications'
-  | 'security_system';
+  | 'system';
 
 export type SectionId =
-  // Media & Content
-  | 'homepage_management'
-  | 'feature_flags'
-  | 'curated_lists'
-  | 'content_filtering'
-  | 'in_app_streaming'
-  // Integrations
-  | 'plex_server'
-  | 'plex_sync'
-  | 'jackett'
-  | 'putio'
-  | 'external_apis'
-  // Workflow & Automation
-  | 'torrent_scoring'
-  | 'torrent_availability'
-  | 'cache_management'
-  | 'scheduler'
+  // General
+  | 'server'
+  | 'requests'
+  // Connections
+  | 'plex'
+  | 'metadata'
+  // Downloads
+  | 'indexer'
+  | 'release_rules'
+  | 'source_checks'
+  | 'download_client'
+  // Discover
+  | 'shelves'
+  | 'collections'
+  | 'content_filters'
+  | 'playback'
   // Notifications
-  | 'email_notifications'
-  | 'push_notifications'
-  | 'notification_templates'
+  | 'events'
+  | 'email'
+  | 'push'
+  | 'templates'
   | 'newsletter'
-  // Security & System
-  | 'security_audit'
-  | 'login_security'
-  | 'monitoring'
-  | 'storage_management'
-  | 'nas_config'
-  | 'cache_config';
+  // System
+  | 'background_jobs'
+  | 'storage'
+  | 'cache'
+  | 'audit_log'
+  | 'advanced';
 
 export interface Category {
   id: CategoryId;
   name: string;
   description: string;
-  color: string;
   icon: string;
   sections: Section[];
 }
@@ -55,240 +62,274 @@ export interface Category {
 export interface Section {
   id: SectionId;
   name: string;
-  description?: string;
-  databaseCategories: string[]; // Old database categories that map to this section
+  description: string;
+  databaseCategories: string[];
+  /** Specific settings this page owns regardless of their stored category. */
+  keys?: string[];
+  /** The page has its own data loading and renders even with no settings rows. */
+  alwaysRender?: boolean;
   icon?: string;
 }
 
-/**
- * Category definitions with color coding and sections
- */
 export const categories: Category[] = [
   {
-    id: 'media_content',
-    name: 'Media & Content',
-    description: 'Homepage sections, feature flags, curated lists, and content filtering',
-    color: 'blue',
-    icon: 'Film',
-    sections: [
-      {
-        id: 'homepage_management',
-        name: 'Homepage Management',
-        description: 'Configure homepage sections and their display order',
-        databaseCategories: ['ui_features', 'homepage', 'section_config'],
-        icon: 'ToggleLeft'
-      },
-      {
-        id: 'feature_flags',
-        name: 'Feature Flags',
-        description: 'Enable or disable application features',
-        databaseCategories: ['feature_flags'],
-        icon: 'Zap'
-      },
-      {
-        id: 'curated_lists',
-        name: 'Curated Collections',
-        description: 'Manage curated movie and TV show collections',
-        databaseCategories: ['curated_lists', 'features'],
-        icon: 'List'
-      },
-      {
-        id: 'content_filtering',
-        name: 'Content Filtering',
-        description: 'Filter content based on ratings and genres',
-        databaseCategories: ['content_filtering'],
-        icon: 'Shield'
-      },
-      {
-        id: 'in_app_streaming',
-        name: 'In-App Streaming',
-        description: 'Stream Plex content directly in the app',
-        databaseCategories: ['streaming'],
-        icon: 'PlayCircle'
-      }
-    ]
-  },
-  {
-    id: 'integrations',
-    name: 'Integrations',
-    description: 'Plex, Jackett, Put.io, and third-party API configurations',
-    color: 'orange',
-    icon: 'Play',
-    sections: [
-      {
-        id: 'plex_server',
-        name: 'Plex Server',
-        description: 'Plex Media Server connection and webhook settings',
-        databaseCategories: ['plex_config'],
-        icon: 'Play'
-      },
-      {
-        id: 'plex_sync',
-        name: 'Plex Library Sync',
-        description: 'Automatic Plex library synchronization settings',
-        databaseCategories: ['plex'],
-        icon: 'Clock'
-      },
-      {
-        id: 'jackett',
-        name: 'Jackett',
-        description: 'Jackett torrent indexer configuration',
-        databaseCategories: ['torrent_config'],
-        icon: 'Search'
-      },
-      {
-        id: 'putio',
-        name: 'Put.io',
-        description: 'Put.io integration for torrent downloads',
-        databaseCategories: ['putio_config'],
-        icon: 'HardDrive'
-      },
-      {
-        id: 'external_apis',
-        name: '3rd Party APIs',
-        description: 'TMDB, Trakt, OMDB, and Fanart API keys',
-        databaseCategories: ['api_keys', 'api_config', 'external_apis'],
-        icon: 'Film'
-      }
-    ]
-  },
-  {
-    id: 'workflow_automation',
-    name: 'Workflow & Automation',
-    description: 'Torrent scoring, availability checking, and automation',
-    color: 'purple',
+    id: 'general',
+    name: 'General',
+    description: 'Server name, public address, login page and request housekeeping',
     icon: 'Settings',
     sections: [
       {
-        id: 'torrent_scoring',
-        name: 'Torrent Scoring & Bulk Search',
-        description: 'Configure torrent scoring algorithms and bulk search settings',
+        id: 'server',
+        name: 'Server',
+        description: 'The name people see, the address links point to, and the login page',
+        databaseCategories: ['login_security'],
+        keys: ['server_name', 'email_app_url'],
+        alwaysRender: true,
+        icon: 'Home',
+      },
+      {
+        id: 'requests',
+        name: 'Requests',
+        description: 'What happens to requests after they become available',
+        databaseCategories: [],
+        keys: ['auto_archive_after_hours'],
+        icon: 'List',
+      },
+    ],
+  },
+  {
+    id: 'connections',
+    name: 'Connections',
+    description: 'Your Plex server and the metadata services Drovie uses',
+    icon: 'Play',
+    sections: [
+      {
+        id: 'plex',
+        name: 'Plex',
+        description: 'Connection, library sync, request checks and instant updates',
+        databaseCategories: ['plex_config', 'plex'],
+        alwaysRender: true,
+        icon: 'Play',
+      },
+      {
+        id: 'metadata',
+        name: 'Metadata',
+        description: 'TMDB, OMDb, Fanart.tv, Trakt and AI summaries',
+        databaseCategories: ['api_keys', 'api_config', 'external_apis'],
+        icon: 'Film',
+      },
+    ],
+  },
+  {
+    id: 'downloads',
+    name: 'Downloads',
+    description: 'Finding releases, choosing the right one, and downloading it',
+    icon: 'Download',
+    sections: [
+      {
+        id: 'indexer',
+        name: 'Indexer',
+        description: 'Jackett connection and search filters',
+        databaseCategories: ['torrent_config'],
+        icon: 'Search',
+      },
+      {
+        id: 'release_rules',
+        name: 'Release rules',
+        description: 'Size ranges, scoring and automatic selection',
         databaseCategories: ['torrents'],
-        icon: 'Settings'
+        icon: 'Settings',
       },
       {
-        id: 'torrent_availability',
-        name: 'Torrent Availability Checker',
-        description: 'Automatic torrent availability checking configuration',
+        id: 'source_checks',
+        name: 'Automatic source checks',
+        description: 'Periodically look for releases of pending requests',
         databaseCategories: ['workflow_config'],
-        icon: 'Clock'
+        icon: 'Clock',
       },
       {
-        id: 'cache_management',
-        name: 'Cache Management',
-        description: 'Cache configuration and management',
-        databaseCategories: ['cache_config'],
-        icon: 'HardDrive'
+        id: 'download_client',
+        name: 'Download client',
+        description: 'put.io and the library processor',
+        databaseCategories: ['putio_config'],
+        icon: 'HardDrive',
+      },
+    ],
+  },
+  {
+    id: 'discover',
+    name: 'Discover',
+    description: 'What people see when they browse',
+    icon: 'Film',
+    sections: [
+      {
+        id: 'shelves',
+        name: 'Home and Discover shelves',
+        description: 'Which shelves show, their order and their titles',
+        databaseCategories: ['ui_features', 'homepage', 'section_config'],
+        icon: 'ToggleLeft',
       },
       {
-        id: 'scheduler',
-        name: 'Plex Detection Scheduler',
-        description: 'Detects content on Plex, auto-updates statuses, archives old requests, and processes notifications',
-        databaseCategories: ['scheduler', 'system'],
-        icon: 'Clock'
-      }
-    ]
+        id: 'collections',
+        name: 'Collections',
+        description: 'Curated movie and TV collections',
+        databaseCategories: ['curated_lists', 'features'],
+        icon: 'List',
+      },
+      {
+        id: 'content_filters',
+        name: 'Content filters',
+        description: 'Adult content, foreign-language thresholds and blocked titles',
+        databaseCategories: ['content_filtering'],
+        icon: 'Shield',
+      },
+      {
+        id: 'playback',
+        name: 'Playback',
+        description: 'Watch Plex titles inside the app',
+        databaseCategories: ['streaming'],
+        icon: 'PlayCircle',
+      },
+    ],
   },
   {
     id: 'notifications',
     name: 'Notifications',
-    description: 'Email, push notifications, and notification templates',
-    color: 'green',
+    description: 'Email, push, message templates and the newsletter',
     icon: 'Mail',
     sections: [
       {
-        id: 'email_notifications',
-        name: 'Email Notifications',
-        description: 'Email provider configuration and notification settings',
+        id: 'events',
+        name: 'What gets sent',
+        description: 'Which events send email or push, and when',
+        databaseCategories: [],
+        keys: [
+          'email_notify_user_on_request', 'email_notify_user_on_available',
+          'email_notify_admin_on_request', 'email_notify_admin_on_torrent_available',
+          'push_notification_user_request', 'push_notification_movie_available',
+          'push_notification_admin_request', 'push_notification_torrent_available',
+          'email_delivery_user_request', 'email_delivery_movie_available', 'email_delivery_admin_request',
+        ],
+        alwaysRender: true,
+        icon: 'Bell',
+      },
+      {
+        id: 'email',
+        name: 'Email',
+        description: 'Email provider and sender',
         databaseCategories: ['email_config'],
-        icon: 'Mail'
+        icon: 'Mail',
       },
       {
-        id: 'push_notifications',
-        name: 'Push Notifications',
-        description: 'Web push notification configuration',
+        id: 'push',
+        name: 'Push',
+        description: 'Push to browsers and the iOS app',
         databaseCategories: ['push'],
-        icon: 'Smartphone'
+        alwaysRender: true,
+        icon: 'Smartphone',
       },
       {
-        id: 'notification_templates',
-        name: 'Notification Templates',
-        description: 'Email and push notification message templates',
+        id: 'templates',
+        name: 'Message templates',
+        description: 'The wording of email and push messages',
         databaseCategories: ['email'],
-        icon: 'FileText'
+        alwaysRender: true,
+        icon: 'FileText',
       },
       {
         id: 'newsletter',
         name: 'Newsletter',
-        description: 'Periodic email newsletter to Plex users featuring recently added content',
+        description: 'A periodic email of recently added titles',
         databaseCategories: ['newsletter'],
-        icon: 'Mail'
-      }
-    ]
+        icon: 'Mail',
+      },
+    ],
   },
   {
-    id: 'security_system',
-    name: 'Security & System',
-    description: 'Security, audit logging, storage, and system settings',
-    color: 'red',
+    id: 'system',
+    name: 'System',
+    description: 'Background jobs, storage, caching and diagnostics',
     icon: 'Shield',
     sections: [
       {
-        id: 'security_audit',
-        name: 'Security & Audit Logging',
-        description: 'Audit logging and security settings',
+        id: 'background_jobs',
+        name: 'Background jobs',
+        description: 'The timer that checks requests, archives, sends queued email and more',
+        databaseCategories: ['scheduler'],
+        alwaysRender: true,
+        icon: 'Clock',
+      },
+      {
+        id: 'storage',
+        name: 'Storage',
+        description: 'Media folder monitoring, capacity and deletion scoring',
+        databaseCategories: ['nas_config', 'storage', 'storage_management'],
+        icon: 'HardDrive',
+      },
+      {
+        id: 'cache',
+        name: 'Cache',
+        description: 'Cached metadata and how long it is kept',
+        databaseCategories: ['cache_config'],
+        alwaysRender: true,
+        icon: 'HardDrive',
+      },
+      {
+        id: 'audit_log',
+        name: 'Audit log',
+        description: 'Recording what users do, and for how long',
         databaseCategories: ['audit_config'],
-        icon: 'Shield'
+        icon: 'Shield',
       },
       {
-        id: 'login_security',
-        name: 'Login & Security',
-        description: 'Login page and authentication settings',
-        databaseCategories: ['login_security'],
-        icon: 'Shield'
-      },
-      {
-        id: 'monitoring',
-        name: 'Error Monitoring',
-        description: 'Sentry error tracking and performance monitoring configuration',
+        id: 'advanced',
+        name: 'Advanced',
+        description: 'Error monitoring with Sentry',
         databaseCategories: ['monitoring'],
-        icon: 'AlertTriangle'
+        alwaysRender: true,
+        icon: 'AlertTriangle',
       },
-      {
-        id: 'storage_management',
-        name: 'Storage Management',
-        description: 'Storage deletion scoring and management',
-        databaseCategories: ['storage_management', 'storage'],
-        icon: 'HardDrive'
-      },
-      {
-        id: 'nas_config',
-        name: 'NAS Configuration',
-        description: 'Network-attached storage monitoring and configuration',
-        databaseCategories: ['nas_config'],
-        icon: 'HardDrive'
-      },
-      {
-        id: 'cache_config',
-        name: 'Cache Configuration',
-        description: 'Application cache settings',
-        databaseCategories: ['cache_config', 'general'],
-        icon: 'HardDrive'
-      }
-    ]
-  }
+    ],
+  },
 ];
 
 /**
- * Helper function to get category by ID
+ * Pre-reorganization URLs (`/settings/<category>/<section>`), kept so old
+ * links, bookmarks and the setup wizard's prompts still land somewhere.
  */
-export const getCategoryById = (id: CategoryId): Category | undefined => {
-  return categories.find(cat => cat.id === id);
+export const LEGACY_SECTION_ROUTES: Record<string, { category: CategoryId; section: SectionId }> = {
+  homepage_management: { category: 'discover', section: 'shelves' },
+  feature_flags: { category: 'discover', section: 'shelves' },
+  curated_lists: { category: 'discover', section: 'collections' },
+  content_filtering: { category: 'discover', section: 'content_filters' },
+  in_app_streaming: { category: 'discover', section: 'playback' },
+  plex_server: { category: 'connections', section: 'plex' },
+  plex_sync: { category: 'connections', section: 'plex' },
+  jackett: { category: 'downloads', section: 'indexer' },
+  putio: { category: 'downloads', section: 'download_client' },
+  external_apis: { category: 'connections', section: 'metadata' },
+  torrent_scoring: { category: 'downloads', section: 'release_rules' },
+  torrent_availability: { category: 'downloads', section: 'source_checks' },
+  cache_management: { category: 'system', section: 'cache' },
+  cache_config: { category: 'system', section: 'cache' },
+  scheduler: { category: 'system', section: 'background_jobs' },
+  email_notifications: { category: 'notifications', section: 'email' },
+  push_notifications: { category: 'notifications', section: 'push' },
+  notification_templates: { category: 'notifications', section: 'templates' },
+  security_audit: { category: 'system', section: 'audit_log' },
+  login_security: { category: 'general', section: 'server' },
+  monitoring: { category: 'system', section: 'advanced' },
+  storage_management: { category: 'system', section: 'storage' },
+  nas_config: { category: 'system', section: 'storage' },
 };
 
-/**
- * Helper function to get section by ID
- */
+/** The settings URL for a page. */
+export const sectionPath = (category: CategoryId, section: SectionId): string =>
+  `/settings/${category}/${section}`;
+
+export const getCategoryById = (id: CategoryId): Category | undefined =>
+  categories.find(cat => cat.id === id);
+
 export const getSectionById = (sectionId: SectionId): Section | undefined => {
   for (const category of categories) {
     const section = category.sections.find(s => s.id === sectionId);
@@ -297,16 +338,19 @@ export const getSectionById = (sectionId: SectionId): Section | undefined => {
   return undefined;
 };
 
-/**
- * Helper function to get category for a section
- */
-export const getCategoryForSection = (sectionId: SectionId): Category | undefined => {
-  return categories.find(cat => cat.sections.some(s => s.id === sectionId));
+export const getCategoryForSection = (sectionId: SectionId): Category | undefined =>
+  categories.find(cat => cat.sections.some(s => s.id === sectionId));
+
+/** The page that owns a setting: an explicit key claim first, then its stored category. */
+export const getSectionForSetting = (key: string, dbCategory: string): SectionId | undefined => {
+  for (const category of categories) {
+    for (const section of category.sections) {
+      if (section.keys?.includes(key)) return section.id;
+    }
+  }
+  return getSectionForDatabaseCategory(dbCategory);
 };
 
-/**
- * Helper function to map database category to new section
- */
 export const getSectionForDatabaseCategory = (dbCategory: string): SectionId | undefined => {
   for (const category of categories) {
     for (const section of category.sections) {
@@ -318,18 +362,8 @@ export const getSectionForDatabaseCategory = (dbCategory: string): SectionId | u
   return undefined;
 };
 
-/**
- * Helper function to get all database categories for a section
- */
-export const getDatabaseCategoriesForSection = (sectionId: SectionId): string[] => {
-  const section = getSectionById(sectionId);
-  return section?.databaseCategories || [];
-};
+export const getDatabaseCategoriesForSection = (sectionId: SectionId): string[] =>
+  getSectionById(sectionId)?.databaseCategories || [];
 
-/**
- * Helper function to check if a database category belongs to a section
- */
-export const isDatabaseCategoryInSection = (dbCategory: string, sectionId: SectionId): boolean => {
-  const section = getSectionById(sectionId);
-  return section?.databaseCategories.includes(dbCategory) || false;
-};
+export const isDatabaseCategoryInSection = (dbCategory: string, sectionId: SectionId): boolean =>
+  getSectionById(sectionId)?.databaseCategories.includes(dbCategory) || false;

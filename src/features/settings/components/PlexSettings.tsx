@@ -1,18 +1,27 @@
-import React, { useState } from 'react';
-import { Play } from '../../../shared/components/ui/icons';
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Play, Clock } from '../../../shared/components/ui/icons';
 import { Button } from '../../../shared/components/ui/Button';
 import { SettingsSection } from './SettingsSection';
 import { SettingField } from './SettingField';
 import { useSettingsTestConnection } from '../hooks/useSettingsTestConnection';
-import { SettingsSectionProps, AvailabilityStatus } from '../../../shared/types/settings';
+import { Setting, SettingsSectionProps, AvailabilityStatus } from '../../../shared/types/settings';
+import { SettingFieldList } from './SettingFieldList';
+import { apiClient } from '../../../shared/utils/apiClient';
+import type { SchedulerStatusResponse } from '../../../shared/utils/apiTypes';
+import { sectionPath } from '../config/categories';
+import { formatRelativeRun } from '../utils/formatRun';
 
-interface PlexSettingsProps extends SettingsSectionProps {
+interface PlexConnectionSettingsProps extends SettingsSectionProps {
   availabilityStatus: AvailabilityStatus | null;
   onTestConnection?: () => Promise<void>;
   formData?: Record<string, string>;
 }
 
-export const PlexSettings: React.FC<PlexSettingsProps> = ({
+const CONNECTION_KEYS = ['plex_server_url', 'plex_token', 'plex_public_url'];
+
+/** Plex page, part 1: which server, and is it reachable. */
+export const PlexConnectionSettings: React.FC<PlexConnectionSettingsProps> = ({
   settings,
   onSettingChange,
   loading,
@@ -23,12 +32,115 @@ export const PlexSettings: React.FC<PlexSettingsProps> = ({
   formData = {}
 }) => {
   const { testing, executeTest } = useSettingsTestConnection();
-  const [checkingAvailability, setCheckingAvailability] = useState(false);
-
   const handleTestConnection = () => onTestConnection && executeTest(onTestConnection);
+  const connected = availabilityStatus?.status === 'connected';
 
-  const handleCheckAvailability = async () => {
-    setCheckingAvailability(true);
+  return (
+    <SettingsSection
+      id="plex-connection"
+      title="Connection"
+      icon={<Play className="h-6 w-6 text-orange-400" />}
+      error={error}
+      success={success}
+      loading={loading}
+    >
+      <div className="space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3 className="text-base font-semibold text-white">Connection</h3>
+            <p className="text-sm text-gray-400 mt-1">The Plex Media Server Drovie reads your library from.</p>
+          </div>
+          {availabilityStatus && (
+            <span
+              className={`px-2 py-1 rounded text-xs font-medium border flex-shrink-0 ${
+                connected
+                  ? 'bg-green-900/50 text-green-300 border-green-600/30'
+                  : 'bg-red-900/50 text-red-300 border-red-600/30'
+              }`}
+            >
+              {connected ? 'Connected' : 'Not connected'}
+            </span>
+          )}
+        </div>
+        {availabilityStatus?.errorMessage && (
+          <p className="text-sm text-red-400">{availabilityStatus.errorMessage}</p>
+        )}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {settings
+            .filter(setting => CONNECTION_KEYS.includes(setting.key))
+            .sort((a, b) => CONNECTION_KEYS.indexOf(a.key) - CONNECTION_KEYS.indexOf(b.key))
+            .map((setting) => (
+              <SettingField
+                key={setting.id}
+                setting={setting}
+                value={formData[setting.key] !== undefined ? formData[setting.key] : (setting.value || '')}
+                onChange={(value) => onSettingChange(setting.key, value)}
+                disabled={loading}
+              />
+            ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            onClick={handleTestConnection}
+            disabled={testing || loading}
+            variant="secondary"
+            size="sm"
+          >
+            {testing ? 'Testing...' : 'Test connection'}
+          </Button>
+          <p className="text-xs text-gray-400">
+            Use your server&apos;s local address, for example http://192.168.1.100:32400. Save before testing.
+          </p>
+        </div>
+      </div>
+    </SettingsSection>
+  );
+};
+
+PlexConnectionSettings.displayName = 'PlexConnectionSettings';
+
+/** Tuning for the availability checks; shown under Advanced. */
+const CHECK_TUNING_KEYS = ['plex_availability_batch_size'];
+
+interface PlexRequestChecksProps {
+  /** The Plex page's settings rows, for the tuning fields. */
+  settings?: Setting[];
+  formData: Record<string, string>;
+  onSettingChange: (key: string, value: string) => void;
+  availabilityStatus: AvailabilityStatus | null;
+  loading?: boolean;
+}
+
+/**
+ * Plex page, part 3: checking whether requested titles have arrived on Plex.
+ *
+ * The checks run on the Background jobs timer (`plex_auto_detection` and
+ * `plex_detection_interval_minutes`), which also runs archiving, the email
+ * queue, curated-list sync and the newsletter. So the switch and interval are
+ * shown here read-only, with a link, rather than duplicated.
+ */
+export const PlexRequestChecks: React.FC<PlexRequestChecksProps> = ({
+  settings = [],
+  formData,
+  onSettingChange,
+  availabilityStatus,
+  loading = false
+}) => {
+  const [jobs, setJobs] = useState<SchedulerStatusResponse | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiClient.getSchedulerStatus()
+      .then(status => { if (!cancelled) setJobs(status); })
+      .catch(() => { /* status is informational; the page still works without it */ });
+    return () => { cancelled = true; };
+  }, []);
+
+  const checkNow = async () => {
+    setChecking(true);
+    setResult(null);
     try {
       const response = await fetch('/api/plex/check-availability', {
         method: 'POST',
@@ -37,204 +149,91 @@ export const PlexSettings: React.FC<PlexSettingsProps> = ({
           'Content-Type': 'application/json'
         }
       });
-
       if (!response.ok) {
-        throw new Error(`Failed to trigger Plex availability check: ${response.status}`);
+        throw new Error(`The check failed (HTTP ${response.status})`);
       }
-
       const data = await response.json();
-      console.log('✅ Plex availability check completed:', data.message);
-      
-      // Show success message with results
-      alert(`🔄 Plex availability check completed!\n\n${data.message}\n\nThis scanned all pending movie requests against your Plex Media Server and updated their status automatically.`);
-      
-    } catch (error) {
-      console.error('❌ Failed to start Plex availability check:', error);
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
-      alert(`❌ Failed to start Plex availability check:\n\n${errorMessage}\n\nPlease ensure your Plex server is properly configured and try again.`);
+      setResult({ ok: true, message: data.message || 'Check finished.' });
+    } catch (err) {
+      setResult({ ok: false, message: err instanceof Error ? err.message : 'The check failed' });
     } finally {
-      setCheckingAvailability(false);
+      setChecking(false);
     }
   };
 
-  const actions = null;
+  const schedule = (() => {
+    if (!jobs) return null;
+    if (!jobs.isEnabled) return 'Background jobs are off, so requests are only checked when you press Check now.';
+    const parts = [`Runs every ${jobs.intervalMinutes} min with Background jobs`];
+    if (jobs.nextRunAt) parts.push(`next ${formatRelativeRun(jobs.nextRunAt)}`);
+    return `${parts.join(', ')}.`;
+  })();
 
   return (
-    <SettingsSection
-      id="plex"
-      title="Plex Server"
-      icon={<Play className="h-6 w-6 text-orange-400" />}
-      description="Configure connection to your Plex Media Server"
-      actions={actions}
-      error={error}
-      success={success}
-      loading={loading}
-    >
-      <div className="space-y-6">
-        {/* Plex Status Display */}
-        {availabilityStatus && (
-          <div className="p-4 bg-plex-gray/50 rounded-lg border border-plex-gray-light">
-            <div className="flex items-center justify-between mb-2">
-              <h4 className="text-sm font-medium text-white">Connection Status</h4>
-              <div className={`px-2 py-1 rounded text-xs font-medium ${
-                availabilityStatus.status === 'connected' 
-                  ? 'bg-green-900/50 text-green-300 border border-green-600/30' 
-                  : 'bg-red-900/50 text-red-300 border border-red-600/30'
-              }`}>
-                {availabilityStatus.status === 'connected' ? 'Connected' : 'Disconnected'}
-              </div>
-            </div>
-            {availabilityStatus.lastChecked ? (
-              <p className="text-xs text-gray-400">
-                Last availability check: {new Date(availabilityStatus.lastChecked).toLocaleString()}
-              </p>
-            ) : (
-              <p className="text-xs text-gray-400">
-                No availability check run yet - Click "Check Availability" to scan your library
-              </p>
-            )}
-            {availabilityStatus.errorMessage && (
-              <p className="text-xs text-red-400 mt-1">{availabilityStatus.errorMessage}</p>
-            )}
-          </div>
-        )}
+    <div className="p-6 bg-plex-dark border border-plex-gray-light rounded-lg space-y-4" id="plex-request-checks">
+      <div>
+        <h3 className="text-base font-semibold text-white">Request checks</h3>
+        <p className="text-sm text-gray-400 mt-1">
+          Marks requests available once the title shows up on Plex, and sends the &quot;now available&quot; notifications.
+        </p>
+      </div>
 
-        {/* Consolidated Plex Settings */}
-        <div className="space-y-6">
-          {/* Connection Settings */}
-          <div className="space-y-4">
-            <h4 className="text-sm font-medium text-white border-b border-gray-700 pb-2">Connection Settings</h4>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {settings.filter(setting => 
-                ['plex_server_url', 'plex_token', 'plex_public_url'].includes(setting.key)
-              ).map((setting) => (
-                <SettingField
-                  key={setting.id}
-                  setting={setting}
-                  value={formData[setting.key] !== undefined ? formData[setting.key] : (setting.value || '')}
-                  onChange={(value) => onSettingChange(setting.key, value)}
-                  disabled={loading}
-                />
-              ))}
-            </div>
-          </div>
-
-          {/* Monitoring Settings */}
-          <div className="space-y-4">
-            <h4 className="text-sm font-medium text-white border-b border-gray-700 pb-2">Monitoring Settings</h4>
-            
-            {/* Unified Enable Toggle */}
-            <div className="space-y-4">
-              <div className="flex items-center space-x-3">
-                <input
-                  type="checkbox"
-                  id="plex_monitoring_enabled"
-                  checked={formData['plex_auto_detection'] === 'true'}
-                  onChange={(e) => onSettingChange('plex_auto_detection', e.target.checked ? 'true' : 'false')}
-                  className="w-4 h-4 text-orange-600 bg-gray-700 border-gray-600 rounded focus:ring-orange-500"
-                />
-                <label htmlFor="plex_monitoring_enabled" className="text-sm font-medium text-gray-300">
-                  Enable Plex Monitoring
-                </label>
-              </div>
-              <p className="text-xs text-gray-500 ml-7">
-                Automatically detect movie availability changes on your Plex server
-              </p>
-
-              {/* Reverse Checking Sub-option */}
-              {formData['plex_auto_detection'] === 'true' && (
-                <div className="ml-7 space-y-2">
-                  <div className="flex items-center space-x-3">
-                    <input
-                      type="checkbox"
-                      id="plex_reverse_check"
-                      checked={formData['plex_reverse_check_enabled'] === 'true'}
-                      onChange={(e) => onSettingChange('plex_reverse_check_enabled', e.target.checked ? 'true' : 'false')}
-                      className="w-4 h-4 text-orange-600 bg-gray-700 border-gray-600 rounded focus:ring-orange-500"
-                    />
-                    <label htmlFor="plex_reverse_check" className="text-sm text-gray-400">
-                      Include reverse checking
-                    </label>
-                  </div>
-                  <p className="text-xs text-gray-500 ml-7">
-                    Also detect when movies are removed from Plex
-                  </p>
-                </div>
-              )}
-            </div>
-
-            {/* Monitoring Interval */}
-            {formData['plex_auto_detection'] === 'true' && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {settings.filter(setting => 
-                  setting.key === 'plex_detection_interval_minutes'
-                ).map((setting) => (
-                  <SettingField
-                    key={setting.id}
-                    setting={setting}
-                    value={formData[setting.key] !== undefined ? formData[setting.key] : (setting.value || '')}
-                    onChange={(value) => onSettingChange(setting.key, value)}
-                    disabled={loading}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Auto-archive Setting */}
-          <div className="space-y-4">
-            <h4 className="text-sm font-medium text-white border-b border-gray-700 pb-2">Archive Settings</h4>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {settings.filter(setting => 
-                setting.key === 'auto_archive_after_hours'
-              ).map((setting) => (
-                <SettingField
-                  key={setting.id}
-                  setting={setting}
-                  value={formData[setting.key] !== undefined ? formData[setting.key] : (setting.value || '')}
-                  onChange={(value) => onSettingChange(setting.key, value)}
-                  disabled={loading}
-                />
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Plex Configuration Tips */}
-        <div className="p-4 bg-blue-900/20 border border-blue-600/30 rounded-lg">
-          <h4 className="text-sm font-medium text-blue-300 mb-2">Configuration Tips</h4>
-          <ul className="text-xs text-blue-200 space-y-1">
-            <li>• Use your Plex server's local IP address (e.g., http://192.168.1.100:32400)</li>
-            <li>• Generate a Plex token from your account settings</li>
-            <li>• Ensure the Plex server is accessible from this application</li>
-            <li>• Test the connection after saving changes</li>
-            <li>• Enable monitoring to automatically track movie availability changes</li>
-            <li>• Reverse checking detects when movies are removed from your Plex library</li>
-            <li>• Use "Check Availability" to manually scan all requests against your Plex Media Server</li>
-          </ul>
-        </div>
-
-        {/* Action Buttons */}
-        <div className="flex justify-center space-x-4">
-          <Button
-            onClick={handleTestConnection}
-            disabled={testing || loading}
-            variant="secondary"
-            size="sm"
+      <div className="flex items-start gap-2 text-sm text-gray-300">
+        <Clock className="h-4 w-4 mt-0.5 flex-shrink-0 text-gray-400" />
+        <div>
+          {schedule && <p>{schedule}</p>}
+          {availabilityStatus?.lastChecked && (
+            <p className="text-gray-400">Last check {formatRelativeRun(availabilityStatus.lastChecked)}.</p>
+          )}
+          <Link
+            to={sectionPath('system', 'background_jobs')}
+            className="text-plex-orange hover:underline"
           >
-            {testing ? 'Testing...' : 'Test Connection'}
-          </Button>
-          
-          <Button
-            onClick={handleCheckAvailability}
-            disabled={checkingAvailability || loading}
-            variant="secondary"
-            size="sm"
-          >
-            {checkingAvailability ? 'Checking...' : 'Check Availability'}
-          </Button>
+            Change the schedule in Background jobs
+          </Link>
         </div>
       </div>
-    </SettingsSection>
+
+      <div id="setting-plex_reverse_check_enabled" className="scroll-mt-28 rounded-md space-y-1">
+        <div className="flex items-center gap-3">
+          <input
+            type="checkbox"
+            id="plex_reverse_check"
+            checked={formData['plex_reverse_check_enabled'] === 'true'}
+            onChange={(e) => onSettingChange('plex_reverse_check_enabled', e.target.checked ? 'true' : 'false')}
+            disabled={loading}
+            className="w-4 h-4 text-orange-600 bg-gray-700 border-gray-600 rounded focus:ring-orange-500"
+          />
+          <label htmlFor="plex_reverse_check" className="text-sm font-medium text-gray-300">
+            Detect removals
+          </label>
+        </div>
+        <p className="text-xs text-gray-500 ml-7">
+          Also notice when an available title is removed from Plex.
+        </p>
+      </div>
+
+      <SettingFieldList
+        settings={CHECK_TUNING_KEYS
+          .map(key => settings.find(s => s.key === key))
+          .filter((s): s is Setting => !!s)}
+        formData={formData}
+        onSettingChange={onSettingChange}
+        disabled={loading}
+      />
+
+      <div className="flex flex-wrap items-center gap-3">
+        <Button onClick={checkNow} disabled={checking || loading} variant="secondary" size="sm">
+          {checking ? 'Checking...' : 'Check now'}
+        </Button>
+        {result && (
+          <p className={`text-sm ${result.ok ? 'text-green-400' : 'text-red-400'}`} role="status">
+            {result.message}
+          </p>
+        )}
+      </div>
+    </div>
   );
 };
+
+PlexRequestChecks.displayName = 'PlexRequestChecks';

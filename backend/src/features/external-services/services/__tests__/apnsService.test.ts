@@ -309,3 +309,46 @@ describe('describeApnsError', () => {
     expect(describeApnsError(err)).toBe('loop');
   });
 });
+
+describe('apnsService.getStatus', () => {
+  beforeEach(() => {
+    (pool.query as jest.Mock).mockReset();
+    process.env.APNS_TEAM_ID = 'TEST_TEAM';
+    process.env.APNS_BUNDLE_ID = 'com.plexdrop.mobile';
+    process.env.APNS_KEY_ID_PROD = 'KEYID';
+    process.env.APNS_KEY_P8_PROD = '-----FAKE-----';
+    delete process.env.APNS_KEY_ID_DEV;
+    delete process.env.APNS_KEY_P8_DEV;
+  });
+
+  it('reports production live, sandbox off, and device counts — never key values', async () => {
+    await apnsService.initialize();
+    (pool.query as jest.Mock).mockResolvedValueOnce({
+      rows: [{ total: 3, production: 2, sandbox: 1, active: 2 }],
+    });
+
+    const status = await apnsService.getStatus();
+
+    expect(status).toEqual({
+      ready: true,
+      bundleId: 'com.plexdrop.mobile',
+      sandbox: false,
+      production: true,
+      missing: [],
+      devices: { total: 3, production: 2, sandbox: 1, active: 2 },
+    });
+    expect(JSON.stringify(status)).not.toContain('FAKE');
+    expect(JSON.stringify(status)).not.toContain('KEYID');
+  });
+
+  it('names the missing env vars and survives a failed count', async () => {
+    (pool.query as jest.Mock).mockRejectedValueOnce(new Error('db down'));
+
+    const status = await apnsService.getStatus({} as NodeJS.ProcessEnv);
+
+    expect(status.missing).toEqual(
+      expect.arrayContaining(['APNS_TEAM_ID', 'APNS_BUNDLE_ID'])
+    );
+    expect(status.devices).toEqual({ total: 0, production: 0, sandbox: 0, active: 0 });
+  });
+});

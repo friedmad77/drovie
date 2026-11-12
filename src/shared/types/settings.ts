@@ -52,6 +52,4 @@ export interface SettingsSectionProps {
   error?: string | null;
   success?: string | null;
   formData?: { [key: string]: string };
-  onSave?: () => Promise<void>;
-  saving?: boolean;
 }
