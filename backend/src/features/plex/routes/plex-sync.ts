@@ -67,8 +67,8 @@ router.put('/settings', authenticateToken, requireAdmin, async (req, res) => {
     await settingsService.updateSetting('plex_sync_enabled', enabled.toString());
     await settingsService.updateSetting('plex_sync_interval_minutes', intervalMinutes.toString());
 
-    // Restart service with new settings
-    await plexSyncService.startWithSettings(enabled, intervalMinutes);
+    // Start, stop or re-arm the running timer to match
+    await plexSyncService.applySettings(enabled, intervalMinutes);
 
     res.json({ 
       message: 'Plex sync settings updated successfully',

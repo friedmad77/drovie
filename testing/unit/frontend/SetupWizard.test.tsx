@@ -215,6 +215,54 @@ describe('SetupWizard', () => {
       });
     });
 
+    it('fills in the bundled Jackett and lets the server supply its key', async () => {
+      const { calls, onDone } = renderStep({
+        'GET /integrations': () => ({ body: integrations }),
+        'GET /jackett/bundled': () => ({ body: { found: true, url: 'http://jackett:9117', apiKeyFound: true, indexerCount: 0, uiPort: 9117 } }),
+        'POST /integrations': () => ({ body: { ...integrations, jackett: { url: 'http://jackett:9117', apiKeyConfigured: true } } }),
+      });
+
+      expect(await screen.findByText('Bundled Jackett found')).toBeInTheDocument();
+      expect(screen.getByLabelText('Use Jackett')).toBeChecked();
+      expect(screen.getByLabelText('Use the bundled Jackett')).toBeChecked();
+      expect(screen.queryByLabelText('Jackett API key')).not.toBeInTheDocument();
+      expect(screen.getByText(/no indexers yet/)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
+
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith(['Jackett']));
+      const body = calls.find(c => c.method === 'POST')?.body as Record<string, unknown>;
+      expect(body.useBundledJackett).toBe(true);
+      expect(body).not.toHaveProperty('jackettApiKey');
+      expect(body).not.toHaveProperty('jackettUrl');
+    });
+
+    it('asks for the key when the bundled Jackett is running but its key cannot be read', async () => {
+      renderStep({
+        'GET /integrations': () => ({ body: integrations }),
+        'GET /jackett/bundled': () => ({ body: { found: true, url: 'http://jackett:9117', apiKeyFound: false, indexerCount: null, uiPort: 9117 } }),
+      });
+
+      await screen.findByText('Plex library sync');
+      fireEvent.click(screen.getByLabelText('Use Jackett'));
+
+      expect(await screen.findByText(/API key could not be read/)).toBeInTheDocument();
+      expect(screen.getByLabelText('Jackett API key')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Use the bundled Jackett')).not.toBeInTheDocument();
+    });
+
+    it('leaves a different, already configured Jackett alone', async () => {
+      const own = { ...integrations, jackett: { url: 'http://192.168.1.5:9117', apiKeyConfigured: true } };
+      renderStep({
+        'GET /integrations': () => ({ body: own }),
+        'GET /jackett/bundled': () => ({ body: { found: true, url: 'http://jackett:9117', apiKeyFound: true, indexerCount: 3, uiPort: 9117 } }),
+      });
+
+      expect(await screen.findByText('Bundled Jackett found')).toBeInTheDocument();
+      expect(screen.getByLabelText('Use the bundled Jackett')).not.toBeChecked();
+      expect(screen.getByLabelText('Jackett API key')).toBeInTheDocument();
+    });
+
     it('skips without saving anything', async () => {
       const { calls, onDone, onSkip } = renderStep({ 'GET /integrations': () => ({ body: integrations }) });
 
@@ -224,6 +272,73 @@ describe('SetupWizard', () => {
       expect(onSkip).toHaveBeenCalledTimes(1);
       expect(onDone).not.toHaveBeenCalled();
       expect(calls.some(c => c.method === 'POST')).toBe(false);
+    });
+
+    const storageOff = {
+      enabled: false, moviesPath: '/media/Movies', tvPath: '/media/TV', capacityGb: null, detectedCapacityGb: null,
+      checks: [
+        { library: 'movies', path: '/media/Movies', ok: false, problem: "/media/Movies doesn't exist in the container." },
+        { library: 'tv', path: '/media/TV', ok: false, problem: "/media/TV doesn't exist in the container." },
+      ],
+    };
+
+    it('explains the media mount, checks the folders, and turns storage monitoring on', async () => {
+      const okChecks = [
+        { library: 'movies', path: '/data/Movies', ok: true, problem: null },
+        { library: 'tv', path: '/data/TV', ok: true, problem: null },
+      ];
+      const { calls, onDone } = renderStep({
+        'GET /integrations': () => ({ body: integrations }),
+        'GET /storage': () => ({ body: storageOff }),
+        'POST /storage/check': () => ({ body: { checks: okChecks } }),
+        'POST /storage': () => ({ body: { ...storageOff, enabled: true, moviesPath: '/data/Movies', tvPath: '/data/TV', checks: okChecks } }),
+        'POST /integrations': () => ({ body: integrations }),
+      });
+
+      fireEvent.click(await screen.findByLabelText('Monitor NAS storage'));
+      expect(screen.getByText("/media/TV doesn't exist in the container.")).toBeInTheDocument();
+      expect(screen.getAllByText(/\/path\/to\/media:\/media:ro/).length).toBeGreaterThan(0);
+
+      fireEvent.change(screen.getByLabelText('Movies folder'), { target: { value: '/data/Movies' } });
+      fireEvent.change(screen.getByLabelText('TV folder'), { target: { value: '/data/TV' } });
+      fireEvent.change(screen.getByLabelText('Drive size in GB'), { target: { value: '8000' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Check folders' }));
+      expect(await screen.findByText('Found /data/Movies')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
+
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith(['NAS storage monitoring']));
+      expect(calls.find(c => c.method === 'POST' && c.path === '/storage')?.body).toEqual({
+        enabled: true, moviesPath: '/data/Movies', tvPath: '/data/TV', capacityGb: 8000,
+      });
+    });
+
+    it('leaves storage alone when it was off and stays off', async () => {
+      const { calls, onDone } = renderStep({
+        'GET /integrations': () => ({ body: integrations }),
+        'GET /storage': () => ({ body: storageOff }),
+        'POST /integrations': () => ({ body: integrations }),
+      });
+
+      await screen.findByLabelText('Monitor NAS storage');
+      fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
+
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith([]));
+      expect(calls.some(c => c.path === '/storage' && c.method === 'POST')).toBe(false);
+    });
+
+    it("shows the server's error when a folder is missing", async () => {
+      const { onDone } = renderStep({
+        'GET /integrations': () => ({ body: integrations }),
+        'GET /storage': () => ({ body: storageOff }),
+        'POST /storage': () => ({ status: 400, body: { error: "/media/TV doesn't exist in the container. Mount your media folder." } }),
+      });
+
+      fireEvent.click(await screen.findByLabelText('Monitor NAS storage'));
+      fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(/Mount your media folder/);
+      expect(onDone).not.toHaveBeenCalled();
     });
 
     it('blocks a sync interval under 15 minutes', async () => {

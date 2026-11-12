@@ -18,6 +18,10 @@ import tasteSummaryService from '../../personalization/services/tasteSummaryServ
 import forYouAggregator from '../../personalization/services/forYouAggregator';
 import { backdropUrl } from '../../../shared/tmdb/imageUrls';
 import { defaultAppUrl } from '../../../shared/utils/basePath';
+import { getPlexSyncService } from '../../plex/services/plexSyncService';
+
+/** Keys the running Plex sync timer is armed from; saving one re-applies them. */
+const PLEX_SYNC_TIMER_KEYS = new Set(['plex_sync_enabled', 'plex_sync_interval_minutes']);
 
 const logger = createServiceLogger('Settings');
 const router = Router();
@@ -362,6 +366,9 @@ router.put('/:key', authenticateToken, requireAdmin, async (req: AuthenticatedRe
     if (isNotabilityKey && notabilityValueChanged) {
       await invalidateForeignFilteredCaches();
     }
+    if (PLEX_SYNC_TIMER_KEYS.has(key)) {
+      await getPlexSyncService(pool).applyStoredSettings();
+    }
     if (key === 'anthropic_api_key') {
       // Invalidate the in-memory client/key cache so the new value takes
       // effect on the next signal write instead of waiting on the 5-min TTL.
@@ -435,6 +442,9 @@ router.put('/', authenticateToken, requireAdmin, async (req: AuthenticatedReques
     // Clear cache for all updated settings (configHelper caches threshold values)
     updates.forEach(update => configHelper.clearCache(update.key));
     if (notabilityValueChanged) await invalidateForeignFilteredCaches();
+    if (filteredUpdates.some(update => PLEX_SYNC_TIMER_KEYS.has(update.key))) {
+      await getPlexSyncService(pool).applyStoredSettings();
+    }
 
     // Mask sensitive values in response
     const maskedSettings = updatedSettings.map(setting => ({

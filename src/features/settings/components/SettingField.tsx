@@ -3,6 +3,7 @@ import { Input } from '../../../shared/components/ui/Input';
 import { Toggle } from '../../../shared/components/ui/Toggle';
 import { Eye, EyeOff } from '../../../shared/components/ui/icons';
 import { Setting } from '../../../shared/types/settings';
+import { settingLabel } from '../utils/settingLabel';
 
 interface SettingFieldProps {
   setting: Setting;
@@ -68,7 +69,7 @@ export const SettingField: React.FC<SettingFieldProps> = ({
         <div className="flex items-center justify-between">
           <div>
             <label className="block text-sm font-medium text-white">
-              {setting.key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}
+              {settingLabel(setting.key)}
             </label>
             {setting.description && (
               <p className="text-xs text-gray-400 mt-1">{setting.description}</p>
@@ -92,7 +93,7 @@ export const SettingField: React.FC<SettingFieldProps> = ({
       <div className="space-y-2">
         <div className="flex items-center justify-between">
           <label className="block text-sm font-medium text-white">
-            {setting.key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}
+            {settingLabel(setting.key)}
           </label>
           <span className="text-sm font-semibold text-white">{numValue}%</span>
         </div>
@@ -134,7 +135,7 @@ export const SettingField: React.FC<SettingFieldProps> = ({
     return (
       <div className="space-y-2">
         <label className="block text-sm font-medium text-white">
-          {setting.key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}
+          {settingLabel(setting.key)}
         </label>
         {setting.description && (
           <p className="text-xs text-gray-400">{setting.description}</p>
@@ -162,7 +163,7 @@ export const SettingField: React.FC<SettingFieldProps> = ({
     return (
       <div className="space-y-2">
         <label className="block text-sm font-medium text-white">
-          {setting.key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}
+          {settingLabel(setting.key)}
         </label>
         {setting.description && (
           <p className="text-xs text-gray-400">{setting.description}</p>
@@ -188,7 +189,7 @@ export const SettingField: React.FC<SettingFieldProps> = ({
   return (
     <div className="space-y-2">
       <label className="block text-sm font-medium text-white">
-        {setting.key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}
+        {settingLabel(setting.key)}
       </label>
       {setting.description && (
         <p className="text-xs text-gray-400">{setting.description}</p>
