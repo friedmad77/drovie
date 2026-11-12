@@ -21,8 +21,10 @@ app refuses to start (the logs say which migration failed).
   change it.
 - `edge`: built from the main branch on every change. Expect rough edges.
 
-Read the release notes before moving between minor versions while Drovie is
-pre-1.0.
+While Drovie is pre-1.0, a patch release (`0.3.0` → `0.3.1`) only fixes
+things. A minor release (`0.3.1` → `0.4.0`) can change setup, settings or the
+compose file, so read its release notes before you pull it. See
+[Releasing](../releasing.md) for how versions are chosen.
 
 ## Rolling back
 
