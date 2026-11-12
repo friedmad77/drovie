@@ -3,6 +3,8 @@ import { authenticateToken, requireAdmin, AuthenticatedRequest } from '../../../
 import { setupService, SetupError } from '../services/setupService';
 import { isSetupCompleted } from '../services/ownerService';
 import { addReminder, isReminderItem } from '../services/setupReminderService';
+import { detectBundledJackett } from '../services/bundledJackettService';
+import { storageSetupService } from '../services/storageSetupService';
 import { createServiceLogger } from '../../../utils/logger';
 
 const logger = createServiceLogger('SetupRoutes');
@@ -119,6 +121,45 @@ router.post('/integrations', ...ownerOnly, async (req: AuthenticatedRequest, res
     res.json(await setupService.saveIntegrations(body));
   } catch (error) {
     sendError(res, error, 'Failed to save integrations');
+  }
+});
+
+/** Is the optional Jackett container running? Never returns its API key. */
+router.get('/jackett/bundled', ...ownerOnly, async (_req: AuthenticatedRequest, res: Response) => {
+  try {
+    res.json(await detectBundledJackett());
+  } catch (error) {
+    sendError(res, error, 'Failed to look for the bundled Jackett');
+  }
+});
+
+/** The NAS Storage page: are the media folders mounted into the container? */
+router.get('/storage', ...ownerOnly, async (_req: AuthenticatedRequest, res: Response) => {
+  try {
+    res.json(await storageSetupService.getStatus());
+  } catch (error) {
+    sendError(res, error, 'Failed to read storage settings');
+  }
+});
+
+/** Check folders without saving them. */
+router.post('/storage/check', ...ownerOnly, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    res.json({ checks: await storageSetupService.check(req.body ?? {}) });
+  } catch (error) {
+    sendError(res, error, 'Failed to check the storage folders');
+  }
+});
+
+router.post('/storage', ...ownerOnly, async (req: AuthenticatedRequest, res: Response) => {
+  const body = req.body;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return res.status(400).json({ error: 'Send the storage settings as a JSON object' });
+  }
+  try {
+    res.json(await storageSetupService.save(body));
+  } catch (error) {
+    sendError(res, error, 'Failed to save storage settings');
   }
 });
 

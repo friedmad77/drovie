@@ -15,6 +15,9 @@
  *    and put.io cannot be switched on without a token.
  */
 
+import { promises as fs } from 'fs';
+import os from 'os';
+import path from 'path';
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
@@ -57,6 +60,12 @@ jest.mock('../../../plex/services/plexSyncService', () => ({
 jest.mock('../../../personalization/services/tasteSummaryService', () => ({
   __esModule: true,
   default: { invalidateApiKeyCache: jest.fn() },
+}));
+
+const bundled = { detect: jest.fn(), key: jest.fn() };
+jest.mock('../../services/bundledJackettService', () => ({
+  detectBundledJackett: (...args: unknown[]) => bundled.detect(...args),
+  readBundledApiKey: (...args: unknown[]) => bundled.key(...args),
 }));
 
 const emailProvider = { testConnection: jest.fn() };
@@ -557,6 +566,111 @@ describe('/api/setup', () => {
       const res = await skip('plex');
       expect(res.status).toBe(400);
       expect(settings.setup_reminders).toBeUndefined();
+    });
+  });
+
+  describe('bundled Jackett', () => {
+    const found = { found: true, url: 'http://jackett:9117', apiKeyFound: true, indexerCount: 2, uiPort: 9117 };
+
+    it('reports what it found', async () => {
+      bundled.detect.mockResolvedValue(found);
+      const res = await request(app()).get('/api/setup/jackett/bundled').set('Authorization', bearer(1));
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual(found);
+    });
+
+    it('stores its address and key when the owner chooses it', async () => {
+      bundled.detect.mockResolvedValue(found);
+      bundled.key.mockResolvedValue('bundled-key');
+      const res = await request(app()).post('/api/setup/integrations').set('Authorization', bearer(1)).send({ useBundledJackett: true });
+      expect(res.status).toBe(200);
+      expect(settings).toMatchObject({ jackett_url: 'http://jackett:9117', jackett_api_key: 'bundled-key' });
+      expect(JSON.stringify(res.body)).not.toContain('bundled-key');
+    });
+
+    it('refuses when the bundled Jackett is not running, saving nothing', async () => {
+      bundled.detect.mockResolvedValue({ ...found, found: false });
+      bundled.key.mockResolvedValue('bundled-key');
+      const res = await request(app()).post('/api/setup/integrations').set('Authorization', bearer(1)).send({ useBundledJackett: true });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toMatch(/--profile jackett/);
+      expect(settings.jackett_url).toBeUndefined();
+    });
+
+    it('refuses a non-boolean switch', async () => {
+      const res = await request(app()).post('/api/setup/integrations').set('Authorization', bearer(1)).send({ useBundledJackett: 'yes' });
+      expect(res.status).toBe(400);
+    });
+  });
+
+  describe('NAS storage', () => {
+    let media: string;
+
+    beforeEach(async () => {
+      media = await fs.mkdtemp(path.join(os.tmpdir(), 'media-'));
+      await fs.mkdir(path.join(media, 'Movies'));
+      await fs.mkdir(path.join(media, 'TV'));
+    });
+
+    afterEach(async () => {
+      await fs.rm(media, { recursive: true, force: true });
+    });
+
+    const post = (route: string, body: unknown) =>
+      request(app()).post(`/api/setup${route}`).set('Authorization', bearer(1)).send(body as object);
+
+    it('reports the stored paths and that the default ones are missing', async () => {
+      settings.nas_storage_enabled = 'false';
+      const res = await request(app()).get('/api/setup/storage').set('Authorization', bearer(1));
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ enabled: false, moviesPath: '/media/Movies', tvPath: '/media/TV' });
+      expect(res.body.checks.every((c: { ok: boolean }) => !c.ok)).toBe(true);
+    });
+
+    it('checks folders without saving them', async () => {
+      const res = await post('/storage/check', { moviesPath: `${media}/Movies/`, tvPath: 'relative/tv' });
+      expect(res.status).toBe(200);
+      expect(res.body.checks[0]).toMatchObject({ library: 'movies', path: `${media}/Movies`, ok: true });
+      expect(res.body.checks[1]).toMatchObject({ library: 'tv', ok: false });
+      expect(res.body.checks[1].problem).toMatch(/starting with \//);
+      expect(settings.nas_movies_path).toBeUndefined();
+    });
+
+    it('turns monitoring on once both folders exist', async () => {
+      const res = await post('/storage', { enabled: true, moviesPath: `${media}/Movies`, tvPath: `${media}/TV`, capacityGb: 8000 });
+      expect(res.status).toBe(200);
+      expect(settings).toMatchObject({
+        nas_storage_enabled: 'true',
+        nas_movies_path: `${media}/Movies`,
+        nas_tv_path: `${media}/TV`,
+        nas_total_capacity_gb: '8000',
+      });
+      expect(res.body.enabled).toBe(true);
+    });
+
+    it('refuses to turn on with a missing folder, saving nothing', async () => {
+      const res = await post('/storage', { enabled: true, moviesPath: `${media}/Movies`, tvPath: `${media}/Nope` });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toMatch(/doesn't exist in the container/);
+      expect(settings.nas_storage_enabled).toBeUndefined();
+      expect(settings.nas_movies_path).toBeUndefined();
+    });
+
+    it('turns monitoring off without needing the folders', async () => {
+      settings.nas_storage_enabled = 'true';
+      const res = await post('/storage', { enabled: false });
+      expect(res.status).toBe(200);
+      expect(settings.nas_storage_enabled).toBe('false');
+    });
+
+    it('refuses a bad switch or drive size', async () => {
+      expect((await post('/storage', { enabled: 'yes' })).status).toBe(400);
+      expect((await post('/storage', { enabled: false, capacityGb: -1 })).status).toBe(400);
+    });
+
+    it('locks once setup is complete', async () => {
+      settings.setup_completed = 'true';
+      expect((await post('/storage', { enabled: false })).status).toBe(409);
     });
   });
 });

@@ -13,6 +13,32 @@ export interface IntegrationStatus {
   plexSync: { enabled: boolean; intervalMinutes: number };
 }
 
+/** The optional Jackett container from docker-compose (`--profile jackett`). */
+export interface BundledJackett {
+  found: boolean;
+  url: string;
+  apiKeyFound: boolean;
+  indexerCount: number | null;
+  uiPort: number;
+}
+
+/** The NAS Storage page: media folders as the container sees them. */
+export interface StorageCheck {
+  library: 'movies' | 'tv';
+  path: string;
+  ok: boolean;
+  problem: string | null;
+}
+
+export interface StorageStatus {
+  enabled: boolean;
+  moviesPath: string;
+  tvPath: string;
+  capacityGb: number | null;
+  detectedCapacityGb: number | null;
+  checks: StorageCheck[];
+}
+
 type IntegrationId = 'omdb' | 'fanart' | 'trakt' | 'anthropic' | 'jackett' | 'putio';
 
 interface Field {
@@ -128,6 +154,15 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({ onBack, onDo
   const [busy, setBusy] = useState(false);
   const [syncOn, setSyncOn] = useState(true);
   const [syncMinutes, setSyncMinutes] = useState('60');
+  const [bundled, setBundled] = useState<BundledJackett | null>(null);
+  const [useBundled, setUseBundled] = useState(false);
+  const [storage, setStorage] = useState<StorageStatus | null>(null);
+  const [storageOn, setStorageOn] = useState(false);
+  const [moviesPath, setMoviesPath] = useState('');
+  const [tvPath, setTvPath] = useState('');
+  const [capacityGb, setCapacityGb] = useState('');
+  const [storageChecks, setStorageChecks] = useState<StorageCheck[]>([]);
+  const [checking, setChecking] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -140,8 +175,37 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({ onBack, onDo
         setSyncMinutes(String(current.plexSync.intervalMinutes));
       })
       .catch(err => { if (!cancelled) setError(err instanceof Error ? err.message : 'Could not load integrations'); });
+    // Only a hint: when the lookup fails the Jackett card works as before.
+    setupRequest<BundledJackett>('/jackett/bundled')
+      .then(found => { if (!cancelled) setBundled(found); })
+      .catch(() => { /* no bundled Jackett */ });
+    // Also only a hint: without it the storage card stays hidden.
+    setupRequest<StorageStatus>('/storage')
+      .then(current => {
+        if (cancelled) return;
+        setStorage(current);
+        setStorageOn(current.enabled);
+        setMoviesPath(current.moviesPath);
+        setTvPath(current.tvPath);
+        const size = current.capacityGb ?? current.detectedCapacityGb;
+        setCapacityGb(size ? String(size) : '');
+        setStorageChecks(current.checks);
+      })
+      .catch(() => { /* storage card hidden */ });
     return () => { cancelled = true; };
   }, []);
+
+  const bundledUsable = !!bundled?.found && bundled.apiKeyFound;
+
+  // A running bundled Jackett is almost certainly what the owner wants, unless
+  // a different Jackett is already set up.
+  useEffect(() => {
+    if (!status || !bundled?.found || !bundled.apiKeyFound) return;
+    const otherJackett = isConfigured('jackett', status) && status.jackett.url !== bundled.url;
+    if (otherJackett) return;
+    setUseBundled(true);
+    setEnabled(prev => new Set(prev).add('jackett'));
+  }, [status, bundled]);
 
   const stored = status ? storedFields(status) : new Set<string>();
   const titlesOf = (ids: Set<IntegrationId>) => INTEGRATIONS.filter(i => ids.has(i.id)).map(i => i.title);
@@ -154,19 +218,51 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({ onBack, onDo
 
   /** Fields with neither a typed value nor a stored one. */
   const missingFor = (integration: Integration): Field[] =>
-    integration.fields.filter(f => !values[f.name]?.trim() && !stored.has(f.name));
+    integration.id === 'jackett' && useBundled && bundledUsable
+      ? []
+      : integration.fields.filter(f => !values[f.name]?.trim() && !stored.has(f.name));
 
   const incomplete = INTEGRATIONS.filter(i => enabled.has(i.id) && missingFor(i).length > 0);
+  const capacityInvalid = storageOn && !!capacityGb.trim() && !(Number(capacityGb) > 0);
+  const storageInvalid = storageOn && (!moviesPath.trim() || !tvPath.trim() || capacityInvalid);
   const minutes = Number(syncMinutes);
   const syncInvalid = syncOn && (!Number.isInteger(minutes) || minutes < 15);
+
+  const checkStorage = async () => {
+    setChecking(true);
+    try {
+      const result = await setupRequest<{ checks: StorageCheck[] }>('/storage/check', { moviesPath, tvPath });
+      setStorageChecks(result.checks);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not check the folders');
+    } finally {
+      setChecking(false);
+    }
+  };
 
   const save = async () => {
     setBusy(true);
     setError(null);
     try {
+      let storageSaved = storage;
+      if (storage && (storageOn || storage.enabled)) {
+        storageSaved = await setupRequest<StorageStatus>('/storage', {
+          enabled: storageOn,
+          moviesPath: moviesPath.trim(),
+          tvPath: tvPath.trim(),
+          capacityGb: capacityGb.trim() ? Number(capacityGb) : undefined,
+        });
+        setStorage(storageSaved);
+        setStorageChecks(storageSaved.checks);
+      }
       const body: Record<string, unknown> = {};
       for (const integration of INTEGRATIONS) {
         if (!enabled.has(integration.id)) continue;
+        if (integration.id === 'jackett' && useBundled && bundledUsable) {
+          // The server fills in the address and key; the key never reaches the browser.
+          body.useBundledJackett = true;
+          continue;
+        }
         for (const field of integration.fields) {
           const value = values[field.name]?.trim();
           if (value) body[field.name] = value;
@@ -178,7 +274,8 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({ onBack, onDo
       if (syncOn) body.plexSyncIntervalMinutes = minutes;
       const result = await setupRequest<IntegrationStatus>('/integrations', body);
       setStatus(result);
-      onDone(titlesOf(new Set(INTEGRATIONS.filter(i => isConfigured(i.id, result)).map(i => i.id))));
+      const titles = titlesOf(new Set(INTEGRATIONS.filter(i => isConfigured(i.id, result)).map(i => i.id)));
+      onDone(storageSaved?.enabled ? [...titles, 'NAS storage monitoring'] : titles);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save integrations');
     } finally {
@@ -231,6 +328,23 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({ onBack, onDo
             )}
           </div>
 
+          {storage && (
+            <StorageCard
+              on={storageOn}
+              onToggle={() => setStorageOn(on => !on)}
+              moviesPath={moviesPath}
+              tvPath={tvPath}
+              capacityGb={capacityGb}
+              onMoviesPath={value => { setMoviesPath(value); setStorageChecks([]); }}
+              onTvPath={value => { setTvPath(value); setStorageChecks([]); }}
+              onCapacityGb={setCapacityGb}
+              checks={storageChecks}
+              checking={checking}
+              onCheck={() => void checkStorage()}
+              detectedCapacityGb={storage.detectedCapacityGb}
+            />
+          )}
+
           {INTEGRATIONS.map(integration => {
             const on = enabled.has(integration.id);
             const configured = isConfigured(integration.id, status);
@@ -252,7 +366,14 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({ onBack, onDo
                     <span className="block text-sm text-gray-400">{integration.provides}</span>
                   </span>
                 </label>
-                {on && (
+                {on && integration.id === 'jackett' && bundled?.found && (
+                  <BundledJackettNote
+                    bundled={bundled}
+                    useBundled={useBundled && bundledUsable}
+                    onToggle={() => setUseBundled(u => !u)}
+                  />
+                )}
+                {on && !(integration.id === 'jackett' && useBundled && bundledUsable) && (
                   <div className="mt-3 ml-7 space-y-2">
                     <p className="text-xs text-gray-400">{integration.getKey}</p>
                     {integration.note && <p className="text-xs text-gray-500">{integration.note}</p>}
@@ -295,7 +416,7 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({ onBack, onDo
           <Button variant="ghost" onClick={onSkip} disabled={busy}>
             Skip
           </Button>
-          <Button onClick={() => void save()} disabled={busy || status === null || incomplete.length > 0 || syncInvalid}>
+          <Button onClick={() => void save()} disabled={busy || status === null || incomplete.length > 0 || syncInvalid || storageInvalid}>
             {busy ? 'Saving…' : 'Save and continue'}
           </Button>
         </div>
@@ -305,5 +426,126 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({ onBack, onDo
 };
 
 IntegrationsStep.displayName = 'IntegrationsStep';
+
+interface BundledJackettNoteProps {
+  bundled: BundledJackett;
+  useBundled: boolean;
+  onToggle: () => void;
+}
+
+/** What the wizard found about the bundled Jackett, and a link to its own page for adding indexers. */
+const BundledJackettNote: React.FC<BundledJackettNoteProps> = ({ bundled, useBundled, onToggle }) => {
+  const jackettPage = `${window.location.protocol}//${window.location.hostname}:${bundled.uiPort}`;
+  return (
+    <div className="mt-3 ml-7 rounded-lg border border-green-700/60 bg-green-900/20 p-3 space-y-2 text-sm">
+      <p className="font-medium text-green-300">Bundled Jackett found</p>
+      {bundled.apiKeyFound ? (
+        <>
+          <label className="flex items-start gap-2 cursor-pointer text-gray-200">
+            <input type="checkbox" className="mt-1" checked={useBundled} onChange={onToggle} aria-label="Use the bundled Jackett" />
+            <span>
+              Use it at <span className="font-mono">{bundled.url}</span>. Its API key is filled in for you.
+            </span>
+          </label>
+          {bundled.indexerCount === 0 && (
+            <p className="text-yellow-200">
+              It has no indexers yet, so searches will find nothing. Add at least one on Jackett&apos;s page.
+            </p>
+          )}
+          {typeof bundled.indexerCount === 'number' && bundled.indexerCount > 0 && (
+            <p className="text-gray-300">{bundled.indexerCount} indexer{bundled.indexerCount === 1 ? '' : 's'} set up.</p>
+          )}
+        </>
+      ) : (
+        <p className="text-gray-300">
+          It is running at <span className="font-mono">{bundled.url}</span>, but its API key could not be read. Copy the
+          key from the top of Jackett&apos;s page into the field below.
+        </p>
+      )}
+      <p className="text-xs text-gray-400">
+        Add indexers and set an admin password on{' '}
+        <a className="text-plex-orange underline" href={jackettPage} target="_blank" rel="noreferrer">Jackett&apos;s page</a>{' '}
+        (port {bundled.uiPort}).
+      </p>
+    </div>
+  );
+};
+
+BundledJackettNote.displayName = 'BundledJackettNote';
+
+interface StorageCardProps {
+  on: boolean;
+  onToggle: () => void;
+  moviesPath: string;
+  tvPath: string;
+  capacityGb: string;
+  onMoviesPath: (value: string) => void;
+  onTvPath: (value: string) => void;
+  onCapacityGb: (value: string) => void;
+  checks: StorageCheck[];
+  checking: boolean;
+  onCheck: () => void;
+  detectedCapacityGb: number | null;
+}
+
+/** NAS storage monitoring: needs the media folders mounted into the container. */
+const StorageCard: React.FC<StorageCardProps> = ({
+  on, onToggle, moviesPath, tvPath, capacityGb, onMoviesPath, onTvPath, onCapacityGb, checks, checking, onCheck, detectedCapacityGb,
+}) => {
+  const checkFor = (library: StorageCheck['library']) => checks.find(c => c.library === library);
+  const inputClass = 'w-full px-3 py-2 rounded-lg bg-gray-700 border-2 border-gray-600 text-white focus:outline-none focus:ring-2 focus:ring-plex-orange font-mono text-sm';
+  const row = (library: StorageCheck['library'], label: string, value: string, onChange: (v: string) => void) => {
+    const check = checkFor(library);
+    return (
+      <div className="space-y-1">
+        <input aria-label={`${label} folder`} className={inputClass} value={value} onChange={e => onChange(e.target.value)} />
+        {check?.ok && <p className="text-xs text-green-400">Found {check.path}</p>}
+        {check && !check.ok && <p className="text-xs text-yellow-200">{check.problem}</p>}
+      </div>
+    );
+  };
+  return (
+    <div className="rounded-lg border border-gray-700 bg-plex-black/40 p-3">
+      <label className="flex items-start gap-3 cursor-pointer">
+        <input type="checkbox" className="mt-1" checked={on} onChange={onToggle} aria-label="Monitor NAS storage" />
+        <span className="flex-1">
+          <span className="font-medium">NAS storage monitoring</span>
+          <span className="block text-sm text-gray-400">
+            Charts how much space your Movies and TV folders use over time, on the NAS Storage page in Settings.
+          </span>
+        </span>
+      </label>
+      {on && (
+        <div className="mt-3 ml-7 space-y-2">
+          <p className="text-xs text-gray-400">
+            Drovie reads these folders inside its container, so mount your media folder first: in
+            docker-compose.yml, uncomment <span className="font-mono">- /path/to/media:/media:ro</span> under the
+            app, set your path, and run <span className="font-mono">docker compose up -d</span>.
+          </p>
+          {row('movies', 'Movies', moviesPath, onMoviesPath)}
+          {row('tv', 'TV', tvPath, onTvPath)}
+          <div className="flex items-center gap-2 text-sm text-gray-300">
+            <span>Drive size</span>
+            <input
+              type="number"
+              min={1}
+              aria-label="Drive size in GB"
+              className="w-28 px-3 py-2 rounded-lg bg-gray-700 border-2 border-gray-600 text-white focus:outline-none focus:ring-2 focus:ring-plex-orange"
+              value={capacityGb}
+              placeholder={detectedCapacityGb ? String(detectedCapacityGb) : 'GB'}
+              onChange={e => onCapacityGb(e.target.value)}
+            />
+            <span>GB, used to show free space.</span>
+          </div>
+          <Button variant="ghost" onClick={onCheck} disabled={checking}>
+            {checking ? 'Checking…' : 'Check folders'}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+};
+
+StorageCard.displayName = 'StorageCard';
 
 export default IntegrationsStep;

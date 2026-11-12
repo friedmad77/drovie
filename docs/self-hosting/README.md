@@ -5,6 +5,8 @@ machine with Docker and Docker Compose that can reach your Plex Media Server,
 and the Plex account that owns that server.
 
 - [Quick start](#quick-start)
+- [Optional: bundled Jackett](#optional-bundled-jackett)
+- [Optional: NAS storage page](#optional-nas-storage-page)
 - [Reverse proxy and HTTPS](reverse-proxy.md)
 - [Upgrading](upgrading.md)
 - [Backups and restore](backups.md)
@@ -46,14 +48,72 @@ and the Plex account that owns that server.
      and artwork.
    - **Public address**: the URL people use to open Drovie, used in email and
      push notification links.
-   - **Email**: optional, configurable later in Settings.
+   - **Email**: optional. SMTP or Resend, checked with a connection test.
    - **Extras**: optional. Plex library sync (on by default) and keys for OMDb
      (Rotten Tomatoes scores), Fanart.tv (logos and backgrounds), Trakt
      (curated lists), Anthropic (taste summaries), Jackett (release search) and
      put.io (downloads). Each card says what it adds and where to get a key.
+     If the [bundled Jackett](#optional-bundled-jackett) is running, its card
+     fills in the address and key for you. The NAS storage card needs your
+     [media folder mounted](#optional-nas-storage-page) first.
+
+   The address, email and extras steps can be skipped. Each skipped step
+   leaves an orange dot on Settings until you set it up there.
 
    Once you finish, the wizard locks. Anyone else who signs in must have access
    to your Plex server.
+
+## Optional: bundled Jackett
+
+[Jackett](https://github.com/Jackett/Jackett) searches your torrent indexers.
+Drovie uses it for the release search on movie and episode pages, and put.io
+uses it to find downloads. The compose file can run it for you:
+
+1. Turn it on, either per command or for good:
+
+   ```bash
+   docker compose --profile jackett up -d
+   # or add COMPOSE_PROFILES=jackett to .env, then plain `docker compose up -d`
+   ```
+
+2. Open Jackett at `http://<this-machine>:9117` (change the port with
+   `JACKETT_PORT`), add your indexers, and **set an admin password** at the
+   bottom of the page if that port is reachable from outside your network.
+
+3. In the setup wizard's Extras step, the Jackett card says
+   **Bundled Jackett found** with its address and API key already filled in, and
+   how many indexers it has. Tick it and save. Searches return nothing until at
+   least one indexer is added.
+
+Drovie reads Jackett's API key from its config volume, which is mounted
+read-only into the app container. Already have a Jackett elsewhere? Leave the
+profile off and enter its address and key in the wizard instead.
+
+## Optional: NAS storage page
+
+The NAS Storage page in Settings charts how much space your Movies and TV
+folders use over time. It is off on a new install, because Drovie can only see
+folders that are mounted into its container. Requests, Plex sync and downloads
+don't need it.
+
+1. In `docker-compose.yml`, uncomment the media line under the `app` service and
+   point it at the folder that holds your Movies and TV folders:
+
+   ```yaml
+       volumes:
+         - jackett-config:/jackett-config:ro
+         - /srv/media:/media:ro
+   ```
+
+   Read-only (`:ro`) is enough. Drovie never writes there.
+
+2. `docker compose up -d` to recreate the app with the mount.
+
+3. Turn on **NAS storage monitoring** in the wizard's Extras step, or later in
+   Settings. The defaults are `/media/Movies` and `/media/TV`; change them if
+   your folders are named differently. **Check folders** confirms Drovie can
+   see them, and saving won't switch monitoring on until it can. The drive size
+   is filled in from what the container reports, and is used to show free space.
 
 To put Drovie on a domain with HTTPS, see [Reverse proxy and HTTPS](reverse-proxy.md).
 
@@ -82,6 +142,9 @@ All settings live in `.env` next to `docker-compose.yml`. See the comments in
 | `CORS_ORIGINS` | no | Only for other sites calling the API from a browser. The bundled web app does not need it. |
 | `OMDB_API_KEY` | no | Rotten Tomatoes ratings. |
 | `TRAKT_CLIENT_ID`, `TRAKT_CLIENT_SECRET` | no | Trakt lists. |
+| `COMPOSE_PROFILES` | no | `jackett` runs the bundled Jackett. |
+| `JACKETT_PORT` | no | Host port for Jackett's page. Default `9117`. |
+| `PUID`, `PGID` | no | User and group the bundled Jackett runs as. Default `1000`. |
 
 ## Running under a sub-path
 

@@ -10,6 +10,14 @@
 # Upgrading: `docker compose pull && docker compose up -d`. Database migrations
 # run automatically on start.
 #
+# Optional Jackett (torrent indexer search): add `--profile jackett` to every
+# command, e.g. `docker compose --profile jackett up -d`, or set
+# COMPOSE_PROFILES=jackett in .env. The setup wizard finds it and fills in its
+# address and API key; add your indexers on Jackett's own page at
+# http://<this-host>:9117.
+#
+# Optional NAS Storage page: uncomment the media mount under the app service.
+#
 # This file is for self-hosters. The maintainer's own deployment does not use
 # it (see deployment/docker/).
 
@@ -42,6 +50,17 @@ services:
       OMDB_API_KEY: ${OMDB_API_KEY:-}
       TRAKT_CLIENT_ID: ${TRAKT_CLIENT_ID:-}
       TRAKT_CLIENT_SECRET: ${TRAKT_CLIENT_SECRET:-}
+      # Where the optional Jackett's page is published, for the wizard's link.
+      JACKETT_UI_PORT: ${JACKETT_PORT:-9117}
+    volumes:
+      # Read-only view of the optional Jackett's config, so the wizard can pick
+      # up its API key. Empty (and harmless) when Jackett isn't running.
+      - jackett-config:/jackett-config:ro
+      # Optional: your media folders, for the NAS Storage page (disk usage of
+      # your Movies and TV folders). Mount the folder that holds them,
+      # read-only, then turn the page on in the setup wizard or in Settings.
+      # The defaults expect /media/Movies and /media/TV.
+      # - /path/to/media:/media:ro
 
   db:
     image: postgres:17-alpine
@@ -59,5 +78,21 @@ services:
       timeout: 5s
       retries: 20
 
+  jackett:
+    profiles: [jackett]
+    image: lscr.io/linuxserver/jackett:${JACKETT_VERSION:-latest}
+    container_name: drovie-jackett
+    restart: unless-stopped
+    ports:
+      - "${JACKETT_PORT:-9117}:9117"
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-UTC}
+      AUTO_UPDATE: "true"
+    volumes:
+      - jackett-config:/config
+
 volumes:
   db-data:
+  jackett-config:

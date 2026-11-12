@@ -122,6 +122,8 @@ export class PlexSyncService {
   private static instance: PlexSyncService;
   private intervalId: NodeJS.Timeout | null = null;
   private isRunning: boolean = false;
+  /** Interval the running timer was armed with, so a settings change can tell whether to re-arm. */
+  private intervalMinutes: number | null = null;
   private isSyncing: boolean = false;
   private plexUrl: string | null = null;
   private plexToken: string | null = null;
@@ -195,8 +197,42 @@ export class PlexSyncService {
       }, intervalMs);
       
       this.isRunning = true;
+      this.intervalMinutes = intervalMinutes;
     } catch (error) {
       logger.error('❌ Failed to start Plex Sync Service:', error);
+    }
+  }
+
+  /**
+   * Make the running timer match the given settings: start it, stop it, or
+   * re-arm it on a new interval. Starting runs a first sync a few seconds
+   * later; re-arming a running service on a new interval does not.
+   */
+  public async applySettings(enabled: boolean, intervalMinutes: number): Promise<void> {
+    if (!enabled) {
+      this.stop();
+      return;
+    }
+    if (this.isRunning && this.intervalMinutes === intervalMinutes) return;
+    if (this.isRunning && this.intervalId) {
+      clearInterval(this.intervalId);
+      this.intervalId = setInterval(() => {
+        this.performSync('scheduled');
+      }, intervalMinutes * 60 * 1000);
+      this.intervalMinutes = intervalMinutes;
+      logger.info(`🔄 Plex Sync Service now syncing every ${intervalMinutes} minutes`);
+      return;
+    }
+    await this.startWithSettings(true, intervalMinutes);
+  }
+
+  /** Re-read the stored settings and apply them. Called after Settings saves a sync key. */
+  public async applyStoredSettings(): Promise<void> {
+    try {
+      const [enabled, minutes] = await Promise.all([this.isSyncEnabled(), this.getSyncInterval()]);
+      await this.applySettings(enabled, minutes);
+    } catch (error) {
+      logger.error('❌ Failed to apply Plex sync settings:', error);
     }
   }
 
@@ -208,6 +244,7 @@ export class PlexSyncService {
       clearInterval(this.intervalId);
       this.intervalId = null;
       this.isRunning = false;
+      this.intervalMinutes = null;
       logger.info('🔄 Plex Sync Service stopped');
     }
   }
@@ -223,10 +260,11 @@ export class PlexSyncService {
   /**
    * Get service status
    */
-  public getStatus(): { isRunning: boolean; isSyncing: boolean } {
+  public getStatus(): { isRunning: boolean; isSyncing: boolean; intervalMinutes: number | null } {
     return {
       isRunning: this.isRunning,
-      isSyncing: this.isSyncing
+      isSyncing: this.isSyncing,
+      intervalMinutes: this.intervalMinutes,
     };
   }
 

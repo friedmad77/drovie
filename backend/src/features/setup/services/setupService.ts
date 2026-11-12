@@ -7,6 +7,7 @@ import { getPlexSyncService } from '../../plex/services/plexSyncService';
 import { createServiceLogger } from '../../../utils/logger';
 import { getActiveProvider, clearAllProviderCaches } from '../../admin/services/emailProviders';
 import { getOwnerPlexId, isSetupCompleted, SETUP_COMPLETED_KEY } from './ownerService';
+import { detectBundledJackett, readBundledApiKey } from './bundledJackettService';
 
 const logger = createServiceLogger('Setup');
 
@@ -118,6 +119,8 @@ export interface IntegrationInput {
   putioOauthToken?: unknown;
   jackettUrl?: unknown;
   jackettApiKey?: unknown;
+  /** Use the Jackett container from docker-compose; its address and key are filled in here. */
+  useBundledJackett?: unknown;
   plexSyncEnabled?: unknown;
   plexSyncIntervalMinutes?: unknown;
 }
@@ -325,7 +328,21 @@ class SetupService {
   }
 
   /** Store the optional integrations. Keys are saved as given; Settings has the connection tests. */
-  async saveIntegrations(input: IntegrationInput): Promise<IntegrationStatus> {
+  async saveIntegrations(rawInput: IntegrationInput): Promise<IntegrationStatus> {
+    const input: IntegrationInput = { ...rawInput };
+    if (input.useBundledJackett !== undefined && typeof input.useBundledJackett !== 'boolean') {
+      throw new SetupError('useBundledJackett must be true or false.');
+    }
+    if (input.useBundledJackett === true) {
+      const bundled = await detectBundledJackett();
+      const key = await readBundledApiKey();
+      if (!bundled.found || !key) {
+        throw new SetupError('The bundled Jackett is not running or its API key could not be read. Start it with `docker compose --profile jackett up -d`, or enter your own Jackett address and key.');
+      }
+      input.jackettUrl = bundled.url;
+      input.jackettApiKey = key;
+    }
+
     let jackettUrl: string | null = null;
     const rawJackett = filled(input.jackettUrl);
     if (rawJackett) {

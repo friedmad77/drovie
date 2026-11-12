@@ -100,6 +100,48 @@ describe('PlexSyncService', () => {
     });
   });
 
+  describe('applySettings', () => {
+    it('starts a stopped service and reports its interval', async () => {
+      await service.applySettings(true, 30);
+      expect(service.getStatus()).toMatchObject({ isRunning: true, intervalMinutes: 30 });
+    });
+
+    it('stops a running service when sync is switched off', async () => {
+      await service.startWithSettings(true, 60);
+      await service.applySettings(false, 60);
+      expect(service.getStatus()).toMatchObject({ isRunning: false, intervalMinutes: null });
+    });
+
+    it('re-arms a running service on a new interval without a fresh startup sync', async () => {
+      await service.startWithSettings(true, 60);
+      const setIntervalSpy = jest.spyOn(global, 'setInterval');
+      const setTimeoutSpy = jest.spyOn(global, 'setTimeout');
+
+      await service.applySettings(true, 15);
+
+      expect(service.getStatus()).toMatchObject({ isRunning: true, intervalMinutes: 15 });
+      expect(setIntervalSpy).toHaveBeenCalledWith(expect.any(Function), 15 * 60 * 1000);
+      expect(setTimeoutSpy).not.toHaveBeenCalledWith(expect.any(Function), 5000);
+      setIntervalSpy.mockRestore();
+      setTimeoutSpy.mockRestore();
+    });
+
+    it('applies the stored settings', async () => {
+      (settingsService.getSetting as jest.Mock).mockImplementation(async (key: string) => {
+        if (key === 'plex_sync_enabled') return { value: 'true' };
+        if (key === 'plex_sync_interval_minutes') return { value: '45' };
+        return null;
+      });
+      await service.applyStoredSettings();
+      expect(service.getStatus()).toMatchObject({ isRunning: true, intervalMinutes: 45 });
+
+      (settingsService.getSetting as jest.Mock).mockImplementation(async (key: string) =>
+        key === 'plex_sync_enabled' ? { value: 'false' } : null);
+      await service.applyStoredSettings();
+      expect(service.getStatus().isRunning).toBe(false);
+    });
+  });
+
   describe('start', () => {
     it('should start service when enabled in settings', async () => {
       (settingsService.getSetting as jest.Mock).mockImplementation(async (key: string) => {
