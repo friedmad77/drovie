@@ -31,18 +31,18 @@ describe('Plex sync settings keys', () => {
     )?.[1];
 
     expect(backendKey).toBe('plex_sync_full_scan_hours');
-    expect(read(PANEL)).toContain(`publicSettings.${backendKey}`);
+    expect(read(PANEL)).toContain(`formData['${backendKey}']`);
   });
 
   it('saves the full-scan interval to that same key', () => {
     const panel = read(PANEL);
 
-    expect(panel).toMatch(/key: 'plex_sync_full_scan_hours', value: fullScanHours/);
+    expect(panel).toMatch(/onSettingChange\('plex_sync_full_scan_hours'/);
     // The deleted duplicate must not come back as a read or a write. Matched as
     // usage rather than as a substring, so the comment explaining the history
     // can keep naming it.
-    expect(panel).not.toContain('publicSettings.plex_sync_interval_hours');
-    expect(panel).not.toMatch(/key: 'plex_sync_interval_hours'/);
+    expect(panel).not.toContain("formData['plex_sync_interval_hours']");
+    expect(panel).not.toContain("onSettingChange('plex_sync_interval_hours'");
   });
 
   it('agrees with the status route on the same key', () => {

@@ -1,13 +1,15 @@
 import React from 'react';
 import { Setting, JackettStatus, PutioStatus, AvailabilityStatus } from '../../../shared/types/settings';
-import { SectionId } from '../config/categories';
+import { SectionId, getSectionById } from '../config/categories';
 
 // Import all settings components
 import { SectionManagementSettings } from './SectionManagementSettings';
 import { UISettings } from './UISettings';
 import { CuratedListsSettingsWithHeader } from './CuratedListsSettingsWithHeader';
 import { ExternalServiceSettings } from './ExternalServiceSettings';
-import { PlexSettings } from './PlexSettings';
+import { PlexConnectionSettings, PlexRequestChecks } from './PlexSettings';
+import { BackgroundJobsSettings } from './BackgroundJobsSettings';
+import { ServerSettings, RequestsSettings } from './GeneralSettings';
 import { WebhookSettings } from './WebhookSettings';
 import { PlexSyncSettings } from './PlexSyncSettings';
 import { JackettSettings } from './JackettSettings';
@@ -15,9 +17,9 @@ import { TorrentScoringSettings } from './TorrentScoringSettings';
 import { DatabaseSettings } from './DatabaseSettings';
 import { PutioSettings } from './PutioSettings';
 import { ProcessorStatusPanel } from './ProcessorStatusPanel';
+import { NotificationEventsSettings } from './NotificationEventsSettings';
 import { PushNotificationSettings } from './PushNotificationSettings';
 import { NotificationTemplates } from './NotificationTemplates';
-import { LoginSecuritySettings } from './LoginSecuritySettings';
 import { NewsletterSettings } from './NewsletterSettings';
 import { StreamingSettings } from './StreamingSettings';
 
@@ -38,12 +40,8 @@ interface SettingsSectionRendererProps {
   onTestResendEmail?: (email: string, templates?: string[]) => Promise<void>;
   onClearCache?: () => Promise<void>;
   onRefreshPutioStatus?: () => Promise<void>;
-  onPlexSyncStatusUpdate?: (message: string) => void;
   // Mobile drawer navigation
   onNavigateToBlockedMovies?: () => void;
-  // Save functionality
-  onSave?: () => Promise<void>;
-  saving?: boolean;
 }
 
 /**
@@ -65,96 +63,56 @@ export const SettingsSectionRenderer: React.FC<SettingsSectionRendererProps> = (
   onTestResendEmail,
   onClearCache,
   onRefreshPutioStatus,
-  onPlexSyncStatusUpdate,
-  onNavigateToBlockedMovies,
-  onSave,
-  saving
+  onNavigateToBlockedMovies
 }) => {
-  // Don't render if no settings (except for sections that can render with empty settings)
-  const sectionsWithEmptyStateRender = ['plex_sync', 'push_notifications', 'notification_templates', 'login_security', 'cache_management', 'monitoring'];
-  if ((!settings || settings.length === 0) && !sectionsWithEmptyStateRender.includes(sectionId)) {
+  if ((!settings || settings.length === 0) && !getSectionById(sectionId)?.alwaysRender) {
     return null;
   }
 
   switch (sectionId) {
-    case 'homepage_management':
-      return (
-        <SectionManagementSettings
-          settings={settings}
-          onSettingChange={onSettingChange}
-          formData={formData}
-        />
-      );
+    // General
+    case 'server':
+      return <ServerSettings settings={settings} formData={formData} onSettingChange={onSettingChange} />;
 
-    case 'feature_flags':
-      return (
-        <UISettings
-          settings={settings}
-          onSettingChange={onSettingChange}
-          sectionType="feature_flags"
-          formData={formData}
-        />
-      );
+    case 'requests':
+      return <RequestsSettings settings={settings} formData={formData} onSettingChange={onSettingChange} />;
 
-    case 'curated_lists':
+    // Connections
+    case 'plex':
       return (
-        <CuratedListsSettingsWithHeader
-          settings={settings}
-          onSettingChange={onSettingChange}
-          formData={formData}
-        />
-      );
-
-    case 'content_filtering':
-      return (
-        <UISettings
-          settings={settings}
-          onSettingChange={onSettingChange}
-          sectionType="content_filtering"
-          formData={formData}
-          onNavigateToBlockedMovies={onNavigateToBlockedMovies}
-        />
-      );
-
-    case 'in_app_streaming':
-      return (
-        <StreamingSettings
-          settings={settings}
-          onSettingChange={onSettingChange}
-          formData={formData}
-        />
-      );
-
-    case 'plex_server':
-      return (
-        <>
-          <PlexSettings
+        <div className="space-y-6">
+          <PlexConnectionSettings
             settings={settings}
             onSettingChange={onSettingChange}
             availabilityStatus={availabilityStatus || null}
             onTestConnection={onTestPlex}
             formData={formData}
           />
-          <div className="mt-6">
-            <WebhookSettings
-              settings={settings}
-              onSettingChange={onSettingChange}
-              formData={formData}
-            />
-          </div>
-        </>
-      );
-
-    case 'plex_sync':
-      return (
-        <div id="section-plex-sync">
-          <PlexSyncSettings
-            onStatusUpdate={onPlexSyncStatusUpdate}
+          <PlexSyncSettings formData={formData} onSettingChange={onSettingChange} />
+          <PlexRequestChecks
+            settings={settings}
+            formData={formData}
+            onSettingChange={onSettingChange}
+            availabilityStatus={availabilityStatus || null}
           />
+          <div id="plex-instant-updates">
+            <WebhookSettings settings={settings} onSettingChange={onSettingChange} formData={formData} />
+          </div>
         </div>
       );
 
-    case 'jackett':
+    case 'metadata':
+      return (
+        <ExternalServiceSettings
+          settings={settings}
+          onSettingChange={onSettingChange}
+          serviceType="tmdb"
+          formData={formData}
+        />
+      );
+
+    // Downloads
+    case 'indexer':
       return (
         <JackettSettings
           settings={settings}
@@ -165,34 +123,7 @@ export const SettingsSectionRenderer: React.FC<SettingsSectionRendererProps> = (
         />
       );
 
-    case 'putio':
-      return (
-        <>
-          <PutioSettings
-            settings={settings}
-            onSettingChange={onSettingChange}
-            putioStatus={putioStatus || null}
-            onTestConnection={onTestPutio}
-            onRefreshStatus={onRefreshPutioStatus}
-            formData={formData}
-          />
-          <div className="mt-6">
-            <ProcessorStatusPanel />
-          </div>
-        </>
-      );
-
-    case 'external_apis':
-      return (
-        <ExternalServiceSettings
-          settings={settings}
-          onSettingChange={onSettingChange}
-          serviceType="tmdb"
-          formData={formData}
-        />
-      );
-
-    case 'torrent_scoring':
+    case 'release_rules':
       return (
         <TorrentScoringSettings
           settings={settings}
@@ -201,7 +132,7 @@ export const SettingsSectionRenderer: React.FC<SettingsSectionRendererProps> = (
         />
       );
 
-    case 'torrent_availability':
+    case 'source_checks':
       return (
         <DatabaseSettings
           settings={settings}
@@ -211,28 +142,65 @@ export const SettingsSectionRenderer: React.FC<SettingsSectionRendererProps> = (
         />
       );
 
-    case 'cache_management':
+    case 'download_client':
       return (
-        <DatabaseSettings
+        <div className="space-y-6">
+          <PutioSettings
+            settings={settings}
+            onSettingChange={onSettingChange}
+            putioStatus={putioStatus || null}
+            onTestConnection={onTestPutio}
+            onRefreshStatus={onRefreshPutioStatus}
+            formData={formData}
+          />
+          <ProcessorStatusPanel />
+        </div>
+      );
+
+    // Discover
+    case 'shelves':
+      return (
+        <SectionManagementSettings
           settings={settings}
           onSettingChange={onSettingChange}
-          sectionType="cache"
-          onClearCache={onClearCache}
           formData={formData}
         />
       );
 
-    case 'scheduler':
+    case 'collections':
       return (
-        <DatabaseSettings
+        <CuratedListsSettingsWithHeader
           settings={settings}
           onSettingChange={onSettingChange}
-          sectionType="scheduler"
           formData={formData}
         />
       );
 
-    case 'email_notifications':
+    case 'content_filters':
+      return (
+        <UISettings
+          settings={settings}
+          onSettingChange={onSettingChange}
+          sectionType="content_filtering"
+          formData={formData}
+          onNavigateToBlockedMovies={onNavigateToBlockedMovies}
+        />
+      );
+
+    case 'playback':
+      return (
+        <StreamingSettings
+          settings={settings}
+          onSettingChange={onSettingChange}
+          formData={formData}
+        />
+      );
+
+    // Notifications
+    case 'events':
+      return <NotificationEventsSettings formData={formData} onSettingChange={onSettingChange} />;
+
+    case 'email':
       return (
         <ExternalServiceSettings
           settings={settings}
@@ -242,116 +210,82 @@ export const SettingsSectionRenderer: React.FC<SettingsSectionRendererProps> = (
           onTestSmtpEmail={onTestSmtpEmail}
           onTestResendEmail={onTestResendEmail}
           formData={formData}
-          onSave={onSave}
-          saving={saving}
         />
       );
 
-    case 'push_notifications':
-      return (
-        <div id="section-push">
-          <PushNotificationSettings
-            settings={formData}
-            onSettingChange={onSettingChange}
-          />
-        </div>
-      );
+    case 'push':
+      return <PushNotificationSettings settings={formData} onSettingChange={onSettingChange} />;
 
-    case 'notification_templates':
+    case 'templates':
       return (
-        <div id="section-notification_templates">
-          <NotificationTemplates
-            settings={formData}
-            onSettingChange={onSettingChange}
-            emailProvider={(formData.email_provider as 'smtp' | 'resend') || 'smtp'}
-          />
-        </div>
+        <NotificationTemplates
+          settings={formData}
+          onSettingChange={onSettingChange}
+          emailProvider={(formData.email_provider as 'smtp' | 'resend') || 'smtp'}
+        />
       );
 
     case 'newsletter':
-      return (
-        <div id="section-newsletter">
-          <NewsletterSettings
-            settings={formData}
-            onSettingChange={onSettingChange}
-          />
-        </div>
-      );
+      return <NewsletterSettings settings={formData} onSettingChange={onSettingChange} />;
 
-    case 'security_audit':
+    // System
+    case 'background_jobs':
+      return <BackgroundJobsSettings formData={formData} onSettingChange={onSettingChange} />;
+
+    case 'storage':
       return (
-        <div id="section-security">
-          <UISettings
-            settings={settings}
+        <div className="space-y-6">
+          <DatabaseSettings
+            settings={settings.filter(s => s.category === 'nas_config')}
             onSettingChange={onSettingChange}
-            sectionType="security"
+            sectionType="nas"
+            formData={formData}
+          />
+          <DatabaseSettings
+            settings={settings.filter(s => s.category !== 'nas_config')}
+            onSettingChange={onSettingChange}
+            sectionType="storage"
             formData={formData}
           />
         </div>
       );
 
-    case 'login_security':
-      return (
-        <div id="section-login_security">
-          <LoginSecuritySettings
-            settings={settings}
-            onSettingChange={onSettingChange}
-            formData={formData}
-          />
-        </div>
-      );
-
-    case 'monitoring':
-      if (!settings || settings.length === 0) {
-        return (
-          <div id="section-monitoring" className="space-y-4">
-            <div className="bg-yellow-900/20 border border-yellow-700/30 rounded-lg p-4">
-              <p className="text-yellow-200 text-sm">
-                Sentry monitoring settings will appear here after the database migration runs.
-                Restart the backend server to apply the migration.
-              </p>
-            </div>
-          </div>
-        );
-      }
-      return (
-        <div id="section-monitoring">
-          <UISettings
-            settings={settings}
-            onSettingChange={onSettingChange}
-            sectionType="monitoring"
-            formData={formData}
-          />
-        </div>
-      );
-
-    case 'storage_management':
-      return (
-        <DatabaseSettings
-          settings={settings}
-          onSettingChange={onSettingChange}
-          sectionType="storage"
-          formData={formData}
-        />
-      );
-
-    case 'nas_config':
-      return (
-        <DatabaseSettings
-          settings={settings}
-          onSettingChange={onSettingChange}
-          sectionType="nas"
-          formData={formData}
-        />
-      );
-
-    case 'cache_config':
+    case 'cache':
       return (
         <DatabaseSettings
           settings={settings}
           onSettingChange={onSettingChange}
           sectionType="cache"
           onClearCache={onClearCache}
+          formData={formData}
+        />
+      );
+
+    case 'audit_log':
+      return (
+        <UISettings
+          settings={settings}
+          onSettingChange={onSettingChange}
+          sectionType="security"
+          formData={formData}
+        />
+      );
+
+    case 'advanced':
+      if (!settings || settings.length === 0) {
+        return (
+          <div className="bg-yellow-900/20 border border-yellow-700/30 rounded-lg p-4">
+            <p className="text-yellow-200 text-sm">
+              Sentry settings appear here once the backend has run its database migrations. Restart the backend to apply them.
+            </p>
+          </div>
+        );
+      }
+      return (
+        <UISettings
+          settings={settings}
+          onSettingChange={onSettingChange}
+          sectionType="monitoring"
           formData={formData}
         />
       );

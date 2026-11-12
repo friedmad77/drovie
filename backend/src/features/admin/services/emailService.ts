@@ -10,6 +10,8 @@ import { getGenreNames } from '../../../shared/utils/tmdbGenres';
 import { toIsoDateString } from '../../../shared/utils/dateUtils';
 import resendEmailProvider from './emailProviders/resendEmailProvider';
 import { getServerNameSync } from './serverNameService';
+import { getAppBaseUrlSync } from './appBaseUrlService';
+import { isNotificationEventEnabled, EMAIL_PREFERENCE_EVENT } from './notificationEventSettings';
 import type { RequestAckEmailProps, MediaAvailableEmailProps, AdminRequestEmailProps, RequestRejectedEmailProps, TorrentAvailableAdminEmailProps } from '../emails';
 import { defaultAppUrl } from '../../../shared/utils/basePath';
 
@@ -196,9 +198,8 @@ class EmailService {
       return imageUrl;
     }
 
-    // Hardcoded production URL - email clients need publicly accessible URLs
-    // Email clients need publicly accessible URLs - configure via APP_URL env var or email_app_url setting
-    const productionBaseUrl = process.env.APP_URL || defaultAppUrl();
+    // Email clients need publicly accessible URLs: the Public address setting, else APP_URL
+    const productionBaseUrl = getAppBaseUrlSync();
     const proxyUrl = `${productionBaseUrl}/api/plex/proxy-image?url=${encodeURIComponent(imageUrl)}`;
     return proxyUrl;
   }
@@ -1357,7 +1358,7 @@ ${this.getTorrentAvailabilityText(data.torrentAvailability)}
 ` : ''}
 ${data.movieOverview ? `Plot: ${data.movieOverview}` : ''}
 
-View and manage this request: ${process.env.APP_URL || defaultAppUrl()}/movie/${data.movieId}
+View and manage this request: ${getAppBaseUrlSync()}/movie/${data.movieId}
 
 Best regards,
 ${getServerNameSync()}
@@ -1466,7 +1467,7 @@ ${getServerNameSync()}
       </div>
       
       <div class="cta-section">
-        <a href="${process.env.APP_URL || defaultAppUrl()}/movie/${htmlData.movieId}" class="cta-button">📋 Review & Manage Request</a>
+        <a href="${getAppBaseUrlSync()}/movie/${htmlData.movieId}" class="cta-button">📋 Review & Manage Request</a>
       </div>
       
       <div class="footer">
@@ -1913,7 +1914,7 @@ ${this.getTorrentAvailabilityText(data.torrentAvailability)}
 ` : ''}
 ${data.tvShowOverview ? `Plot: ${data.tvShowOverview}` : ''}
 
-View and manage this request: ${process.env.APP_URL || defaultAppUrl()}/tv/${data.tvShowId}
+View and manage this request: ${getAppBaseUrlSync()}/tv/${data.tvShowId}
 
 Best regards,
 ${getServerNameSync()}
@@ -2026,7 +2027,7 @@ ${getServerNameSync()}
       </div>
 
       <div class="cta-section">
-        <a href="${process.env.APP_URL || defaultAppUrl()}/tv/${htmlData.tvShowId}" class="cta-button">📋 Review & Manage Request</a>
+        <a href="${getAppBaseUrlSync()}/tv/${htmlData.tvShowId}" class="cta-button">📋 Review & Manage Request</a>
       </div>
 
       <div class="footer">
@@ -2330,6 +2331,11 @@ ${getServerNameSync()}
    * Works for both movies and TV shows using unified templates
    */
   async sendMediaAvailableEmail(data: MediaEmailData): Promise<void> {
+    // Server-wide switch for this event (Settings › Notifications › What gets sent)
+    if (!(await isNotificationEventEnabled('email', 'media_available'))) {
+      this.logger.serviceDebug('email', 'Skipping email_on_media_available email: turned off in notification settings');
+      return;
+    }
     // Check if user wants email notifications for media available
     if (data.toUserId && data.toUsername) {
       const userWantsEmail = await this.isUserEmailNotificationEnabled(
@@ -2494,6 +2500,11 @@ ${getServerNameSync()}
    */
   async sendMediaRequestAcknowledgmentEmail(data: MediaEmailData): Promise<void> {
     // Check if user wants email notifications for request acknowledgment
+    // Server-wide switch for this event (Settings › Notifications › What gets sent)
+    if (!(await isNotificationEventEnabled('email', EMAIL_PREFERENCE_EVENT['email_on_my_requests']))) {
+      this.logger.serviceDebug('email', 'Skipping email_on_my_requests email: turned off in notification settings');
+      return;
+    }
     if (data.toUserId && data.toUsername) {
       const userWantsEmail = await this.isUserEmailNotificationEnabled(
         data.toUsername,
@@ -2616,6 +2627,11 @@ ${getServerNameSync()}
    */
   async sendAdminNewMediaRequestEmail(data: MediaEmailData): Promise<void> {
     // Check if admin wants email notifications for new requests
+    // Server-wide switch for this event (Settings › Notifications › What gets sent)
+    if (!(await isNotificationEventEnabled('email', EMAIL_PREFERENCE_EVENT['email_on_new_requests']))) {
+      this.logger.serviceDebug('email', 'Skipping email_on_new_requests email: turned off in notification settings');
+      return;
+    }
     if (data.toUserId && data.toUsername) {
       const adminWantsEmail = await this.isUserEmailNotificationEnabled(
         data.toUsername,
@@ -2767,6 +2783,11 @@ ${getServerNameSync()}
    */
   async sendAdminTorrentAvailableEmail(data: EmailData): Promise<void> {
     // Check if admin wants email notifications for torrent available
+    // Server-wide switch for this event (Settings › Notifications › What gets sent)
+    if (!(await isNotificationEventEnabled('email', EMAIL_PREFERENCE_EVENT['email_on_torrent_available']))) {
+      this.logger.serviceDebug('email', 'Skipping email_on_torrent_available email: turned off in notification settings');
+      return;
+    }
     if (data.toUserId && data.toUsername) {
       const adminWantsEmail = await this.isUserEmailNotificationEnabled(
         data.toUsername, 
@@ -3608,6 +3629,11 @@ ${getServerNameSync()}
     } else {
       // Fallback to old method if conversion fails
       this.logger.warn('Could not convert EmailData to MediaEmailData, using legacy method');
+      // Server-wide switch for this event (Settings › Notifications › What gets sent)
+      if (!(await isNotificationEventEnabled('email', EMAIL_PREFERENCE_EVENT['email_on_my_requests']))) {
+        this.logger.serviceDebug('email', 'Skipping email_on_my_requests email: turned off in notification settings');
+        return;
+      }
       if (data.toUserId && data.toUsername) {
         const userWantsEmail = await this.isUserEmailNotificationEnabled(
           data.toUsername, 
@@ -3643,6 +3669,11 @@ ${getServerNameSync()}
     } else {
       // Fallback to old method if conversion fails
       this.logger.warn('Could not convert EmailData to MediaEmailData, using legacy method');
+      // Server-wide switch for this event (Settings › Notifications › What gets sent)
+      if (!(await isNotificationEventEnabled('email', EMAIL_PREFERENCE_EVENT['email_on_new_requests']))) {
+        this.logger.serviceDebug('email', 'Skipping email_on_new_requests email: turned off in notification settings');
+        return;
+      }
       if (data.toUserId && data.toUsername) {
         const adminWantsEmail = await this.isUserEmailNotificationEnabled(
           data.toUsername, 
@@ -3751,6 +3782,11 @@ ${getServerNameSync()}
     } else {
       // Fallback to old method if conversion fails
       this.logger.warn('Could not convert EmailData to MediaEmailData, using legacy method');
+      // Server-wide switch for this event (Settings › Notifications › What gets sent)
+      if (!(await isNotificationEventEnabled('email', EMAIL_PREFERENCE_EVENT['email_on_movie_available']))) {
+        this.logger.serviceDebug('email', 'Skipping email_on_movie_available email: turned off in notification settings');
+        return;
+      }
       if (data.toUserId && data.toUsername) {
         const userWantsEmail = await this.isUserEmailNotificationEnabled(
           data.toUsername, 
@@ -3778,6 +3814,11 @@ ${getServerNameSync()}
    */
   async sendMovieRejectedEmail(data: EmailData): Promise<void> {
     // Check if user wants email notifications for movie rejected
+    // Server-wide switch for this event (Settings › Notifications › What gets sent)
+    if (!(await isNotificationEventEnabled('email', EMAIL_PREFERENCE_EVENT['email_on_my_requests']))) {
+      this.logger.serviceDebug('email', 'Skipping email_on_my_requests email: turned off in notification settings');
+      return;
+    }
     if (data.toUserId && data.toUsername) {
       const userWantsEmail = await this.isUserEmailNotificationEnabled(
         data.toUsername, 
@@ -3942,6 +3983,11 @@ ${getServerNameSync()}
     } else {
       // Fallback to old method if conversion fails
       this.logger.warn('Could not convert EmailData to MediaEmailData, using legacy method');
+      // Server-wide switch for this event (Settings › Notifications › What gets sent)
+      if (!(await isNotificationEventEnabled('email', EMAIL_PREFERENCE_EVENT['email_on_my_requests']))) {
+        this.logger.serviceDebug('email', 'Skipping email_on_my_requests email: turned off in notification settings');
+        return;
+      }
       if (data.toUserId && data.toUsername) {
         const userWantsEmail = await this.isUserEmailNotificationEnabled(
           data.toUsername,
@@ -4071,6 +4117,11 @@ ${getServerNameSync()}
     } else {
       // Fallback to old method if conversion fails
       this.logger.warn('Could not convert EmailData to MediaEmailData, using legacy method');
+      // Server-wide switch for this event (Settings › Notifications › What gets sent)
+      if (!(await isNotificationEventEnabled('email', EMAIL_PREFERENCE_EVENT['email_on_new_requests']))) {
+        this.logger.serviceDebug('email', 'Skipping email_on_new_requests email: turned off in notification settings');
+        return;
+      }
       if (data.toUserId && data.toUsername) {
         const adminWantsEmail = await this.isUserEmailNotificationEnabled(
           data.toUsername,
@@ -4203,6 +4254,11 @@ ${getServerNameSync()}
     } else {
       // Fallback to old method if conversion fails
       this.logger.warn('Could not convert EmailData to MediaEmailData, using legacy method');
+      // Server-wide switch for this event (Settings › Notifications › What gets sent)
+      if (!(await isNotificationEventEnabled('email', EMAIL_PREFERENCE_EVENT['email_on_movie_available']))) {
+        this.logger.serviceDebug('email', 'Skipping email_on_movie_available email: turned off in notification settings');
+        return;
+      }
       if (data.toUserId && data.toUsername) {
         const userWantsEmail = await this.isUserEmailNotificationEnabled(
           data.toUsername,

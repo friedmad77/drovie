@@ -15,7 +15,7 @@ export const BottomNavigation: React.FC = React.memo(() => {
   const location = useLocation();
   const { isMobile, isTablet } = useViewportDetection();
   const { isCuratedListsEnabled } = useSettings();
-  const { modals: { openSettingsDrawer, openWatchlistDrawer, openCollectionsDrawer } } = useUI();
+  const { modals: { openWatchlistDrawer, openCollectionsDrawer } } = useUI();
   const { user } = useAuth();
   const isAdmin = user?.isAdmin ?? false;
   // Use JavaScript-measured safe area to avoid iOS PWA env() bugs
@@ -66,11 +66,6 @@ export const BottomNavigation: React.FC = React.memo(() => {
           const isWatchlistItem = item.id === 'watchlist';
           const isListsItem = item.id === 'lists';
           const handleClick = (e: React.MouseEvent) => {
-            if (isSettingsItem && (isMobile || isTablet) && isAdmin) {
-              e.preventDefault();
-              openSettingsDrawer();
-              return;
-            }
             if (isWatchlistItem && (isMobile || isTablet)) {
               e.preventDefault();
               openWatchlistDrawer();

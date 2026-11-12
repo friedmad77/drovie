@@ -37,9 +37,7 @@ export const ExternalServiceSettings: React.FC<ExternalServiceSettingsProps> = (
   onTestEmail,
   onTestSmtpEmail,
   onTestResendEmail,
-  formData = {},
-  onSave,
-  saving
+  formData = {}
 }) => {
   const { user } = useAuth();
   const [testingEmail, setTestingEmail] = useState(false);
@@ -125,8 +123,7 @@ export const ExternalServiceSettings: React.FC<ExternalServiceSettingsProps> = (
     // SMTP-specific settings
     const smtpKeys = [
       'smtp_host', 'smtp_port', 'smtp_username', 'smtp_password', 'smtp_secure',
-      'email_from_address', 'email_from_name',
-      'email_delivery_user_request', 'email_delivery_admin_request', 'email_delivery_movie_available'
+      'email_from_address', 'email_from_name'
     ];
 
     // Resend-specific settings (templates are now rendered locally via React Email)
@@ -360,7 +357,7 @@ export const ExternalServiceSettings: React.FC<ExternalServiceSettingsProps> = (
                           type="text"
                           value={formData[setting.key] !== undefined ? formData[setting.key] : (setting.value || '')}
                           onChange={(e) => onSettingChange(setting.key, e.target.value)}
-                          disabled={loading || saving}
+                          disabled={loading}
                           placeholder="Plex Request"
                           maxLength={60}
                           className="bg-plex-gray border-plex-gray-light"
@@ -383,7 +380,7 @@ export const ExternalServiceSettings: React.FC<ExternalServiceSettingsProps> = (
                           type="url"
                           value={formData[setting.key] !== undefined ? formData[setting.key] : (setting.value || '')}
                           onChange={(e) => onSettingChange(setting.key, e.target.value)}
-                          disabled={loading || saving}
+                          disabled={loading}
                           placeholder="https://yourdomain.com/plex"
                           className="bg-plex-gray border-plex-gray-light"
                         />
@@ -508,19 +505,6 @@ export const ExternalServiceSettings: React.FC<ExternalServiceSettingsProps> = (
           </div>
         )}
 
-        {/* Save Button for email settings */}
-        {serviceType === 'email_config' && onSave && (
-          <div className="pt-4 border-t border-gray-700">
-            <Button
-              onClick={onSave}
-              disabled={saving || loading}
-              variant="primary"
-              className="w-full sm:w-auto"
-            >
-              {saving ? 'Saving...' : 'Save Email Settings'}
-            </Button>
-          </div>
-        )}
       </div>
     </SettingsSection>
   );

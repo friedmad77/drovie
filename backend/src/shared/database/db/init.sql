@@ -87,7 +87,6 @@ INSERT INTO settings (key, value, description, category, is_sensitive) VALUES
     ('jackett_timeout', '10000', 'Timeout for Jackett API requests in milliseconds', 'torrent_config', false),
     ('torrent_trackers_configured', '', 'Comma-separated list of configured private trackers', 'torrent_config', false),
     ('putio_download_folder', '0', 'Default folder ID for put.io downloads (0 = root)', 'torrent_config', false),
-    ('putio_webhook_url', '', 'Webhook URL for put.io download completion notifications', 'torrent_config', false),
     ('putio_auto_delete_after_download', 'false', 'Automatically delete files from put.io after download', 'torrent_config', false),
     ('putio_timeout', '30000', 'Timeout for put.io API requests in milliseconds', 'torrent_config', false),
     

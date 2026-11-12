@@ -4,6 +4,7 @@ import { Toggle } from '../../../shared/components/ui/Toggle';
 import { Eye, EyeOff } from '../../../shared/components/ui/icons';
 import { Setting } from '../../../shared/types/settings';
 import { settingLabel } from '../utils/settingLabel';
+import { settingAnchorId } from '../utils/settingsSearch';
 
 interface SettingFieldProps {
   setting: Setting;
@@ -12,7 +13,7 @@ interface SettingFieldProps {
   disabled?: boolean;
 }
 
-export const SettingField: React.FC<SettingFieldProps> = ({
+const SettingFieldControl: React.FC<SettingFieldProps> = ({
   setting,
   value,
   onChange,
@@ -221,3 +222,18 @@ export const SettingField: React.FC<SettingFieldProps> = ({
     </div>
   );
 };
+
+/** A setting's control, wrapped in the anchor that settings search jumps to. */
+/** Notes older seed data left in descriptions that mean nothing to an admin. */
+const STALE_NOTE = /\s*\((advanced\s*-\s*)?hidden from ui\)\s*$/i;
+
+export const SettingField: React.FC<SettingFieldProps> = (props) => {
+  const description = props.setting.description ? props.setting.description.replace(STALE_NOTE, '') : props.setting.description;
+  return (
+    <div id={settingAnchorId(props.setting.key)} className="scroll-mt-28 rounded-md">
+      <SettingFieldControl {...props} setting={{ ...props.setting, description }} />
+    </div>
+  );
+};
+
+SettingField.displayName = 'SettingField';

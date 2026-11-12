@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useMemo, useState } from 'react';
+import React, { useEffect, useRef, useMemo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useViewportDetection } from '../../hooks/useViewportDetection';
 import { useSettings } from '../../contexts/SettingsContext';
@@ -6,10 +6,6 @@ import { useSideNavigation } from '../../contexts/SideNavigationContext';
 import { useAuth } from '../../../features/authentication/AuthContext';
 import { navItems, getActiveTab } from '../../config/navigation';
 import { useReadyForDownloadBadgeCount } from '../../hooks/useReadyForDownloadBadgeCount';
-import { SettingsMenuStack } from '../../../features/settings/components/SettingsMenuStack';
-import { api } from '../../utils/api';
-import { Setting } from '../../types/settings';
-import { ChevronRight, ChevronDown } from '../../components/ui/icons';
 import { useSetupReminders } from '../../hooks/useSetupReminders';
 import { ReminderDot } from '../ui/ReminderDot';
 
@@ -23,8 +19,6 @@ export const SideNavigation: React.FC = React.memo(() => {
   const readyForDownloadCount = useReadyForDownloadBadgeCount();
   const { reminders } = useSetupReminders(isAdmin);
   const hoverTimeoutRef = useRef<number | null>(null);
-  const [settings, setSettings] = useState<Setting[]>([]);
-  const [settingsExpanded, setSettingsExpanded] = useState(false);
 
   // Cleanup timeout on unmount
   useEffect(() => {
@@ -37,32 +31,6 @@ export const SideNavigation: React.FC = React.memo(() => {
 
   // Memoize active tab calculation based on pathname (must be before early return)
   const activeTab = useMemo(() => getActiveTab(location.pathname), [location.pathname]);
-
-  // Check if we're on settings page
-  const isSettingsPage = location.pathname.startsWith('/settings');
-
-  // Load settings for settings navigation when expanded or on settings page
-  useEffect(() => {
-    if (isAdmin && (settingsExpanded || isSettingsPage)) {
-      api.getSettings().then((data) => {
-        setSettings(data as Setting[]);
-      }).catch(console.error);
-    }
-  }, [isAdmin, settingsExpanded, isSettingsPage]);
-
-  // Auto-expand settings menu only on initial navigation to settings page
-  // (not when collapsing manually while on settings page)
-  const hasManuallyCollapsed = useRef(false);
-
-  useEffect(() => {
-    if (isSettingsPage && !settingsExpanded && !hasManuallyCollapsed.current) {
-      setSettingsExpanded(true);
-    }
-    // Reset the manual collapse flag when leaving settings pages
-    if (!isSettingsPage) {
-      hasManuallyCollapsed.current = false;
-    }
-  }, [isSettingsPage, settingsExpanded]);
 
   // Memoize filtered navItems based on settings and permissions (must be before early return)
   const visibleNavItems = useMemo(() => {
@@ -112,17 +80,6 @@ export const SideNavigation: React.FC = React.memo(() => {
     setIsHoverExpanded(false);
   };
 
-  // Handle settings toggle
-  const handleSettingsToggle = () => {
-    setSettingsExpanded(prev => {
-      // Track if user manually collapses while on settings page
-      if (prev && isSettingsPage) {
-        hasManuallyCollapsed.current = true;
-      }
-      return !prev;
-    });
-  };
-
   return (
     <nav
       onMouseEnter={handleMouseEnter}
@@ -142,19 +99,8 @@ export const SideNavigation: React.FC = React.memo(() => {
           return (
             <Link
               key={item.id}
-              to={isSettingsItem ? '#' : item.path}
+              to={item.path}
               onClick={(e) => {
-                // For settings on desktop, don't navigate - just toggle expansion
-                if (isSettingsItem) {
-                  e.preventDefault();
-                  handleSettingsToggle();
-                  return;
-                }
-                // Auto-collapse settings menu when clicking other nav items
-                if (settingsExpanded) {
-                  hasManuallyCollapsed.current = true;
-                  setSettingsExpanded(false);
-                }
                 // Only reload if we're on the exact same page as the nav item links to
                 if (location.pathname === item.path) {
                   e.preventDefault();
@@ -162,35 +108,22 @@ export const SideNavigation: React.FC = React.memo(() => {
                 }
               }}
               className={`relative flex items-center py-3 mb-1 transition-all duration-200 group mx-2 px-4 ${
-                isActive && !isSettingsItem
+                isActive
                   ? 'text-plex-orange'
-                  : isSettingsItem && isSettingsPage && !settingsExpanded
-                  ? 'text-plex-orange'
-                  : isSettingsItem && settingsExpanded
-                  ? 'text-white'
                   : 'text-gray-400 hover:text-white'
               }`}
             >
-              {/* Vertical line indicator for active item - offset by mx-2 margin, +1px inset */}
-              {isActive && !isSettingsItem && (
-                <div className="absolute -left-[7px] top-0 bottom-0 w-1 bg-plex-orange rounded-r" />
-              )}
-              {/* Vertical line indicator for settings when collapsed but on settings page */}
-              {isSettingsItem && isSettingsPage && !settingsExpanded && (
+              {isActive && (
                 <div className="absolute -left-[7px] top-0 bottom-0 w-1 bg-plex-orange rounded-r" />
               )}
               <div className="relative flex-shrink-0 flex flex-col items-center">
                 <Icon
                   className={`w-6 h-6 transition-all duration-200 relative z-10 ${
-                    (isActive && !isSettingsItem) || (isSettingsItem && isSettingsPage && !settingsExpanded)
+                    isActive
                       ? 'drop-shadow-[0_0_8px_rgba(229,160,13,0.5)]'
                       : ''
                   }`}
                 />
-                {/* Downward chevron below gear icon when settings expanded and sidebar collapsed */}
-                {isSettingsItem && settingsExpanded && !isActuallyExpanded && (
-                  <ChevronDown className="h-3 w-3 text-white -mt-0.5" />
-                )}
                 {isSettingsItem && reminders.length > 0 && (
                   <ReminderDot label="A setup step was skipped" className="absolute -top-0.5 -right-0.5 z-20" />
                 )}
@@ -205,39 +138,19 @@ export const SideNavigation: React.FC = React.memo(() => {
               }`}>
                 <span
                   className={`ml-3 font-medium relative z-10 whitespace-nowrap ${
-                    (isActive && !isSettingsItem) || (isSettingsItem && isSettingsPage && !settingsExpanded)
+                    isActive
                       ? 'text-plex-orange'
                       : ''
                   }`}
                 >
                   {item.label}
                 </span>
-                {isSettingsItem && (
-                  settingsExpanded ? (
-                    <ChevronDown className="h-4 w-4 text-white transition-transform duration-200 flex-shrink-0" />
-                  ) : (
-                    <ChevronRight className={`h-4 w-4 transition-transform duration-200 flex-shrink-0 ${
-                      isSettingsPage ? 'text-plex-orange' : 'text-gray-400'
-                    }`} />
-                  )
-                )}
               </div>
             </Link>
           );
         })}
       </div>
 
-      {/* Settings Menu Area - Below nav items, fills remaining space */}
-      {settingsExpanded && (
-        <div className="flex-1 overflow-hidden mt-2">
-          <SettingsMenuStack
-            settings={settings}
-            isExpanded={true}
-            sidebarCollapsed={!isActuallyExpanded}
-            onClose={() => setSettingsExpanded(false)}
-          />
-        </div>
-      )}
     </nav>
   );
 });

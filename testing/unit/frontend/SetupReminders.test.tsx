@@ -58,7 +58,7 @@ describe('setup reminders', () => {
     getSetupReminders.mockResolvedValue({ reminders: ['email', 'integrations'] });
     dismissSetupReminder.mockResolvedValue({ reminders: ['integrations'] });
 
-    render(<SetupReminderBanner sectionId="email_notifications" />);
+    render(<SetupReminderBanner sectionId="email" />);
 
     expect(await screen.findByText(/You skipped email during setup/)).toBeInTheDocument();
     expect(screen.queryByText(/You skipped the extras/)).not.toBeInTheDocument();
@@ -70,15 +70,17 @@ describe('setup reminders', () => {
 
   it('shows nothing on a section with no skipped step', async () => {
     getSetupReminders.mockResolvedValue({ reminders: ['email'] });
-    const { container } = render(<SetupReminderBanner sectionId="jackett" />);
+    const { container } = render(<SetupReminderBanner sectionId="indexer" />);
     await waitFor(() => expect(getSetupReminders).toHaveBeenCalled());
     expect(container).toBeEmptyDOMElement();
   });
 
   it('maps each step to its Settings category and section', () => {
-    expect(categoryHasReminder(['integrations'], 'integrations')).toBe(true);
+    expect(categoryHasReminder(['integrations'], 'connections')).toBe(true);
     expect(categoryHasReminder(['integrations'], 'notifications')).toBe(false);
-    expect(remindersForSection(['appUrl', 'email', 'integrations'], 'notifications', 'email_notifications'))
-      .toEqual(['appUrl', 'email']);
+    expect(remindersForSection(['appUrl', 'email', 'integrations'], 'notifications', 'email'))
+      .toEqual(['email']);
+    expect(remindersForSection(['appUrl', 'email', 'integrations'], 'general', 'server'))
+      .toEqual(['appUrl']);
   });
 });

@@ -2,7 +2,7 @@ import React from 'react';
 import { Search, ExternalLink } from '../../../shared/components/ui/icons';
 import { Button } from '../../../shared/components/ui/Button';
 import { SettingsSection } from './SettingsSection';
-import { SettingField } from './SettingField';
+import { SettingFieldList } from './SettingFieldList';
 import { useSettingsToggle } from '../hooks/useSettingsToggle';
 import { useSettingsTestConnection } from '../hooks/useSettingsTestConnection';
 import { SettingsSectionProps, JackettStatus } from '../../../shared/types/settings';
@@ -105,7 +105,7 @@ export const JackettSettings: React.FC<JackettSettingsProps> = ({
               </div>
               <div>
                 <span className="text-gray-400">Timeout:</span>
-                <span className="text-white ml-2">{jackettStatus.timeout}s</span>
+                <span className="text-white ml-2">{Math.round(Number(jackettStatus.timeout) / 1000)} s</span>
               </div>
             </div>
 
@@ -142,17 +142,12 @@ export const JackettSettings: React.FC<JackettSettingsProps> = ({
 
           // Show normal settings, filtering out enable_torrent_search since it's now in the header
           return (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {settings.filter(setting => setting.key !== 'enable_torrent_search').map((setting) => (
-                <SettingField
-                  key={setting.id}
-                  setting={setting}
-                  value={formData[setting.key] !== undefined ? formData[setting.key] : (setting.value || '')}
-                  onChange={(value) => onSettingChange(setting.key, value)}
-                  disabled={loading}
-                />
-              ))}
-            </div>
+            <SettingFieldList
+              settings={settings.filter(setting => setting.key !== 'enable_torrent_search')}
+              formData={formData}
+              onSettingChange={onSettingChange}
+              disabled={loading}
+            />
           );
         })()}
 

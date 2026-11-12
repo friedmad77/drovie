@@ -16,21 +16,37 @@ interface SettingsSectionProps {
 
 export const SettingsSection: React.FC<SettingsSectionProps> = ({
   id,
+  // The page header already shows the section name as its <h1>, so the
+  // title and icon are not repeated here.
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  title: _title, // Reserved for future use
+  title: _title,
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  icon: _icon, // Reserved for future use
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  description: _description, // Reserved for future use
+  icon: _icon,
+  description,
   children,
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  actions: _actions, // Reserved for future use
+  actions,
   error,
   success,
   loading = false
 }) => {
   return (
     <div id={`section-${id}`}>
+
+      {/* Description and header controls. `actions` carries each page's
+          master switch (Put.io, push, Jackett, email, the background
+          scheduler, the torrent availability checker), so it must render:
+          those features cannot be turned on anywhere else. */}
+      {(description || actions) && (
+        <div
+          className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4"
+          data-testid={`settings-section-header-${id}`}
+        >
+          {description && (
+            <p className="text-sm text-gray-400">{description}</p>
+          )}
+          {actions && <div className="flex-shrink-0">{actions}</div>}
+        </div>
+      )}
 
       {/* Error Message */}
       {error && (

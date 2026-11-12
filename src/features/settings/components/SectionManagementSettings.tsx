@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ToggleLeft, GripVertical, Edit2, Check, X, Settings, List, TrendingUp, Film, BarChart3, PlayCircle, Download, Pin, TvGen, Users, Sparkles } from '../../../shared/components/ui/icons';
 import { SettingsSection } from './SettingsSection';
 import { SettingsSectionProps } from '../../../shared/types/settings';
+import { usePendingSave } from '../save/PageSaveContext';
 
 interface SectionManagementSettingsProps extends SettingsSectionProps {
   formData?: Record<string, string>;
@@ -15,18 +16,14 @@ interface HomepageSection {
   pageType?: 'homepage' | 'discover';
 }
 
-// Module-level cache persists across React remounts to prevent
-// re-fetch from overwriting optimistic state after a save
-let sectionsCache: HomepageSection[] | null = null;
-let lastSaveTime = 0;
-const SAVE_COOLDOWN_MS = 5000;
-
 export const SectionManagementSettings: React.FC<SectionManagementSettingsProps> = ({
   loading,
   error,
   success
 }) => {
-  const [sections, setSections] = useState<HomepageSection[]>(sectionsCache || []);
+  const [sections, setSections] = useState<HomepageSection[]>([]);
+  // What the server last confirmed, so the page's Save bar knows what changed.
+  const [savedSections, setSavedSections] = useState<HomepageSection[]>([]);
   const [draggedItem, setDraggedItem] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState<string | null>(null);
   const [editingValue, setEditingValue] = useState<string>('');
@@ -56,8 +53,8 @@ export const SectionManagementSettings: React.FC<SectionManagementSettingsProps>
           pageType: pageTypes?.[sectionId] || (sectionId.startsWith('pinned-list-') ? 'discover' : 'homepage')
         }));
 
-        sectionsCache = sectionList;
         setSections(sectionList);
+        setSavedSections(sectionList);
       } else {
         console.error('Failed to fetch section configuration');
       }
@@ -82,10 +79,6 @@ export const SectionManagementSettings: React.FC<SectionManagementSettingsProps>
         return acc;
       }, {} as Record<string, boolean>);
 
-      // Update cache immediately so remounts use the new state
-      sectionsCache = sectionsToUse;
-      lastSaveTime = Date.now();
-
       const response = await fetch('/api/settings/sections', {
         method: 'PUT',
         headers: {
@@ -102,43 +95,39 @@ export const SectionManagementSettings: React.FC<SectionManagementSettingsProps>
       if (!response.ok) {
         const errorText = await response.text();
         console.error('Failed to update section configuration:', response.status, errorText);
-        // Revert cache and fetch server state on failure
-        sectionsCache = null;
-        lastSaveTime = 0;
-        fetchSectionConfig();
+        throw new Error('Could not save the shelves');
       } else {
         await response.json();
+        setSavedSections(sectionsToUse);
         // Trigger a refresh of the main section config used by homepage
         localStorage.setItem('sectionConfig_forceRefresh', 'true');
         window.dispatchEvent(new CustomEvent('sectionConfig:refresh'));
       }
     } catch (err) {
       console.error('Error updating section configuration:', err);
+      throw err;
     }
   };
 
-  // Initialize sections on mount — skip fetch if we saved recently
-  // (component may remount after save due to parent re-render)
   useEffect(() => {
-    if (sectionsCache && Date.now() - lastSaveTime < SAVE_COOLDOWN_MS) {
-      setSections(sectionsCache);
-      return;
-    }
     fetchSectionConfig();
   }, []);
 
-  const handleSectionToggle = async (sectionId: string, enabled: boolean) => {
+  // Shelf changes wait for the page's Save bar like every other setting.
+  usePendingSave('home-shelves', JSON.stringify(sections) !== JSON.stringify(savedSections), {
+    save: () => updateSectionConfig(sections),
+    discard: () => setSections(savedSections),
+  });
+
+  const handleSectionToggle = (sectionId: string, enabled: boolean) => {
     // Update section in state immediately for UI feedback
     const updatedSections = sections.map(section => 
       section.id === sectionId ? { ...section, enabled } : section
     );
     setSections(updatedSections);
-
-    // Update via sections API with the current data
-    await updateSectionConfig(updatedSections);
   };
 
-  const handleTitleEdit = async (sectionId: string, newTitle: string) => {
+  const handleTitleEdit = (sectionId: string, newTitle: string) => {
     // Update section in state immediately for UI feedback
     const updatedSections = sections.map(section => 
       section.id === sectionId ? { ...section, title: newTitle } : section
@@ -147,9 +136,6 @@ export const SectionManagementSettings: React.FC<SectionManagementSettingsProps>
     
     setEditingTitle(null);
     setEditingValue('');
-    
-    // Update via sections API with the current data
-    await updateSectionConfig(updatedSections);
   };
 
   const handleTitleEditStart = (sectionId: string, currentTitle: string) => {
@@ -190,7 +176,7 @@ export const SectionManagementSettings: React.FC<SectionManagementSettingsProps>
     e.dataTransfer.dropEffect = 'move';
   };
 
-  const handleDrop = async (e: React.DragEvent, targetSectionId: string) => {
+  const handleDrop = (e: React.DragEvent, targetSectionId: string) => {
     e.preventDefault();
     
     if (!draggedItem || draggedItem === targetSectionId) {
@@ -212,17 +198,10 @@ export const SectionManagementSettings: React.FC<SectionManagementSettingsProps>
     const [draggedSection] = newSections.splice(draggedIndex, 1);
     newSections.splice(targetIndex, 0, draggedSection);
     
-    // Update order values
-    newSections.forEach((section, index) => {
-      section.order = index;
-    });
-    
-    setSections(newSections);
+    // Update order values without touching the saved copies Discard restores.
+    setSections(newSections.map((section, index) => ({ ...section, order: index })));
     
     resetDragState();
-    
-    // Update via sections API with the reordered data
-    await updateSectionConfig(newSections);
   };
 
   const resetDragState = () => {

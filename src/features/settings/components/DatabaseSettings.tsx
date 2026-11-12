@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { HardDrive, Clock, Trash2, Search } from '../../../shared/components/ui/icons';
 import { Button } from '../../../shared/components/ui/Button';
 import { SettingsSection } from './SettingsSection';
-import { SettingField } from './SettingField';
+import { SettingFieldList } from './SettingFieldList';
 import { SettingsSectionProps } from '../../../shared/types/settings';
 import { api } from '../../../shared/utils/api';
 
@@ -55,7 +55,7 @@ interface PlexSyncStats {
 }
 
 interface DatabaseSettingsProps extends SettingsSectionProps {
-  sectionType: 'cache' | 'movie_availability' | 'scheduler' | 'storage' | 'nas';
+  sectionType: 'cache' | 'movie_availability' | 'storage' | 'nas';
   onClearCache?: () => Promise<void>;
   formData?: Record<string, string>;
 }
@@ -232,49 +232,6 @@ export const DatabaseSettings: React.FC<DatabaseSettingsProps> = ({
           '• "Clear API Cache" removes database-backed API responses (including TMDB item cache)',
           '• "Clear All Cache" removes both API and legacy caches',
           '• Clearing cache may temporarily slow down API responses until cache rebuilds'
-        ]
-      };
-    } else if (sectionType === 'scheduler') {
-      // Scheduler section - Plex detection and automation
-      const isSchedulerEnabled = formData['plex_auto_detection'] !== undefined
-        ? formData['plex_auto_detection'] === 'true'
-        : (settings.find(s => s.key === 'plex_auto_detection')?.value === 'true');
-
-      return {
-        id: 'scheduler',
-        title: 'Plex Detection Scheduler',
-        icon: <Clock className="h-6 w-6 text-purple-400" />,
-        description: 'Automatically detects when requested content appears on Plex and manages request lifecycle',
-        actions: (
-          <div className="flex items-center space-x-3">
-            <span className="text-sm text-gray-300">Enabled:</span>
-            <button
-              type="button"
-              onClick={() => onSettingChange('plex_auto_detection', isSchedulerEnabled ? 'false' : 'true')}
-              disabled={loading}
-              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 ${
-                isSchedulerEnabled ? 'bg-purple-600' : 'bg-gray-600'
-              } ${loading ? 'opacity-50 cursor-not-allowed' : ''}`}
-            >
-              <span
-                className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                  isSchedulerEnabled ? 'translate-x-6' : 'translate-x-1'
-                }`}
-              />
-            </button>
-          </div>
-        ),
-        tipsBg: 'bg-purple-900/20 border-purple-600/30',
-        tipsTitle: 'text-purple-300',
-        tipsText: 'text-purple-200',
-        tips: [
-          '• Scans Plex libraries to detect when requested movies/shows become available',
-          '• Auto-updates request status: pending → available, acquiring → available',
-          '• Archives old "available" requests after the configured time period',
-          '• Processes pending email notifications in queue',
-          '• Monitors Put.io transfer progress for active downloads',
-          '• Syncs curated Trakt lists on their scheduled intervals',
-          '• Takes NAS storage snapshots for capacity monitoring'
         ]
       };
     } else if (sectionType === 'storage') {
@@ -536,47 +493,18 @@ export const DatabaseSettings: React.FC<DatabaseSettingsProps> = ({
             }
           }
 
-          // For scheduler, hide entire settings container when disabled
-          if (sectionType === 'scheduler') {
-            const isSchedulerEnabled = formData['plex_auto_detection'] !== undefined
-              ? formData['plex_auto_detection'] === 'true'
-              : (settings.find(s => s.key === 'plex_auto_detection')?.value === 'true');
-
-            // Hide settings container when scheduler is disabled
-            if (!isSchedulerEnabled) {
-              return (
-                <div className="p-4 bg-gray-900/50 rounded-lg border border-gray-700">
-                  <p className="text-sm text-gray-400 text-center">
-                    Enable Plex Detection Scheduler to configure settings
-                  </p>
-                </div>
-              );
-            }
-          }
-
           // Show normal settings
           return (
-            <div className="space-y-4">
-              {settings.filter(setting => {
-                // Filter out availability_checker_enabled since it's now in the header
-                if (sectionType === 'movie_availability' && setting.key === 'availability_checker_enabled') {
-                  return false;
-                }
-                // Filter out plex_auto_detection since it's now in the header
-                if (sectionType === 'scheduler' && setting.key === 'plex_auto_detection') {
-                  return false;
-                }
-                return true;
-              }).map((setting) => (
-                <SettingField
-                  key={setting.id}
-                  setting={setting}
-                  value={formData[setting.key] !== undefined ? formData[setting.key] : (setting.value || '')}
-                  onChange={(value) => onSettingChange(setting.key, value)}
-                  disabled={loading}
-                />
-              ))}
-            </div>
+            <SettingFieldList
+              // availability_checker_enabled is the switch in the header
+              settings={settings.filter(setting =>
+                !(sectionType === 'movie_availability' && setting.key === 'availability_checker_enabled')
+              )}
+              formData={formData}
+              onSettingChange={onSettingChange}
+              disabled={loading}
+              columns={1}
+            />
           );
         })()}
 
@@ -593,16 +521,6 @@ export const DatabaseSettings: React.FC<DatabaseSettingsProps> = ({
             }
           }
 
-          // Hide tips when scheduler is disabled
-          if (sectionType === 'scheduler') {
-            const isSchedulerEnabled = formData['plex_auto_detection'] !== undefined
-              ? formData['plex_auto_detection'] === 'true'
-              : (settings.find(s => s.key === 'plex_auto_detection')?.value === 'true');
-
-            if (!isSchedulerEnabled) {
-              return null;
-            }
-          }
 
           return (
             <div className={`p-4 ${config.tipsBg} rounded-lg`}>

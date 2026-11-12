@@ -49,6 +49,23 @@ export interface ApnsSubscription {
   userAgent?: string;
 }
 
+export interface ApnsStatus {
+  /** At least one provider is live, so iOS pushes are being sent. */
+  ready: boolean;
+  bundleId: string | null;
+  sandbox: boolean;
+  production: boolean;
+  /** Env var names still needed, e.g. APNS_TEAM_ID or "APNS_KEY_ID_PROD". */
+  missing: string[];
+  devices: {
+    total: number;
+    production: number;
+    sandbox: number;
+    /** Registered or re-registered by the app in the last 7 days. */
+    active: number;
+  };
+}
+
 interface SubscriptionFilter {
   notificationType: NotificationType;
   userId?: number;
@@ -145,6 +162,39 @@ class ApnsService {
       logger.error(`Failed to initialize APNs ${suffix} provider:`, err);
       return null;
     }
+  }
+
+  /**
+   * What an admin needs to see on the Push page: whether iOS push is live, and
+   * which env vars are still missing when it isn't. Names only — never values.
+   */
+  async getStatus(env: NodeJS.ProcessEnv = process.env): Promise<ApnsStatus> {
+    const has = (name: string) => Boolean(env[name]?.trim());
+    const missing: string[] = [];
+    if (!has('APNS_TEAM_ID')) missing.push('APNS_TEAM_ID');
+    if (!has('APNS_BUNDLE_ID')) missing.push('APNS_BUNDLE_ID');
+    const sandbox = this.devProvider !== null;
+    const production = this.prodProvider !== null;
+    if (!production) {
+      if (!has('APNS_KEY_ID_PROD')) missing.push('APNS_KEY_ID_PROD');
+      if (!has('APNS_KEY_P8_PROD') && !has('APNS_KEY_PATH_PROD')) missing.push('APNS_KEY_P8_PROD');
+    }
+
+    const devices = { total: 0, production: 0, sandbox: 0, active: 0 };
+    try {
+      const result = await pool.query(
+        `SELECT COUNT(*)::int AS total,
+                COUNT(*) FILTER (WHERE is_production)::int AS production,
+                COUNT(*) FILTER (WHERE NOT is_production)::int AS sandbox,
+                COUNT(*) FILTER (WHERE updated_at > NOW() - INTERVAL '7 days')::int AS active
+           FROM apns_subscriptions`
+      );
+      Object.assign(devices, result.rows[0] ?? {});
+    } catch (err) {
+      logger.error('Failed to count APNs subscriptions:', err);
+    }
+
+    return { ready: this.isReady(), bundleId: this.bundleId, sandbox, production, missing, devices };
   }
 
   isReady(): boolean {

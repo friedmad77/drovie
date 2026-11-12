@@ -30,9 +30,6 @@ interface ModalState {
   searchDrawer: {
     isOpen: boolean;
   };
-  settingsDrawer: {
-    isOpen: boolean;
-  };
   requestHistoryDrawer: {
     isOpen: boolean;
   };
@@ -97,8 +94,6 @@ type UIAction =
   | { type: 'CLOSE_LISTS_MANAGEMENT_MODAL' }
   | { type: 'OPEN_SEARCH_DRAWER' }
   | { type: 'CLOSE_SEARCH_DRAWER' }
-  | { type: 'OPEN_SETTINGS_DRAWER' }
-  | { type: 'CLOSE_SETTINGS_DRAWER' }
   | { type: 'OPEN_REQUEST_HISTORY_DRAWER' }
   | { type: 'CLOSE_REQUEST_HISTORY_DRAWER' }
   | { type: 'OPEN_WATCHLIST_DRAWER' }
@@ -139,7 +134,6 @@ const initialState: UIState = {
     blockedMoviesModal: { isOpen: false },
     listsManagementModal: { isOpen: false },
     searchDrawer: { isOpen: false },
-    settingsDrawer: { isOpen: false },
     requestHistoryDrawer: { isOpen: false },
     watchlistDrawer: { isOpen: false },
     collectionsDrawer: { isOpen: false },
@@ -284,24 +278,6 @@ function uiReducer(state: UIState, action: UIAction): UIState {
         modals: {
           ...state.modals,
           searchDrawer: { isOpen: false },
-        },
-      };
-
-    case 'OPEN_SETTINGS_DRAWER':
-      return {
-        ...state,
-        modals: {
-          ...state.modals,
-          settingsDrawer: { isOpen: true },
-        },
-      };
-
-    case 'CLOSE_SETTINGS_DRAWER':
-      return {
-        ...state,
-        modals: {
-          ...state.modals,
-          settingsDrawer: { isOpen: false },
         },
       };
 
@@ -463,8 +439,6 @@ interface UIContextType {
     closeBlockedMoviesModal: () => void;
     openSearchDrawer: () => void;
     closeSearchDrawer: () => void;
-    openSettingsDrawer: () => void;
-    closeSettingsDrawer: () => void;
     openRequestHistoryDrawer: () => void;
     closeRequestHistoryDrawer: () => void;
     openWatchlistDrawer: () => void;
@@ -533,8 +507,6 @@ export const UIProvider: React.FC<UIProviderProps> = ({ children }) => {
 
       openSearchDrawer: () => dispatch({ type: 'OPEN_SEARCH_DRAWER' }),
       closeSearchDrawer: () => dispatch({ type: 'CLOSE_SEARCH_DRAWER' }),
-      openSettingsDrawer: () => dispatch({ type: 'OPEN_SETTINGS_DRAWER' }),
-      closeSettingsDrawer: () => dispatch({ type: 'CLOSE_SETTINGS_DRAWER' }),
       openRequestHistoryDrawer: () => dispatch({ type: 'OPEN_REQUEST_HISTORY_DRAWER' }),
       closeRequestHistoryDrawer: () => dispatch({ type: 'CLOSE_REQUEST_HISTORY_DRAWER' }),
       openWatchlistDrawer: () => dispatch({ type: 'OPEN_WATCHLIST_DRAWER' }),

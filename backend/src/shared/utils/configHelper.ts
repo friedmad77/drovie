@@ -35,7 +35,7 @@ const PLACEHOLDER_API_KEYS = new Set([
 ]);
 
 /** Null out placeholders (and blanks) so they never reach an upstream API. */
-const realKeyOrNull = (value: string | null | undefined): string | null => {
+export const realKeyOrNull = (value: string | null | undefined): string | null => {
   if (!value) return null;
   const trimmed = value.trim();
   if (!trimmed || PLACEHOLDER_API_KEYS.has(trimmed)) return null;

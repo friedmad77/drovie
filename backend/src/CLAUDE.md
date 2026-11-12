@@ -525,7 +525,7 @@ cache entry predating release would otherwise reintroduce the frozen zero.
 
 Three limits on it:
 
-- **It only runs while the scheduler is enabled.** `scheduler_enabled = false` silently
+- **It only runs while the scheduler is enabled.** `plex_auto_detection = false` silently
   stops snapshot repair along with everything else on that tick.
 - **It cannot repair a request with no `tmdb_cache` row** — locally that was 45% of movie
   requests, since the cache only warms for titles something has actually fetched. The

@@ -1,17 +1,17 @@
 /** Where each integration is set up on the Settings page. */
 export const SETUP_PATHS = {
-  torrentSearch: '/settings/integrations/jackett',
-  downloads: '/settings/integrations/putio',
-  externalApis: '/settings/integrations/external_apis',
-  plexSync: '/settings/integrations/plex_sync',
-  email: '/settings/notifications/email_notifications',
+  torrentSearch: '/settings/downloads/indexer',
+  downloads: '/settings/downloads/download_client',
+  externalApis: '/settings/connections/metadata',
+  plexSync: '/settings/connections/plex',
+  email: '/settings/notifications/email',
 } as const;
 
 /** Where each skipped setup step is finished: the Settings category and section a reminder dot points at. */
 export const REMINDER_TARGETS = {
-  appUrl: { category: 'notifications', section: 'email_notifications', label: 'Public address' },
-  email: { category: 'notifications', section: 'email_notifications', label: 'Email' },
-  integrations: { category: 'integrations', section: 'external_apis', label: 'Extras' },
+  appUrl: { category: 'general', section: 'server', label: 'Public address' },
+  email: { category: 'notifications', section: 'email', label: 'Email' },
+  integrations: { category: 'connections', section: 'metadata', label: 'Extras' },
 } as const;
 
 type ReminderItem = keyof typeof REMINDER_TARGETS;

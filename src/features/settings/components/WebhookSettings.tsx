@@ -117,7 +117,8 @@ export const WebhookSettings: React.FC<WebhookSettingsProps> = ({
     <div id="section-plex-webhooks">
       <Card className="bg-plex-dark border-gray-700">
         <div className="p-6">
-          <h2 className="text-2xl font-bold text-white mb-6">Plex Availability Webhooks</h2>
+          <h3 className="text-base font-semibold text-white">Instant updates</h3>
+          <p className="text-sm text-gray-400 mt-1 mb-6">With Plex Pass, Plex can tell Drovie the moment something is added or watched, instead of waiting for the next sync.</p>
 
           {/* Enable/Disable Toggle */}
           <div className="mb-6">

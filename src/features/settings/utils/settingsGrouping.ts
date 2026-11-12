@@ -9,9 +9,8 @@ import {
   categories, 
   SectionId, 
   CategoryId,
-  getSectionForDatabaseCategory,
-  getCategoryForSection,
-  getDatabaseCategoriesForSection
+  getSectionForSetting,
+  getCategoryForSection
 } from '../config/categories';
 
 /**
@@ -29,7 +28,7 @@ export const groupSettingsBySection = (settings: Setting[]): Record<SectionId, S
 
   // Group settings by matching database category to section
   settings.forEach(setting => {
-    const sectionId = getSectionForDatabaseCategory(setting.category);
+    const sectionId = getSectionForSetting(setting.key, setting.category);
     if (sectionId) {
       if (!grouped[sectionId]) {
         grouped[sectionId] = [];
@@ -54,7 +53,7 @@ export const groupSettingsByCategory = (settings: Setting[]): Record<CategoryId,
 
   // Group settings by category
   settings.forEach(setting => {
-    const sectionId = getSectionForDatabaseCategory(setting.category);
+    const sectionId = getSectionForSetting(setting.key, setting.category);
     if (sectionId) {
       const category = getCategoryForSection(sectionId);
       if (category) {
@@ -72,10 +71,8 @@ export const groupSettingsByCategory = (settings: Setting[]): Record<CategoryId,
 /**
  * Gets all settings for a specific section
  */
-export const getSettingsForSection = (settings: Setting[], sectionId: SectionId): Setting[] => {
-  const dbCategories = getDatabaseCategoriesForSection(sectionId);
-  return settings.filter(setting => dbCategories.includes(setting.category));
-};
+export const getSettingsForSection = (settings: Setting[], sectionId: SectionId): Setting[] =>
+  settings.filter(setting => getSectionForSetting(setting.key, setting.category) === sectionId);
 
 /**
  * Gets all settings for a specific category

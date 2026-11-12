@@ -1,22 +1,24 @@
-import React, { useState, useEffect } from 'react';
-import { useParams } from 'react-router-dom';
-import { AlertCircle, Settings } from '../../../shared/components/ui/icons';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Navigate, useParams } from 'react-router-dom';
+import { AlertCircle } from '../../../shared/components/ui/icons';
 import { Card } from '../../../shared/components/ui/Card';
 import { useAuth } from '../../authentication/AuthContext';
 import { api } from '../../../shared/utils/api';
 import apiClient from '../../../shared/utils/apiClient';
-import { useViewportDetection } from '../../../shared/hooks/useViewportDetection';
 
 // Import settings components
 import { SettingsContainer } from '../components';
 import { SettingsSectionRenderer } from '../components/SettingsSectionRenderer';
 import { SetupReminderBanner } from '../components/SetupReminderBanner';
-import { SettingsMobileDrawer } from '../components/SettingsMobileDrawer';
-import { SettingsFAB } from '../components/SettingsFAB';
+import { SettingsOverview } from '../components/SettingsOverview';
+import { SettingsSaveBar } from '../components/SettingsSaveBar';
+import { SettingHighlighter } from '../components/SettingHighlighter';
+import { PageSaveProvider, usePageSaveRegistry } from '../save/PageSaveContext';
+import { getDirtyKeys } from '../save/dirtyKeys';
 
 // Import category configuration and utilities
-import { categories, CategoryId, SectionId } from '../config/categories';
-import { groupSettingsBySection, getSettingsForSection } from '../utils/settingsGrouping';
+import { categories, CategoryId, SectionId, LEGACY_SECTION_ROUTES, sectionPath, getSectionForSetting, getSectionById } from '../config/categories';
+import { getSettingsForSection } from '../utils/settingsGrouping';
 
 // Import types
 import {
@@ -27,9 +29,29 @@ import {
   AvailabilityStatus
 } from '../../../shared/types/settings';
 
+/**
+ * Home shelf switches, order and titles save through PUT /api/settings/sections
+ * (the shelves page registers its own pending save), never the generic save.
+ */
+const SECTION_MANAGED_KEYS = new Set([
+  'homepage_section_order',
+  'enable_trending_movies',
+  'enable_featured_tv_shows',
+  'enable_in_theaters',
+  'enable_popular_people',
+  'enable_streaming_movies',
+  'enable_streaming_tv_shows',
+  'enable_recently_added_tv_shows',
+  'enable_recently_added',
+  'enable_continue_watching',
+  'enable_for_you',
+  'enable_request_statistics',
+  'enable_curated_lists_promo',
+]);
+const isSectionManaged = (key: string) => SECTION_MANAGED_KEYS.has(key) || key.startsWith('section_title_');
+
 export const SettingsPage: React.FC = () => {
   const params = useParams<{ category?: string; section?: string }>();
-  const { isMobile, isTablet } = useViewportDetection();
   
   // State management
   const [settings, setSettings] = useState<Setting[]>([]);
@@ -38,8 +60,7 @@ export const SettingsPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [formData, setFormData] = useState<{ [key: string]: string }>({});
-  const [activeSection, setActiveSection] = useState<string>('section_management');
-  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const pendingSaves = usePageSaveRegistry();
 
   // Service status states
   const [jackettStatus, setJackettStatus] = useState<JackettStatus | null>(null);
@@ -69,40 +90,11 @@ export const SettingsPage: React.FC = () => {
     }
   }, [user?.isAdmin]);
 
-  // Auto-open drawer on mobile when navigating to settings
-  useEffect(() => {
-    if ((isMobile || isTablet) && !params.category && !params.section && !loading) {
-      setMobileDrawerOpen(true);
-    }
-  }, [isMobile, isTablet, params, loading]);
-
-  // Group settings by new section structure
-  const settingsBySection = groupSettingsBySection(settings);
-  
-  // Legacy mapping for backward compatibility with SettingsContainer
-  const legacySettingsBySection: { [key: string]: Setting[] } = {
-    'feature_flags': settingsBySection.feature_flags || [],
-    'section_management': settingsBySection.homepage_management || [],
-    'curated_lists': settingsBySection.curated_lists || [],
-    'content_filtering': settingsBySection.content_filtering || [],
-    'putio': settingsBySection.putio || [],
-    'tmdb': settingsBySection.external_apis || [],
-    'plex': settingsBySection.plex_server || [],
-    'movie_availability': settingsBySection.torrent_availability || [],
-    'jackett': settingsBySection.jackett || [],
-    'torrents': settingsBySection.torrent_scoring || [],
-    'email_config': settingsBySection.email_notifications || [],
-    'push': settingsBySection.push_notifications || [],
-    'audit_config': settingsBySection.security_audit || [],
-    'security': settingsBySection.security_audit || [],
-    'login_security': settingsBySection.login_security || [],
-    'cache': settingsBySection.cache_management || []
-  };
-
   // API Functions
-  const fetchSettings = async () => {
+  /** `quiet` refreshes after a save without unmounting the page behind a skeleton. */
+  const fetchSettings = async (quiet = false) => {
     try {
-      setLoading(true);
+      if (!quiet) setLoading(true);
       const data = await api.getSettings() as Setting[];
       setSettings(data);
       
@@ -154,48 +146,51 @@ export const SettingsPage: React.FC = () => {
     setFormData(prev => ({ ...prev, [key]: value }));
   };
 
+  // What was last loaded, to tell which fields changed.
+  const savedValues = useMemo(() => {
+    const values: Record<string, string> = {};
+    settings.forEach(setting => { values[setting.key] = setting.value || ''; });
+    return values;
+  }, [settings]);
+
+  const dirtyKeys = useMemo(
+    () => getDirtyKeys(formData, savedValues, isSectionManaged),
+    [formData, savedValues]
+  );
+  const changeCount = dirtyKeys.length + pendingSaves.dirtyIds.length;
+
+  // Warn before a reload or tab close drops unsaved edits.
+  useEffect(() => {
+    if (changeCount === 0) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [changeCount]);
+
   const handleSave = async () => {
     try {
       setSaving(true);
       setError(null);
       setSuccess(null);
 
-      // Filter out section-management keys — these are saved via the dedicated
-      // PUT /api/settings/sections endpoint and must not be overwritten by the
-      // general save which may hold stale values.
-      const sectionManagedKeys = new Set([
-        'homepage_section_order',
-        'enable_trending_movies',
-        'enable_featured_tv_shows',
-        'enable_in_theaters',
-        'enable_popular_people',
-        'enable_streaming_movies',
-        'enable_streaming_tv_shows',
-        'enable_recently_added_tv_shows',
-        'enable_recently_added',
-        'enable_continue_watching',
-        'enable_request_statistics',
-        'enable_curated_lists_promo',
-      ]);
-      const updates: SettingUpdate[] = Object.entries(formData)
-        .filter(([key]) => !sectionManagedKeys.has(key) && !key.startsWith('section_title_'))
-        .map(([key, value]) => ({
-          key,
-          value
-        }));
+      // Only what changed. Sending every key used to write back stale values
+      // for anything another tab or page had changed in the meantime.
+      const updates: SettingUpdate[] = dirtyKeys.map(key => ({ key, value: formData[key] }));
+      if (updates.length > 0) await api.updateSettings(updates);
+      await pendingSaves.saveAll();
 
-      await api.updateSettings(updates);
-
-      setSuccess('Settings saved successfully!');
-      await fetchSettings(); // Refresh settings
-      
-      // Clear success message after 3 seconds
-      setTimeout(() => setSuccess(null), 3000);
+      await fetchSettings(true);
+      setSuccessWithTimeout('Saved.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save settings');
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleDiscard = () => {
+    setFormData({ ...savedValues });
+    pendingSaves.discardAll();
   };
 
   // Test functions
@@ -325,80 +320,85 @@ export const SettingsPage: React.FC = () => {
   const currentCategoryId = params.category as CategoryId | undefined;
   const currentSectionId = params.section as SectionId | undefined;
 
-  // Find the section to display and get its name
-  let sectionToDisplay: { categoryId: CategoryId; sectionId: SectionId } | null = null;
-  let sectionName = 'Server Settings';
-  if (currentCategoryId && currentSectionId) {
-    const category = categories.find(c => c.id === currentCategoryId);
-    if (category) {
-      const section = category.sections.find(s => s.id === currentSectionId);
-      if (section) {
-        sectionToDisplay = { categoryId: currentCategoryId, sectionId: currentSectionId };
-        sectionName = section.name;
-      }
-    }
-  }
+  const category = currentCategoryId ? categories.find(c => c.id === currentCategoryId) : undefined;
+  const section = category?.sections.find(s => s.id === currentSectionId);
 
-  // If invalid route, show error
-  if (currentCategoryId && currentSectionId && !sectionToDisplay) {
+  if (currentSectionId && !section) {
+    // Links from before the reorganization: /settings/<old category>/<old page>.
+    const legacy = LEGACY_SECTION_ROUTES[currentSectionId];
+    if (legacy) {
+      return <Navigate to={sectionPath(legacy.category, legacy.section)} replace />;
+    }
     return (
       <div className="min-h-screen bg-plex-black flex items-center justify-center">
         <Card className="p-8 text-center bg-plex-dark border-red-600">
           <AlertCircle className="h-12 w-12 text-red-400 mx-auto mb-4" />
-          <h2 className="text-xl font-bold text-white mb-2">Section Not Found</h2>
-          <p className="text-gray-300">The requested settings section does not exist.</p>
+          <h2 className="text-xl font-bold text-white mb-2">Page not found</h2>
+          <p className="text-gray-300">That settings page does not exist.</p>
         </Card>
       </div>
     );
   }
 
+  const activeSectionId = section?.id;
+  const otherPages = Array.from(new Set(
+    dirtyKeys
+      .map(key => getSectionForSetting(key, settings.find(s => s.key === key)?.category ?? ''))
+      .filter((id): id is SectionId => !!id && id !== activeSectionId)
+  )).map(id => getSectionById(id)?.name ?? id);
+
+  const saveBar = (
+    <SettingsSaveBar
+      count={changeCount}
+      otherPages={otherPages}
+      saving={saving}
+      onSave={() => void handleSave()}
+      onDiscard={handleDiscard}
+    />
+  );
+
+  if (!category || !section) {
+    return (
+      <div className="min-h-screen bg-plex-black">
+        <SettingsContainer
+          loading={false}
+          error={error}
+          success={success}
+          settings={settings}
+          sectionName="Settings"
+          description="Everything Drovie can be set to, grouped the way you set it up."
+        >
+          <SettingsOverview />
+        </SettingsContainer>
+        {saveBar}
+      </div>
+    );
+  }
+
+  const sectionSettings = getSettingsForSection(settings, section.id);
+
   return (
-    <div className="min-h-screen bg-plex-black">
-      <SettingsContainer
-        loading={loading}
-        saving={saving}
-        error={error}
-        success={success}
-        activeSection={activeSection}
-        settingsBySection={legacySettingsBySection}
-        onSave={handleSave}
-        onSetActiveSection={setActiveSection}
-        settings={settings}
-        sectionName={sectionName}
-      >
-        {/* Show welcome message when no section is selected (desktop edge case) */}
-        {!sectionToDisplay && !isMobile && !isTablet && (
-          <div className="text-center py-16">
-            <div className="text-gray-400 mb-4">
-              <Settings className="h-16 w-16 mx-auto opacity-50" />
-            </div>
-            <h2 className="text-xl font-semibold text-white mb-2">Select a Settings Section</h2>
-            <p className="text-gray-400">
-              Choose a category from the sidebar to view and configure settings.
-            </p>
-          </div>
-        )}
-
-        {/* Render only the current section (content replacement, not scroll) */}
-        {sectionToDisplay && (() => {
-          const sectionSettings = getSettingsForSection(settings, sectionToDisplay.sectionId);
-          const shouldRender = sectionSettings.length > 0 ||
-            sectionToDisplay.sectionId === 'plex_sync' ||
-            sectionToDisplay.sectionId === 'push_notifications' ||
-            sectionToDisplay.sectionId === 'notification_templates' ||
-            sectionToDisplay.sectionId === 'login_security' ||
-            sectionToDisplay.sectionId === 'cache_management' ||
-            sectionToDisplay.sectionId === 'monitoring';
-
-          if (!shouldRender) {
-            return null;
-          }
-
-          return (
-            <div id={`section-${sectionToDisplay.sectionId}`}>
-              <SetupReminderBanner sectionId={sectionToDisplay.sectionId} />
+    <PageSaveProvider value={pendingSaves.value}>
+      <div className="min-h-screen bg-plex-black pb-24">
+        <SettingsContainer
+          loading={loading}
+          error={error}
+          success={success}
+          sectionName={section.name}
+          description={section.description}
+          groupName={category.name}
+          activeCategory={category.id}
+          activeSection={section.id}
+          settings={settings}
+        >
+          <div id={`section-${section.id}`}>
+            <SettingHighlighter ready={!loading} />
+            <SetupReminderBanner sectionId={section.id} />
+            {sectionSettings.length === 0 && !section.alwaysRender ? (
+              <p className="text-sm text-gray-400">Nothing to set here yet.</p>
+            ) : (
               <SettingsSectionRenderer
-                sectionId={sectionToDisplay.sectionId}
+                sectionId={section.id}
                 settings={sectionSettings}
                 formData={formData}
                 onSettingChange={handleSettingChange}
@@ -413,28 +413,12 @@ export const SettingsPage: React.FC = () => {
                 onTestResendEmail={testResendEmail}
                 onClearCache={clearCache}
                 onRefreshPutioStatus={fetchPutioStatus}
-                onPlexSyncStatusUpdate={setSuccessWithTimeout}
-                onSave={handleSave}
-                saving={saving}
               />
-            </div>
-          );
-        })()}
-      </SettingsContainer>
-
-      {/* Mobile: FAB and Drawer (managed at page level for better control) */}
-      {(isMobile || isTablet) && (
-        <>
-          <SettingsFAB
-            onClick={() => setMobileDrawerOpen(true)}
-          />
-          <SettingsMobileDrawer
-            isOpen={mobileDrawerOpen}
-            onClose={() => setMobileDrawerOpen(false)}
-            settings={settings}
-          />
-        </>
-      )}
-    </div>
+            )}
+          </div>
+        </SettingsContainer>
+        {saveBar}
+      </div>
+    </PageSaveProvider>
   );
 };

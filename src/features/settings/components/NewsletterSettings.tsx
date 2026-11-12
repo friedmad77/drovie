@@ -68,11 +68,9 @@ export function NewsletterSettings({ settings, onSettingChange }: NewsletterSett
   const [isSyncing, setIsSyncing] = useState(false);
   const [isSendingPreview, setIsSendingPreview] = useState(false);
   const [isSendingNewsletter, setIsSendingNewsletter] = useState(false);
-  const [isSavingSettings, setIsSavingSettings] = useState(false);
   const [previewEmail, setPreviewEmail] = useState(user?.email || '');
   const [previewAsAppUser, setPreviewAsAppUser] = useState(true);
   const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
 
   const isEnabled = settings.newsletter_enabled === 'true';
 
@@ -246,11 +244,8 @@ export function NewsletterSettings({ settings, onSettingChange }: NewsletterSett
     }
   };
 
-  // Wrapper for setting changes that tracks unsaved state
-  const handleSettingChange = (key: string, value: string) => {
-    onSettingChange(key, value);
-    setHasUnsavedChanges(true);
-  };
+  // Saved by the page's Save bar.
+  const handleSettingChange = onSettingChange;
 
   // Toggle highlight source
   const handleToggleSource = (source: string) => {
@@ -258,42 +253,6 @@ export function NewsletterSettings({ settings, onSettingChange }: NewsletterSett
       ? highlightSources.filter((s) => s !== source)
       : [...highlightSources, source];
     handleSettingChange('newsletter_highlight_sources', JSON.stringify(newSources));
-  };
-
-  // Save settings to backend
-  const handleSaveSettings = async () => {
-    if (!token) return;
-    setIsSavingSettings(true);
-    setStatusMessage(null);
-    try {
-      const response = await fetch(appUrl('api/newsletter/settings'), {
-        method: 'PUT',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          newsletter_enabled: settings.newsletter_enabled,
-          newsletter_frequency_days: settings.newsletter_frequency_days,
-          newsletter_lookback_days: settings.newsletter_lookback_days,
-          newsletter_max_movies: settings.newsletter_max_movies,
-          newsletter_max_tv_shows: settings.newsletter_max_tv_shows,
-          newsletter_max_highlights: settings.newsletter_max_highlights,
-          newsletter_highlight_sources: settings.newsletter_highlight_sources,
-        }),
-      });
-      if (response.ok) {
-        setStatusMessage({ type: 'success', text: 'Newsletter settings saved successfully' });
-        setHasUnsavedChanges(false);
-      } else {
-        const data = await response.json();
-        setStatusMessage({ type: 'error', text: data.error || 'Failed to save settings' });
-      }
-    } catch {
-      setStatusMessage({ type: 'error', text: 'Failed to save settings' });
-    } finally {
-      setIsSavingSettings(false);
-    }
   };
 
   // Format date for display
@@ -386,23 +345,6 @@ export function NewsletterSettings({ settings, onSettingChange }: NewsletterSett
               <AlertCircle className="h-5 w-5" />
             )}
             <span className="text-sm">{statusMessage.text}</span>
-          </div>
-        )}
-
-        {/* Save Button */}
-        {hasUnsavedChanges && (
-          <div className="bg-yellow-900/30 border border-yellow-500/30 p-4 rounded-lg flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <AlertCircle className="h-5 w-5 text-yellow-400" />
-              <span className="text-sm text-yellow-300">You have unsaved changes</span>
-            </div>
-            <Button
-              onClick={handleSaveSettings}
-              disabled={isSavingSettings}
-              variant="primary"
-            >
-              {isSavingSettings ? 'Saving...' : 'Save Changes'}
-            </Button>
           </div>
         )}
 

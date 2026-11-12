@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ToggleLeft, Zap, List, Shield, Ban, AlertTriangle } from '../../../shared/components/ui/icons';
 import { SettingsSection } from './SettingsSection';
-import { SettingField } from './SettingField';
+import { SettingFieldList } from './SettingFieldList';
 import { Button } from '../../../shared/components/ui/Button';
 import { BlockedMoviesModal } from '../../../shared/components/modals/BlockedMoviesModal';
 import { SettingsSectionProps } from '../../../shared/types/settings';
@@ -181,51 +181,34 @@ export const UISettings: React.FC<UISettingsProps> = ({
         loading={loading}
       >
       <div className="space-y-6">
-        {/* Settings Fields */}
-        <div className="space-y-4">
-          {/* Sort settings to put master toggles first */}
-          {[...settings].sort((a, b) => {
-            // For monitoring section, sentry_enabled should come first
-            if (sectionType === 'monitoring') {
-              if (a.key === 'sentry_enabled') return -1;
-              if (b.key === 'sentry_enabled') return 1;
-            }
-            // For security section, audit_log_enabled should come first
-            if (sectionType === 'security') {
-              if (a.key === 'audit_log_enabled') return -1;
-              if (b.key === 'audit_log_enabled') return 1;
-            }
+        {/* Settings Fields: master toggles first, rarely needed ones under Advanced */}
+        <SettingFieldList
+          settings={[...settings].sort((a, b) => {
+            const first = sectionType === 'monitoring' ? 'sentry_enabled'
+              : sectionType === 'security' ? 'audit_logging_enabled' : null;
+            if (first && a.key === first) return -1;
+            if (first && b.key === first) return 1;
             return 0;
-          }).map((setting) => {
-            // For security section, disable IP tracking and retention when audit logging is disabled
-            let isDisabled = loading;
-            if (sectionType === 'security' &&
-                (setting.key === 'audit_log_ip_tracking' || setting.key === 'audit_log_retention_days')) {
-              const auditEnabled = formData['audit_log_enabled'] !== undefined ?
-                formData['audit_log_enabled'] === 'true' :
-                settings.find(s => s.key === 'audit_log_enabled')?.value === 'true';
-              isDisabled = loading || !auditEnabled;
-            }
-
-            // For monitoring section, disable all other settings when sentry is disabled
-            if (sectionType === 'monitoring' && setting.key !== 'sentry_enabled') {
-              const sentryEnabled = formData['sentry_enabled'] !== undefined ?
-                formData['sentry_enabled'] === 'true' :
-                settings.find(s => s.key === 'sentry_enabled')?.value === 'true';
-              isDisabled = loading || !sentryEnabled;
-            }
-
-            return (
-              <SettingField
-                key={setting.id}
-                setting={setting}
-                value={formData[setting.key] !== undefined ? formData[setting.key] : (setting.value || '')}
-                onChange={(value) => onSettingChange(setting.key, value)}
-                disabled={isDisabled}
-              />
-            );
           })}
-        </div>
+          formData={formData}
+          onSettingChange={onSettingChange}
+          columns={1}
+          disabled={(setting) => {
+            const current = (key: string) => formData[key] !== undefined
+              ? formData[key] === 'true'
+              : settings.find(s => s.key === key)?.value === 'true';
+            // IP tracking and retention only apply while audit logging is on.
+            if (sectionType === 'security' &&
+                (setting.key === 'audit_track_ip_addresses' || setting.key === 'audit_data_retention_days')) {
+              return !!loading || !current('audit_logging_enabled');
+            }
+            // Every Sentry field depends on the Sentry switch.
+            if (sectionType === 'monitoring' && setting.key !== 'sentry_enabled') {
+              return !!loading || !current('sentry_enabled');
+            }
+            return !!loading;
+          }}
+        />
 
         {/* Blocked Content Management Panel - Content Filtering only */}
         {sectionType === 'content_filtering' && (
