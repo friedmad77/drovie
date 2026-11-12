@@ -91,7 +91,7 @@ profile off and enter its address and key in the wizard instead.
 
 ## Optional: NAS storage page
 
-The NAS Storage page in Settings charts how much space your Movies and TV
+The NAS Storage page (in the menu) charts how much space your Movies and TV
 folders use over time. It is off on a new install, because Drovie can only see
 folders that are mounted into its container. Requests, Plex sync and downloads
 don't need it.
@@ -110,7 +110,7 @@ don't need it.
 2. `docker compose up -d` to recreate the app with the mount.
 
 3. Turn on **NAS storage monitoring** in the wizard's Extras step, or later in
-   Settings. The defaults are `/media/Movies` and `/media/TV`; change them if
+   **Settings → System → Storage**. The defaults are `/media/Movies` and `/media/TV`; change them if
    your folders are named differently. **Check folders** confirms Drovie can
    see them, and saving won't switch monitoring on until it can. The drive size
    is filled in from what the container reports, and is used to show free space.
@@ -129,8 +129,16 @@ To put Drovie on a domain with HTTPS, see [Reverse proxy and HTTPS](reverse-prox
 
 ## Settings
 
-All settings live in `.env` next to `docker-compose.yml`. See the comments in
+Everything about how Drovie behaves (Plex, API keys, indexer, email, push,
+background jobs) is set in the setup wizard and then on the **Settings** page,
+and saved in the database. `.env` next to `docker-compose.yml` holds only what
+the containers need to start, plus a few optional API keys. See the comments in
 [`.env.example`](../../.env.example) for each one.
+
+An API key in `.env` (`OMDB_API_KEY`, `TRAKT_CLIENT_ID`, `TRAKT_CLIENT_SECRET`)
+is copied into Settings on first boot, before the wizard is finished. After
+that, a value saved in Settings wins: editing `.env` won't change it, so change it
+in Settings instead.
 
 | Variable | Required | Notes |
 |---|---|---|
