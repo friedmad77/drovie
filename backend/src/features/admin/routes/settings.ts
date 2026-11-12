@@ -22,6 +22,8 @@ import { getPlexSyncService } from '../../plex/services/plexSyncService';
 
 /** Keys the running Plex sync timer is armed from; saving one re-applies them. */
 const PLEX_SYNC_TIMER_KEYS = new Set(['plex_sync_enabled', 'plex_sync_interval_minutes']);
+/** Keys the background scheduler is armed from; saving one re-applies them. */
+const SCHEDULER_TIMER_KEYS = new Set(['plex_auto_detection', 'plex_detection_interval_minutes']);
 
 const logger = createServiceLogger('Settings');
 const router = Router();
@@ -325,16 +327,10 @@ router.put('/scheduler', authenticateToken, requireAdmin, async (req: Authentica
       intervalMinutes
     });
 
-    // Restart scheduler with new settings (fire-and-forget)
+    // Start, stop or re-arm the scheduler to match (fire-and-forget)
     setTimeout(async () => {
       try {
-        const schedulerService = SchedulerService.getInstance();
-        if (enabled) {
-          schedulerService.stop(); // Stop current scheduler
-          await schedulerService.startWithSettings(true, intervalMinutes); // Start with explicit settings
-        } else {
-          schedulerService.stop();
-        }
+        await SchedulerService.getInstance().applySettings(enabled, intervalMinutes);
       } catch (schedulerError) {
         logger.error('❌ Error updating scheduler:', schedulerError);
       }
@@ -368,6 +364,9 @@ router.put('/:key', authenticateToken, requireAdmin, async (req: AuthenticatedRe
     }
     if (PLEX_SYNC_TIMER_KEYS.has(key)) {
       await getPlexSyncService(pool).applyStoredSettings();
+    }
+    if (SCHEDULER_TIMER_KEYS.has(key)) {
+      await SchedulerService.getInstance().applyStoredSettings();
     }
     if (key === 'anthropic_api_key') {
       // Invalidate the in-memory client/key cache so the new value takes
@@ -444,6 +443,9 @@ router.put('/', authenticateToken, requireAdmin, async (req: AuthenticatedReques
     if (notabilityValueChanged) await invalidateForeignFilteredCaches();
     if (filteredUpdates.some(update => PLEX_SYNC_TIMER_KEYS.has(update.key))) {
       await getPlexSyncService(pool).applyStoredSettings();
+    }
+    if (filteredUpdates.some(update => SCHEDULER_TIMER_KEYS.has(update.key))) {
+      await SchedulerService.getInstance().applyStoredSettings();
     }
 
     // Mask sensitive values in response

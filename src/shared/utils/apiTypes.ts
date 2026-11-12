@@ -191,12 +191,20 @@ export interface SchedulerSettingsResponse {
   interval_minutes: number;
 }
 
+/** GET /api/settings/scheduler/status — the background jobs timer. */
 export interface SchedulerStatusResponse {
-  running: boolean;
-  enabled: boolean;
-  interval: number;
-  lastRun?: string;
-  nextRun?: string;
+  /** A timer is armed in this process right now. */
+  isRunning: boolean;
+  /** The stored on/off switch (`plex_auto_detection`). */
+  isEnabled: boolean;
+  /** The stored interval in minutes. */
+  intervalMinutes: number;
+  /** The interval the armed timer uses, or null when stopped. */
+  runningIntervalMinutes: number | null;
+  /** When the last run finished (ISO), or null if none since the server started. */
+  lastRunAt: string | null;
+  /** When the next run is due (ISO), or null when stopped. */
+  nextRunAt: string | null;
 }
 
 // User Administration Types

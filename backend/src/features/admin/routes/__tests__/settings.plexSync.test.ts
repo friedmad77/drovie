@@ -28,7 +28,8 @@ jest.mock('../../services/settingsService', () => ({
 }));
 jest.mock('../../../../shared/utils/configHelper', () => ({ __esModule: true, default: { clearCache: jest.fn() } }));
 jest.mock('../../../movies/routes/index', () => ({ clearAllCaches: jest.fn(), getCacheStats: jest.fn(), clearMovieCache: jest.fn() }));
-jest.mock('../../services/schedulerService', () => ({ SchedulerService: { getInstance: jest.fn() } }));
+const scheduler = { applyStoredSettings: jest.fn() };
+jest.mock('../../services/schedulerService', () => ({ SchedulerService: { getInstance: () => scheduler } }));
 jest.mock('../../services/emailService', () => ({ __esModule: true, default: {} }));
 jest.mock('../../services/auditLogService', () => ({ __esModule: true, default: { logEvent: jest.fn() } }));
 jest.mock('../../../webhooks/utils/webhookAuth', () => ({ WebhookAuth: {} }));
@@ -61,6 +62,8 @@ const app = () => {
 describe('Settings routes and the Plex sync timer', () => {
   // jest.config resets mock implementations between tests.
   beforeEach(() => {
+    plexSync.applyStoredSettings.mockClear();
+    scheduler.applyStoredSettings.mockClear();
     settings.updateSetting.mockImplementation(async (key: string, value: string) => ({ key, value, is_sensitive: false }));
     settings.updateMultipleSettings.mockImplementation(async (updates: Array<{ key: string; value: string }>) =>
       updates.map(u => ({ ...u, is_sensitive: false })));
@@ -82,9 +85,21 @@ describe('Settings routes and the Plex sync timer', () => {
     expect(plexSync.applyStoredSettings).toHaveBeenCalledTimes(1);
   });
 
-  it('leaves the timer alone for other settings', async () => {
+  it('leaves the timers alone for other settings', async () => {
     await request(app()).put('/api/settings/plex_sync_full_scan_hours').send({ value: '24' });
     await request(app()).put('/api/settings').send([{ key: 'omdb_api_key', value: 'x' }]);
+    expect(plexSync.applyStoredSettings).not.toHaveBeenCalled();
+    expect(scheduler.applyStoredSettings).not.toHaveBeenCalled();
+  });
+
+  it('re-applies the background scheduler when its switch or interval is saved', async () => {
+    await request(app()).put('/api/settings/plex_auto_detection').send({ value: 'false' });
+    expect(scheduler.applyStoredSettings).toHaveBeenCalledTimes(1);
+    await request(app()).put('/api/settings').send([
+      { key: 'plex_auto_detection', value: 'true' },
+      { key: 'plex_detection_interval_minutes', value: '10' },
+    ]);
+    expect(scheduler.applyStoredSettings).toHaveBeenCalledTimes(2);
     expect(plexSync.applyStoredSettings).not.toHaveBeenCalled();
   });
 });

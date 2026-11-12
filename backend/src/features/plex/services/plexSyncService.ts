@@ -1,4 +1,5 @@
 import { Pool } from 'pg';
+import { nextTick } from '../../../shared/utils/nextTick';
 import plexLibraryService from './plexLibraryService';
 import settingsService from '../../admin/services/settingsService';
 import configHelper from '../../../shared/utils/configHelper';
@@ -124,6 +125,10 @@ export class PlexSyncService {
   private isRunning: boolean = false;
   /** Interval the running timer was armed with, so a settings change can tell whether to re-arm. */
   private intervalMinutes: number | null = null;
+  /** When the current timer was armed; next runs fall on whole intervals after it. */
+  private timerArmedAt: number | null = null;
+  /** When the last sync finished, in this process. */
+  private lastRunAt: number | null = null;
   private isSyncing: boolean = false;
   private plexUrl: string | null = null;
   private plexToken: string | null = null;
@@ -198,6 +203,7 @@ export class PlexSyncService {
       
       this.isRunning = true;
       this.intervalMinutes = intervalMinutes;
+      this.timerArmedAt = Date.now();
     } catch (error) {
       logger.error('❌ Failed to start Plex Sync Service:', error);
     }
@@ -220,6 +226,7 @@ export class PlexSyncService {
         this.performSync('scheduled');
       }, intervalMinutes * 60 * 1000);
       this.intervalMinutes = intervalMinutes;
+      this.timerArmedAt = Date.now();
       logger.info(`🔄 Plex Sync Service now syncing every ${intervalMinutes} minutes`);
       return;
     }
@@ -245,6 +252,7 @@ export class PlexSyncService {
       this.intervalId = null;
       this.isRunning = false;
       this.intervalMinutes = null;
+      this.timerArmedAt = null;
       logger.info('🔄 Plex Sync Service stopped');
     }
   }
@@ -260,11 +268,19 @@ export class PlexSyncService {
   /**
    * Get service status
    */
-  public getStatus(): { isRunning: boolean; isSyncing: boolean; intervalMinutes: number | null } {
+  public getStatus(): {
+    isRunning: boolean;
+    isSyncing: boolean;
+    intervalMinutes: number | null;
+    lastRunAt: string | null;
+    nextRunAt: string | null;
+  } {
     return {
       isRunning: this.isRunning,
       isSyncing: this.isSyncing,
       intervalMinutes: this.intervalMinutes,
+      lastRunAt: this.lastRunAt ? new Date(this.lastRunAt).toISOString() : null,
+      nextRunAt: nextTick(this.timerArmedAt, this.intervalMinutes),
     };
   }
 
@@ -646,6 +662,7 @@ export class PlexSyncService {
       stats.duration = Date.now() - startTime;
     } finally {
       this.isSyncing = false;
+      this.lastRunAt = Date.now();
     }
 
     return stats;

@@ -8,6 +8,7 @@ import { syncTransferProgress, hasActiveTransfers } from '../../external-service
 import traktService from '../../movies/services/traktService';
 import newsletterService from './newsletterService';
 import { refreshRequestMetadata } from '../../requests/services/requestMetadataRefreshService';
+import { nextTick } from '../../../shared/utils/nextTick';
 
 const logger = createServiceLogger('Scheduler');
 
@@ -35,6 +36,9 @@ export class SchedulerService {
   private transferSyncIntervalId: NodeJS.Timeout | null = null;
   private transferCheckIntervalId: NodeJS.Timeout | null = null;
   private isRunning: boolean = false;
+  private intervalMinutes: number | null = null;
+  private timerArmedAt: number | null = null;
+  private lastRunAt: number | null = null;
 
   private constructor() {
     // Services are already instantiated singletons
@@ -101,6 +105,8 @@ export class SchedulerService {
       this.startTransferProgressCheck();
 
       this.isRunning = true;
+      this.intervalMinutes = intervalMinutes;
+      this.timerArmedAt = Date.now();
     } catch (error) {
       logger.error('Failed to start scheduler with explicit settings:', error);
     }
@@ -117,7 +123,43 @@ export class SchedulerService {
     this.stopTransferProgressSyncing();
     this.stopTransferProgressCheck();
     this.isRunning = false;
+    this.intervalMinutes = null;
+    this.timerArmedAt = null;
     logger.info('Scheduler stopped');
+  }
+
+  /**
+   * Make the running scheduler match the given settings: start it, stop it,
+   * or re-arm it on a new interval. Starting runs a first pass immediately;
+   * re-arming a running scheduler on a new interval does not.
+   */
+  public async applySettings(enabled: boolean, intervalMinutes: number): Promise<void> {
+    if (!enabled) {
+      if (this.isRunning) this.stop();
+      return;
+    }
+    if (this.isRunning && this.intervalMinutes === intervalMinutes) return;
+    if (this.isRunning && this.intervalId) {
+      clearInterval(this.intervalId);
+      this.intervalId = setInterval(() => {
+        this.checkAndUpdateStatuses();
+      }, intervalMinutes * 60 * 1000);
+      this.intervalMinutes = intervalMinutes;
+      this.timerArmedAt = Date.now();
+      logger.info(`Background jobs now run every ${intervalMinutes} minutes`);
+      return;
+    }
+    await this.startWithSettings(true, intervalMinutes);
+  }
+
+  /** Re-read the stored settings and apply them. Called after Settings saves a scheduler key. */
+  public async applyStoredSettings(): Promise<void> {
+    try {
+      const [enabled, minutes] = await Promise.all([this.isSchedulerEnabled(), this.getSchedulerInterval()]);
+      await this.applySettings(enabled, minutes);
+    } catch (error) {
+      logger.error('Failed to apply scheduler settings:', error);
+    }
   }
 
   /**
@@ -131,10 +173,12 @@ export class SchedulerService {
   /**
    * Check if scheduler is currently running
    */
-  public getStatus(): { isRunning: boolean; intervalMinutes?: number } {
+  public getStatus(): { isRunning: boolean; runningIntervalMinutes: number | null; lastRunAt: string | null; nextRunAt: string | null } {
     return {
       isRunning: this.isRunning,
-      intervalMinutes: this.isRunning ? undefined : undefined // Will be populated in API endpoint
+      runningIntervalMinutes: this.intervalMinutes,
+      lastRunAt: this.lastRunAt ? new Date(this.lastRunAt).toISOString() : null,
+      nextRunAt: nextTick(this.timerArmedAt, this.intervalMinutes),
     };
   }
 
@@ -196,6 +240,8 @@ export class SchedulerService {
 
     } catch (error) {
       logger.error('Error during status check:', error);
+    } finally {
+      this.lastRunAt = Date.now();
     }
   }
 
