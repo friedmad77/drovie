@@ -511,7 +511,7 @@ const StorageCard: React.FC<StorageCardProps> = ({
         <span className="flex-1">
           <span className="font-medium">NAS storage monitoring</span>
           <span className="block text-sm text-gray-400">
-            Charts how much space your Movies and TV folders use over time, on the NAS Storage page in Settings.
+            Charts how much space your Movies and TV folders use over time, on the NAS Storage page in the menu. You can change it later in Settings → System → Storage.
           </span>
         </span>
       </label>
