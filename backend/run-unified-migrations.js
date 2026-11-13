@@ -109,105 +109,43 @@ async function runMigrations() {
     }
 
     if (isFreshDatabase) {
-      console.log(`🚨 WARNING: Fresh database detected with 0 migrations`);
-    }
-    
-    if (isFreshDatabase) {
-      console.log('🆕 Fresh database detected - executing ALL legacy migrations for complete schema...');
-      console.log('⚠️  This will ensure production gets the correct schema without data loss');
+      // A fresh database starts from the baseline: the schema and default
+      // rows that running every migration up to the squash produced, plus a
+      // record of each migration it replaces. Only migrations added after the
+      // squash then run below. Databases migrated before the squash already
+      // have those migrations recorded and never reach this branch.
+      const baselinePath = path.join(__dirname, 'src/shared/database/db/baseline.sql');
+      if (!fs.existsSync(baselinePath)) {
+        throw new Error(`Fresh database but no baseline at ${baselinePath}`);
+      }
+      console.log('🆕 Fresh database detected - applying the baseline schema...');
 
-      // Create pgmigrations table first for fresh databases
-      await pool.query(`
-        CREATE TABLE IF NOT EXISTS public.pgmigrations (
-          id SERIAL PRIMARY KEY,
-          name VARCHAR(255) NOT NULL UNIQUE,
-          run_on TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-        )
-      `);
-
-      // Execute all legacy migrations instead of applying baseline schema
-      const legacyMigrationsDir = path.join(__dirname, 'src/shared/database/db/legacy-migrations');
-      if (fs.existsSync(legacyMigrationsDir)) {
-        const legacyFiles = fs.readdirSync(legacyMigrationsDir)
-          .filter(file => file.endsWith('.sql') && !file.startsWith('template'))
-          .sort();
-
-        console.log(`🔧 Executing ${legacyFiles.length} legacy migrations sequentially...`);
-
-        for (const file of legacyFiles) {
-          const migrationName = path.basename(file, '.sql');
-          const migrationPath = path.join(legacyMigrationsDir, file);
-
-          console.log(`🔧 Applying legacy migration ${migrationName}...`);
-
-          try {
-            const migrationContent = fs.readFileSync(migrationPath, 'utf-8');
-
-            // Extract only the UP migration portion (before "-- DOWN migration")
-            const upMigrationMatch = migrationContent.match(/^(.*?)(?=-- DOWN migration|$)/s);
-            const upMigrationOnly = upMigrationMatch ? upMigrationMatch[1].trim() : migrationContent;
-
-            console.log(`📝 Extracted UP migration portion (${upMigrationOnly.length} chars)`);
-
-            // Use a dedicated client for each migration
-            const client = await pool.connect();
-            try {
-              await client.query('BEGIN');
-              await client.query('SET search_path TO public');
-              await client.query(upMigrationOnly);
-
-              // Mark this migration as completed
-              await client.query(
-                'INSERT INTO public.pgmigrations (name, run_on) VALUES ($1, CURRENT_TIMESTAMP)',
-                [migrationName]
-              );
-
-              await client.query('COMMIT');
-              console.log(`✅ Applied legacy migration ${migrationName}`);
-            } catch (error) {
-              await client.query('ROLLBACK');
-              console.error(`❌ Error in migration ${migrationName}: ${error.message}`);
-
-              // Check if this is a "column already exists" or similar non-fatal error
-              if (error.code === '42701' || // duplicate column
-                  error.code === '42P07' || // duplicate table
-                  error.code === '42P16' || // duplicate index
-                  error.message.includes('already exists')) {
-                console.log(`⚠️  Non-fatal error in ${migrationName} (likely already applied), continuing...`);
-
-                // Still mark as completed since the structure exists
-                await client.query('BEGIN');
-                await client.query(
-                  'INSERT INTO public.pgmigrations (name, run_on) VALUES ($1, CURRENT_TIMESTAMP) ON CONFLICT (name) DO NOTHING',
-                  [migrationName]
-                );
-                await client.query('COMMIT');
-              } else {
-                throw error;
-              }
-            } finally {
-              client.release();
-            }
-          } catch (error) {
-            console.error(`❌ Failed to apply legacy migration ${migrationName}:`, error.message);
-            throw error;
-          }
-        }
-
-        console.log(`✅ Executed all ${legacyFiles.length} legacy migrations successfully`);
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(`
+          CREATE TABLE IF NOT EXISTS public.pgmigrations (
+            id SERIAL PRIMARY KEY,
+            name VARCHAR(255) NOT NULL UNIQUE,
+            run_on TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+          )
+        `);
+        // SET LOCAL so nothing leaks into the pooled connection afterwards.
+        // Function bodies may name tables the baseline creates later on.
+        await client.query('SET LOCAL search_path TO public');
+        await client.query('SET LOCAL check_function_bodies = false');
+        await client.query(fs.readFileSync(baselinePath, 'utf-8'));
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
       }
 
-      // Mark the baseline migration marker as applied for fresh databases
-      await pool.query(
-        'INSERT INTO public.pgmigrations (name, run_on) VALUES ($1, CURRENT_TIMESTAMP) ON CONFLICT (name) DO NOTHING',
-        ['064_baseline_migration']
-      );
-      console.log(`✅ Marked baseline migration marker (064) as completed`);
-
-      // Refresh completed migrations list after fresh database setup
       const result = await pool.query('SELECT name FROM pgmigrations ORDER BY name');
       completedMigrations = new Set(result.rows.map(row => row.name));
-      console.log(`📊 After legacy migration execution: ${completedMigrations.size} completed migrations`);
+      console.log(`✅ Applied the baseline (${completedMigrations.size} migrations recorded)`);
     }
     
     // Get current migration files (only new migrations after baseline)

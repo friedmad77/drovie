@@ -369,6 +369,10 @@ jobs:
           cd backend
           npm run migrate
 
+      - name: Check the migration baseline matches the old path
+        id: baseline
+        run: tools/db/check-migration-baseline.sh postgresql://test_user:test_password@localhost:5432/test_db
+
       - name: Build all applications
         id: build_all
         run: |
@@ -385,6 +389,7 @@ jobs:
             echo "| Check | Result |"
             echo "|---|---|"
             echo "| Migrations against Postgres 15 | $(emoji '${{ steps.migrate.outcome }}') |"
+            echo "| Baseline matches every migration run in order | $(emoji '${{ steps.baseline.outcome }}') |"
             echo "| Full build (frontend + backend) | $(emoji '${{ steps.build_all.outcome }}') |"
           } >> "$GITHUB_STEP_SUMMARY"
 

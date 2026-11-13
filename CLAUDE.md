@@ -116,6 +116,7 @@ This backend serves two first-party clients. Routes and response shapes are a sh
 - **Automatic in Development**: Migrations run automatically when starting `npm run dev` in backend
 - **Automatic in Production**: Migrations run automatically during container startup via `start.sh`
 - **Single Migration Runner**: `backend/run-unified-migrations.js` handles both environments
+- **Baseline for fresh databases**: migrations up to 203 were squashed into `backend/src/shared/database/db/baseline.sql` (2026-11-13). An empty database gets the baseline, then newer migrations; an existing one only runs migrations it hasn't recorded. Never edit the baseline. See `backend/src/shared/database/db/migrations/README.md`
 - **Environment Detection**: Automatically detects dev vs production and configures accordingly
 - **Transaction Safety**: All migrations run in transactions with automatic rollback on failure
 - **Migration Tracking**: All applied migrations recorded in `pgmigrations` table with timestamps
@@ -128,7 +129,7 @@ This backend serves two first-party clients. Routes and response shapes are a sh
 - **Direct Database Access**: `docker exec plex-request-db-local psql -U plex_user -d plex_requests -c "SQL_COMMAND_HERE"`
 
 #### Creating New Migrations
-- **Create Migration File**: Add new `.sql` file in `backend/src/shared/database/db/migrations/` with sequential number (e.g., `055_add_new_feature.sql`)
+- **Create Migration File**: Add new `.sql` file in `backend/src/shared/database/db/migrations/` with the next free number, 204 or above (e.g., `204_add_new_feature.sql`)
 - **File Format**: Use idempotent SQL with `IF NOT EXISTS`, `ON CONFLICT DO NOTHING` patterns
 - **Auto-Apply**: Next service restart will automatically detect and apply the new migration
 - **Template Available**: Use `backend/src/shared/database/db/migrations/template.sql` as starting point

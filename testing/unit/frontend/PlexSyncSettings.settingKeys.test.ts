@@ -49,14 +49,11 @@ describe('Plex sync settings keys', () => {
     expect(read(STATUS_ROUTE)).toContain("getSetting('plex_sync_full_scan_hours')");
   });
 
-  it('has a migration guaranteeing a row behind the key', () => {
+  it('has a row behind the key on a fresh install', () => {
     // updateSetting throws when the key has no row, so the panel's save depends
-    // on the row existing.
-    const migration = read(
-      'backend/src/shared/database/db/migrations/191_ensure_plex_sync_full_scan_hours_setting.sql'
-    );
+    // on the row existing. Migration 191 added it; it now lives in the baseline.
+    const baseline = read('backend/src/shared/database/db/baseline.sql');
 
-    expect(migration).toContain("'plex_sync_full_scan_hours'");
-    expect(migration).toMatch(/ON CONFLICT \(key\) DO NOTHING/);
+    expect(baseline).toMatch(/INSERT INTO public\.settings VALUES \(\d+, 'plex_sync_full_scan_hours',/);
   });
 });
