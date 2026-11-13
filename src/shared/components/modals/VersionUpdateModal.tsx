@@ -57,7 +57,7 @@ export const VersionUpdateModal: React.FC<VersionUpdateModalProps> = ({
 
         {/* Description */}
         <p className="text-gray-300 text-center mb-6">
-          A new version of PlexDrop has been deployed. Please reload the app to get the latest features and improvements.
+          A new version of Drovie has been deployed. Please reload the app to get the latest features and improvements.
         </p>
 
         {/* Action Button */}

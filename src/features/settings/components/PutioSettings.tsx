@@ -57,9 +57,9 @@ export const PutioSettings: React.FC<PutioSettingsProps> = ({
   return (
     <SettingsSection
       id="putio"
-      title="Put.io Configuration"
+      title="put.io"
       icon={icon}
-      description="Configure Put.io for automatic torrent downloading"
+      description="Approved downloads are sent to put.io, then copied into your library."
       actions={actions}
       error={error}
       success={success}
@@ -70,13 +70,13 @@ export const PutioSettings: React.FC<PutioSettingsProps> = ({
         {putioStatus && isPutioEnabled && (
           <div className="p-4 bg-plex-gray/50 rounded-lg border border-plex-gray-light">
             <div className="flex items-center justify-between mb-2">
-              <h4 className="text-sm font-medium text-white">Put.io Status</h4>
+              <h4 className="text-sm font-medium text-white">Status</h4>
               <div className={`px-2 py-1 rounded text-xs font-medium ${
                 putioStatus.configured 
                   ? 'bg-green-900/50 text-green-300 border border-green-600/30' 
                   : 'bg-red-900/50 text-red-300 border border-red-600/30'
               }`}>
-                {putioStatus.configured ? 'Configured' : 'Not Configured'}
+                {putioStatus.configured ? 'Set up' : 'Not set up'}
               </div>
             </div>
             
@@ -88,7 +88,7 @@ export const PutioSettings: React.FC<PutioSettingsProps> = ({
                 </span>
               </div>
               <div>
-                <span className="text-gray-400">Download Folder:</span>
+                <span className="text-gray-400">Download folder:</span>
                 <span className="text-white ml-2">
                   {putioStatus.downloadFolder || 'Default'}
                 </span>
@@ -97,7 +97,7 @@ export const PutioSettings: React.FC<PutioSettingsProps> = ({
 
             <div className="mt-3">
               <div className="flex items-center">
-                <span className="text-gray-400 text-xs">Auto-delete after download:</span>
+                <span className="text-gray-400 text-xs">Delete from put.io after download:</span>
                 <span className={`ml-2 text-xs ${
                   putioStatus.autoDeleteAfterDownload ? 'text-green-300' : 'text-red-300'
                 }`}>
@@ -115,7 +115,7 @@ export const PutioSettings: React.FC<PutioSettingsProps> = ({
             return (
               <div className="p-4 bg-gray-900/50 rounded-lg border border-gray-700">
                 <p className="text-sm text-gray-400 text-center">
-                  Enable Put.io to configure settings
+                  Turn on put.io to change these settings.
                 </p>
               </div>
             );
@@ -133,19 +133,6 @@ export const PutioSettings: React.FC<PutioSettingsProps> = ({
           );
         })()}
 
-        {/* Put.io Configuration Guide */}
-        {isPutioEnabled && (
-          <div className="p-4 bg-orange-900/20 border border-orange-600/30 rounded-lg">
-            <h4 className="text-sm font-medium text-orange-300 mb-2">Setup Guide</h4>
-            <ol className="text-xs text-orange-200 space-y-1 list-decimal list-inside">
-              <li>Create a Put.io account and obtain OAuth token</li>
-              <li>Configure download settings and folder preferences</li>
-              <li>Test the connection to verify API access</li>
-              <li>Enable automatic torrent downloading for approved requests</li>
-              <li>Set up auto-deletion rules to manage storage</li>
-            </ol>
-          </div>
-        )}
       </div>
     </SettingsSection>
   );

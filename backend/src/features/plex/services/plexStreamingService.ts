@@ -95,7 +95,7 @@ class PlexStreamingService {
         'maxVideoBitrate': qualityBitrate.toString(),
         'session': sessionId,
         'X-Plex-Client-Identifier': 'plex-request-app',
-        'X-Plex-Product': 'Plex Request',
+        'X-Plex-Product': 'Drovie',
         'X-Plex-Version': '1.0.0',
         'X-Plex-Platform': 'Web',
         'X-Plex-Token': streamToken
@@ -109,7 +109,7 @@ class PlexStreamingService {
         headers: {
           'Accept': 'application/json',
           'X-Plex-Client-Identifier': 'plex-request-app',
-          'X-Plex-Product': 'Plex Request',
+          'X-Plex-Product': 'Drovie',
           'X-Plex-Version': '1.0.0',
           'X-Plex-Platform': 'Web'
         },
@@ -331,7 +331,7 @@ class PlexStreamingService {
       const params = new URLSearchParams({
         'session': sessionId,
         'X-Plex-Client-Identifier': clientIdentifier,
-        'X-Plex-Product': 'Plex Request',
+        'X-Plex-Product': 'Drovie',
         'X-Plex-Version': '1.0.0',
         'X-Plex-Platform': 'Web',
         'X-Plex-Token': stopToken
@@ -346,7 +346,7 @@ class PlexStreamingService {
           method: 'GET',
           headers: {
             'X-Plex-Client-Identifier': clientIdentifier,
-            'X-Plex-Product': 'Plex Request',
+            'X-Plex-Product': 'Drovie',
             'X-Plex-Version': '1.0.0',
             'X-Plex-Platform': 'Web'
           },
@@ -541,7 +541,7 @@ class PlexStreamingService {
       const pingParams = new URLSearchParams({
         'session': sessionId,
         'X-Plex-Client-Identifier': clientIdentifier,
-        'X-Plex-Product': 'Plex Request',
+        'X-Plex-Product': 'Drovie',
         'X-Plex-Version': '1.0.0',
         'X-Plex-Platform': 'Web',
         'X-Plex-Token': streamToken
@@ -554,7 +554,7 @@ class PlexStreamingService {
         method: 'GET',
         headers: {
           'X-Plex-Client-Identifier': clientIdentifier,
-          'X-Plex-Product': 'Plex Request',
+          'X-Plex-Product': 'Drovie',
           'X-Plex-Version': '1.0.0',
           'X-Plex-Platform': 'Web'
         },
@@ -573,11 +573,11 @@ class PlexStreamingService {
         'time': Math.round(timeMs).toString(),
         'duration': Math.round(duration).toString(),
         'X-Plex-Client-Identifier': clientIdentifier,
-        'X-Plex-Product': 'Plex Request',
+        'X-Plex-Product': 'Drovie',
         'X-Plex-Version': '1.0.0',
         'X-Plex-Platform': 'Web',
         'X-Plex-Device': 'Web Browser',
-        'X-Plex-Device-Name': 'Plex Request App',
+        'X-Plex-Device-Name': 'Drovie',
         'X-Plex-Token': streamToken
       });
 
@@ -588,11 +588,11 @@ class PlexStreamingService {
         headers: {
           'Accept': 'application/json',
           'X-Plex-Client-Identifier': clientIdentifier,
-          'X-Plex-Product': 'Plex Request',
+          'X-Plex-Product': 'Drovie',
           'X-Plex-Version': '1.0.0',
           'X-Plex-Platform': 'Web',
           'X-Plex-Device': 'Web Browser',
-          'X-Plex-Device-Name': 'Plex Request App'
+          'X-Plex-Device-Name': 'Drovie'
         },
         signal: AbortSignal.timeout(5000)
       });
@@ -677,7 +677,7 @@ class PlexStreamingService {
       const response = await plexFetch(url, {
         headers: {
           'X-Plex-Client-Identifier': 'plex-request-app',
-          'X-Plex-Product': 'Plex Request',
+          'X-Plex-Product': 'Drovie',
           'X-Plex-Version': '1.0.0',
           'X-Plex-Platform': 'Web'
         },

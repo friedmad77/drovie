@@ -336,7 +336,7 @@ class SettingsService {
         smtpSecure: smtpSecureSetting?.value === 'true',
         smtpUsername: smtpUsernameSetting?.value || null,
         smtpPassword: smtpPasswordSetting?.value || null,
-        fromName: fromNameSetting?.value || 'Plex Request App',
+        fromName: fromNameSetting?.value || 'Drovie',
         fromAddress: fromAddressSetting?.value || null
       };
     } catch (error) {
@@ -348,7 +348,7 @@ class SettingsService {
         smtpSecure: true,
         smtpUsername: null,
         smtpPassword: null,
-        fromName: 'Plex Request App',
+        fromName: 'Drovie',
         fromAddress: null
       };
     }
@@ -402,7 +402,7 @@ class SettingsService {
         enabled: providerSetting?.value === 'resend',
         apiKey: apiKeySetting?.value || null,
         fromEmail: fromEmailSetting?.value || null,
-        fromName: fromNameSetting?.value || 'Plex Request App',
+        fromName: fromNameSetting?.value || 'Drovie',
         templateMediaAvailable: templateMediaAvailable?.value || null,
         templateRequestAck: templateRequestAck?.value || null,
         templateAdminRequest: templateAdminRequest?.value || null,
@@ -414,7 +414,7 @@ class SettingsService {
         enabled: false,
         apiKey: null,
         fromEmail: null,
-        fromName: 'Plex Request App',
+        fromName: 'Drovie',
         templateMediaAvailable: null,
         templateRequestAck: null,
         templateAdminRequest: null,

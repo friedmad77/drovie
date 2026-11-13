@@ -1,4 +1,4 @@
-// Push Notification Service for Plex Request App
+// Push notification service for Drovie
 // Handles subscription management, permission requests, and notification display
 import { appUrl, BASE_PATH, toAppUrl } from '../../../shared/utils/basePath';
 

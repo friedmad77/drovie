@@ -39,11 +39,19 @@ echo "▶ Postgres ($PG_IMAGE) on :$PG_PORT"
 docker run -d --name "$PG_NAME" --network host \
   -e POSTGRES_USER=smoke -e POSTGRES_PASSWORD=smoke -e POSTGRES_DB=smoke \
   -e PGPORT="$PG_PORT" "$PG_IMAGE" >/dev/null
-for _ in $(seq 1 30); do
-  docker exec "$PG_NAME" pg_isready -q -U smoke -p "$PG_PORT" && break
+# Probe over TCP, not the socket: on first boot the entrypoint runs initdb
+# against a temporary socket-only server and then restarts it, so a socket
+# probe can pass during init and the server is briefly gone right after.
+# The temporary server never listens on TCP, so a TCP answer is the real one.
+pg_ready=false
+for _ in $(seq 1 60); do
+  if docker exec "$PG_NAME" pg_isready -q -h 127.0.0.1 -U smoke -p "$PG_PORT"; then
+    pg_ready=true
+    break
+  fi
   sleep 1
 done
-docker exec "$PG_NAME" pg_isready -q -U smoke -p "$PG_PORT" || fail "Postgres did not become ready"
+$pg_ready || fail "Postgres did not become ready"
 
 echo "▶ $IMAGE on :$APP_PORT (base '${BASE:-/}')"
 docker run -d --name "$APP_NAME" --network host \

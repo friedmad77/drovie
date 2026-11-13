@@ -56,12 +56,18 @@ export const ProcessorStatusPanel: React.FC = () => {
   if (!snapshot) return null;
 
   if (!snapshot.reachable && !snapshot.status) {
+    const why: Record<string, string> = {
+      refused: 'The library processor is not running, or Drovie cannot reach it.',
+      timeout: 'The library processor did not answer in time.',
+      no_reading: 'The library processor has just started and has no reading yet.',
+      bad_response: 'The library processor sent an answer Drovie could not read.',
+    };
     return (
       <Card className="p-6">
-        <h3 className="text-lg font-semibold text-white mb-1">Put.io Processor</h3>
+        <h3 className="text-lg font-semibold text-white mb-1">Library processor</h3>
         <p data-testid="processor-unavailable" className="text-sm text-gray-400">
-          Status unavailable ({snapshot.unreachableReason ?? 'unknown'}). Downloads are unaffected —
-          this only hides the progress view.
+          {why[snapshot.unreachableReason ?? ''] ?? 'Library processor status is unavailable.'}{' '}
+          Downloads are unaffected. Only this progress view is hidden.
         </p>
       </Card>
     );
@@ -127,7 +133,7 @@ export const ProcessorStatusPanel: React.FC = () => {
   return (
     <Card className="p-6">
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-lg font-semibold text-white">Put.io Processor</h3>
+        <h3 className="text-lg font-semibold text-white">Library processor</h3>
         <span className="text-xs text-gray-400">{s.paused.active ? 'paused' : s.state}</span>
       </div>
       {untrustworthy && (

@@ -102,7 +102,7 @@ const EditListForm: React.FC<EditListFormProps> = ({ list, onSave, onCancel }) =
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h4 className="font-semibold text-white">Edit List</h4>
+        <h4 className="font-semibold text-white">Edit collection</h4>
       </div>
       
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -132,14 +132,14 @@ const EditListForm: React.FC<EditListFormProps> = ({ list, onSave, onCancel }) =
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-300 mb-2">Media Type</label>
+          <label className="block text-sm font-medium text-gray-300 mb-2">Media type</label>
           <select
             value={formData.media_type}
             onChange={(e) => setFormData(prev => ({ ...prev, media_type: e.target.value as 'movie' | 'tv' | 'mixed' }))}
             className="w-full px-3 py-2 bg-plex-gray border border-plex-gray-light rounded text-white focus:outline-none focus:border-plex-orange"
           >
             <option value="movie">Movies</option>
-            <option value="tv">TV Shows</option>
+            <option value="tv">TV shows</option>
             <option value="mixed">Mixed (Movies & TV)</option>
           </select>
         </div>
@@ -177,7 +177,7 @@ const EditListForm: React.FC<EditListFormProps> = ({ list, onSave, onCancel }) =
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-300 mb-2">Auto-Sync Interval</label>
+          <label className="block text-sm font-medium text-gray-300 mb-2">Sync every</label>
           <select
             value={formData.sync_interval_hours === null ? 'null' : String(formData.sync_interval_hours)}
             onChange={(e) => {
@@ -420,6 +420,9 @@ export const CuratedListsSettings: React.FC<CuratedListsSettingsProps> = ({
             <List className="h-5 w-5 mr-2" />
             Curated Collections Configuration
           </h3>
+          <p className="text-sm text-gray-400 -mt-2 mb-4">
+            Collections are Trakt.tv or TMDB lists that people can browse. They re-sync on the schedule below, or you can sync any list by hand.
+          </p>
           
           <div className="space-y-4">
             {enabledSetting && (
@@ -474,10 +477,10 @@ export const CuratedListsSettings: React.FC<CuratedListsSettingsProps> = ({
               {testingConnection ? (
                 <>
                   <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
-                  Testing...
+                  Testing…
                 </>
               ) : (
-                'Test Connection'
+                'Test connection'
               )}
             </Button>
 
@@ -526,7 +529,7 @@ export const CuratedListsSettings: React.FC<CuratedListsSettingsProps> = ({
                 {loadingSuggestions ? (
                   <>
                     <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
-                    Loading...
+                    Loading…
                   </>
                 ) : (
                   <>
@@ -546,7 +549,7 @@ export const CuratedListsSettings: React.FC<CuratedListsSettingsProps> = ({
                     Syncing All...
                   </>
                 ) : (
-                  'Sync All Lists'
+                  'Sync all collections'
                 )}
               </Button>
             </div>
@@ -556,7 +559,7 @@ export const CuratedListsSettings: React.FC<CuratedListsSettingsProps> = ({
           {showNewListForm && (
             <div className="mb-6 p-4 bg-plex-gray/10 border border-plex-gray/30 rounded-lg">
               <div className="flex items-center justify-between mb-4">
-                <h4 className="font-semibold text-white">Add New List</h4>
+                <h4 className="font-semibold text-white">Add collection</h4>
                 <Button
                   onClick={() => setShowNewListForm(false)}
                   size="sm"
@@ -594,14 +597,14 @@ export const CuratedListsSettings: React.FC<CuratedListsSettingsProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-300 mb-2">Media Type *</label>
+                  <label className="block text-sm font-medium text-gray-300 mb-2">Media type</label>
                   <select
                     value={newListData.media_type}
                     onChange={(e) => setNewListData(prev => ({ ...prev, media_type: e.target.value as 'movie' | 'tv' | 'mixed' }))}
                     className="w-full px-3 py-2 bg-plex-gray border border-plex-gray-light rounded text-white focus:outline-none focus:border-plex-orange"
                   >
                     <option value="movie">Movies</option>
-                    <option value="tv">TV Shows</option>
+                    <option value="tv">TV shows</option>
                     <option value="mixed">Mixed (Movies & TV)</option>
                   </select>
                 </div>
@@ -857,42 +860,6 @@ export const CuratedListsSettings: React.FC<CuratedListsSettingsProps> = ({
         </div>
       </Card>
 
-      {/* Help Text */}
-      <Card>
-        <div className="p-6">
-          <h3 className="text-lg font-semibold text-white mb-3">
-            About Curated Collections
-          </h3>
-          <div className="space-y-3 text-sm text-gray-300">
-            <p>
-              Curated Collections feature allows users to browse collections of movies and TV shows from Trakt.tv,
-              including award winners, content by decade, and streaming service originals. Lists can contain
-              movies only, TV shows only, or a mix of both.
-            </p>
-            <p>
-              Lists are automatically synced from Trakt.tv based on the configured interval. 
-              You can manually sync individual lists or all lists at once.
-            </p>
-            <div className="bg-blue-900/20 border border-blue-600/30 rounded p-3">
-              <h4 className="font-medium text-blue-400 mb-2">Configuration Required</h4>
-              <p className="mb-2">
-                To use this feature, you need to:
-              </p>
-              <ol className="list-decimal list-inside space-y-1 text-xs">
-                <li>Configure your Trakt.tv API key in the 3rd Party APIs section</li>
-                <li>Find valid Trakt.tv list URLs (e.g., https://trakt.tv/users/username/lists/list-name)</li>
-                <li>Extract the slug from the URL (the "list-name" part)</li>
-                <li>Edit each list in the database to add the trakt_slug and set is_active = true</li>
-                <li>Sync the lists to populate them with movies</li>
-              </ol>
-            </div>
-            <p className="text-xs text-gray-400">
-              Currently, lists are created with null slugs and inactive status to prevent 404 errors. 
-              You'll need to manually configure valid Trakt.tv list slugs for the lists you want to sync.
-            </p>
-          </div>
-        </div>
-      </Card>
     </div>
   );
 };

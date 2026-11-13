@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ToggleLeft, Zap, List, Shield, Ban, AlertTriangle } from '../../../shared/components/ui/icons';
+import { ToggleLeft, Zap, Shield, Ban, AlertTriangle } from '../../../shared/components/ui/icons';
 import { SettingsSection } from './SettingsSection';
 import { SettingFieldList } from './SettingFieldList';
 import { Button } from '../../../shared/components/ui/Button';
@@ -69,15 +69,6 @@ export const UISettings: React.FC<UISettingsProps> = ({
         title: 'Feature Flags',
         icon: <Zap className="h-6 w-6 text-emerald-400" />,
         description: 'Enable or disable major application features',
-        tipsBg: 'bg-emerald-900/20 border-emerald-600/30',
-        tipsTitle: 'text-emerald-300',
-        tipsText: 'text-emerald-200',
-        tips: [
-          '• Control availability of major features',
-          '• Enable experimental functionality',
-          '• Manage feature rollouts safely',
-          '• Toggle comprehensive feature sets'
-        ]
       };
     } else if (sectionType === 'section_management') {
       return {
@@ -85,63 +76,27 @@ export const UISettings: React.FC<UISettingsProps> = ({
         title: 'Section Management',
         icon: <ToggleLeft className="h-6 w-6 text-blue-400" />,
         description: 'Manage homepage sections and content visibility',
-        tipsBg: 'bg-blue-900/20 border-blue-600/30',
-        tipsTitle: 'text-blue-300',
-        tipsText: 'text-blue-200',
-        tips: [
-          '• Control which sections appear on the homepage',
-          '• Configure section titles and ordering',
-          '• Enable/disable content discovery features',
-          '• Customize user interface elements'
-        ]
       };
     } else if (sectionType === 'content_filtering') {
       return {
         id: 'content_filtering',
         title: 'Content Filtering',
         icon: <Shield className="h-6 w-6 text-red-400" />,
-        description: 'Configure content filtering and restrictions',
-        tipsBg: 'bg-red-900/20 border-red-600/30',
-        tipsTitle: 'text-red-300',
-        tipsText: 'text-red-200',
-        tips: [
-          '• Filter adult content from search results',
-          '• Set content rating restrictions',
-          '• Configure genre filtering options',
-          '• Manage blocked content lists'
-        ]
+        description: 'What people can find. Blocked movies never appear in search and cannot be requested.',
       };
     } else if (sectionType === 'monitoring') {
       return {
         id: 'monitoring',
         title: 'Error Monitoring',
         icon: <AlertTriangle className="h-6 w-6 text-orange-400" />,
-        description: 'Configure Sentry error tracking and performance monitoring',
-        tipsBg: 'bg-orange-900/20 border-orange-600/30',
-        tipsTitle: 'text-orange-300',
-        tipsText: 'text-orange-200',
-        tips: [
-          '• Enable/disable Sentry error monitoring',
-          '• Configure separate DSNs for frontend and backend',
-          '• Adjust performance transaction sampling rate',
-          '• Control which log levels are sent to Sentry'
-        ]
+        description: 'Optional. Sends errors and performance data to your own Sentry project.',
       };
     } else {
       return {
         id: 'security',
         title: 'Security & Audit Logging',
         icon: <Shield className="h-6 w-6 text-yellow-400" />,
-        description: 'Configure user activity logging and security settings',
-        tipsBg: 'bg-yellow-900/20 border-yellow-600/30',
-        tipsTitle: 'text-yellow-300',
-        tipsText: 'text-yellow-200',
-        tips: [
-          '• Enable/disable user activity audit logging',
-          '• Configure audit log retention policies',
-          '• Control IP address tracking in audit logs',
-          '• Monitor user authentication and actions'
-        ]
+        description: 'Records sign-ins, searches and requests so admins can review them in User Admin.',
       };
     }
   };
@@ -158,7 +113,7 @@ export const UISettings: React.FC<UISettingsProps> = ({
     >
       <Ban className="h-4 w-4" />
       <span>
-        Blocked Movies
+        Blocked movies
         {blockedMoviesCount !== null && blockedMoviesCount > 0 && (
           <span className="ml-1.5 px-1.5 py-0.5 text-xs bg-red-500/20 text-red-400 rounded-full">
             {blockedMoviesCount}
@@ -210,53 +165,6 @@ export const UISettings: React.FC<UISettingsProps> = ({
           }}
         />
 
-        {/* Blocked Content Management Panel - Content Filtering only */}
-        {sectionType === 'content_filtering' && (
-          <div className="p-4 bg-red-900/20 border border-red-600/30 rounded-lg">
-            <div className="flex items-start justify-between">
-              <div className="flex-1">
-                <div className="flex items-center space-x-2 mb-2">
-                  <Ban className="h-5 w-5 text-red-400" />
-                  <h4 className="text-sm font-medium text-red-300">Blocked Content</h4>
-                </div>
-                <p className="text-xs text-red-200/80 mb-3">
-                  Manage movies that have been blocked from search results and requests.
-                  Blocked movies won't appear in search or be available for requests.
-                </p>
-                <div className="flex items-center space-x-4">
-                  <Button
-                    onClick={handleOpenBlockedMovies}
-                    variant="secondary"
-                    size="sm"
-                    className="flex items-center space-x-2"
-                  >
-                    <List className="h-4 w-4" />
-                    <span>Manage Blocked Movies</span>
-                  </Button>
-                  {blockedMoviesCount !== null && (
-                    <span className="text-xs text-red-300/70">
-                      {blockedMoviesCount === 0
-                        ? 'No blocked movies'
-                        : `${blockedMoviesCount} movie${blockedMoviesCount === 1 ? '' : 's'} blocked`}
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Configuration Tips - Skip for Feature Flags, Content Filtering, and Security */}
-        {sectionType !== 'feature_flags' && sectionType !== 'content_filtering' && sectionType !== 'security' && (
-          <div className={`p-4 ${config.tipsBg} rounded-lg`}>
-            <h4 className={`text-sm font-medium ${config.tipsTitle} mb-2`}>Configuration Tips</h4>
-            <ul className={`text-xs ${config.tipsText} space-y-1`}>
-              {config.tips.map((tip, index) => (
-                <li key={index}>{tip}</li>
-              ))}
-            </ul>
-          </div>
-        )}
       </div>
     </SettingsSection>
 

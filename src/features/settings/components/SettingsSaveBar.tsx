@@ -40,13 +40,13 @@ export const SettingsSaveBar: React.FC<SettingsSaveBarProps> = ({ count, otherPa
         className="pointer-events-auto max-w-3xl mx-auto flex items-center gap-3 rounded-lg border border-plex-orange/40 bg-plex-dark/95 backdrop-blur px-4 py-3 shadow-xl shadow-black/50"
       >
         <p className="flex-1 min-w-0 text-sm text-gray-200" aria-live="polite">
-          {saving ? 'Saving...' : `${summary}${elsewhere}.`}
+          {saving ? 'Saving…' : `${summary}${elsewhere}.`}
         </p>
         <Button variant="ghost" size="sm" onClick={onDiscard} disabled={saving}>
           Discard
         </Button>
         <Button size="sm" onClick={onSave} disabled={saving}>
-          {saving ? 'Saving...' : 'Save'}
+          {saving ? 'Saving…' : 'Save'}
         </Button>
       </div>
     </div>

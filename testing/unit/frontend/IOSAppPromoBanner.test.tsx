@@ -42,10 +42,18 @@ describe('IOSAppPromoBanner', () => {
   beforeEach(() => {
     localStorage.clear();
     setUserAgent(DESKTOP_UA);
+    vi.stubEnv('VITE_IOS_APP_PROMO', 'true');
   });
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  it('does not render unless the build enables the promo', () => {
+    vi.stubEnv('VITE_IOS_APP_PROMO', '');
+    render(<IOSAppPromoBanner />);
+    expect(screen.queryByText(/PlexDrop is here/i)).not.toBeInTheDocument();
   });
 
   it('renders for desktop visitors by default and opens marketing page in a new tab', () => {

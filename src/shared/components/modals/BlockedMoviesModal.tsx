@@ -57,11 +57,11 @@ export const BlockedMoviesModal: React.FC<BlockedMoviesModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Blocked Movies"
+      title="Blocked movies"
       size="lg"
     >
       <div className="px-6 pt-2 pb-4">
-        <p className="text-gray-400 text-sm">Manage movies that are blocked from search results</p>
+        <p className="text-gray-400 text-sm">These movies never appear in search and cannot be requested.</p>
       </div>
       {loading ? (
         <div className="p-8 text-center">

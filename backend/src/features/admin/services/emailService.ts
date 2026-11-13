@@ -741,7 +741,7 @@ Torrent Details:
 Please review the available torrents and initiate the download process.
 
 Best regards,
-Plex Request System
+${getServerNameSync()}
     `.trim();
 
     const htmlData = htmlSafeEmailData(data);
@@ -790,7 +790,7 @@ Plex Request System
     </div>
     
     <div class="footer">
-      <p>Best regards,<br>Plex Request System</p>
+      <p>Best regards,<br>${escapeHtml(getServerNameSync())}</p>
     </div>
   </div>
 </body>
@@ -1218,7 +1218,7 @@ ${data.movieContentRating ? `- Content Rating: ${data.movieContentRating}` : ''}
 
 ${data.movieOverview ? `Plot: ${data.movieOverview}` : ''}
 
-You can submit new requests for other movies at any time through the Plex Request app.
+You can submit new requests for other movies at any time through ${getServerNameSync()}.
 
 Best regards,
 ${getServerNameSync()}
@@ -1312,7 +1312,7 @@ ${getServerNameSync()}
         <p>${htmlData.rejectionReason || 'No specific reason provided.'}</p>
       </div>
       
-      <p>You can submit new requests for other movies at any time through the Plex Request app. We appreciate your understanding.</p>
+      <p>You can submit new requests for other movies at any time through ${getServerNameSync()}. We appreciate your understanding.</p>
 
       <div class="footer">
         <p>Best regards,<br><strong>${escapeHtml(getServerNameSync())}</strong></p>

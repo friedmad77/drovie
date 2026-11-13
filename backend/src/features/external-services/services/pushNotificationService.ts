@@ -607,7 +607,7 @@ class PushNotificationService {
     try {
       const testPayload: PushNotificationPayload = {
         title: '🎬 Test Notification',
-        body: 'This is a test push notification from Plex Request App!',
+        body: 'This is a test push notification from Drovie!',
         icon: '/static/images/icons/plex-request-icon.png',
         badge: '/images/plex-request-badge-72.png',
         tag: 'test-notification',
@@ -842,7 +842,7 @@ class PushNotificationService {
       logger.error(`Failed to get notification template for ${type}:`, error);
       // Return fallback values
       return {
-        title: 'Plex Request Notification',
+        title: 'Drovie',
         body: 'You have a new notification',
         url: '/'
       };

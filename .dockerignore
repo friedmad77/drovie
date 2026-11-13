@@ -50,6 +50,11 @@ docker-compose*
 # Build scripts needed for container build
 !update-version.js
 
+# Predeploy DB dumps the deploy writes into the prod checkout. Dockerfile.prod's
+# `COPY . .` would otherwise send every dump into the build context and the
+# build-stage cache on each deploy (lirr-wizard baked 4.6 GB in this way).
+backups
+
 # Logs
 logs
 *.log

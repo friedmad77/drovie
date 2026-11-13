@@ -1,7 +1,6 @@
 import React from 'react';
 import { Shield, Video, Film } from '../../../shared/components/ui/icons';
 import { SettingsSection } from './SettingsSection';
-import { Card } from '../../../shared/components/ui/Card';
 import { SettingsSectionProps } from '../../../shared/types/settings';
 
 interface LoginSecuritySettingsProps extends SettingsSectionProps {
@@ -50,7 +49,6 @@ export const LoginSecuritySettings: React.FC<LoginSecuritySettingsProps> = ({
       id="login_security"
       title="Login & Security"
       icon={<Shield className="h-6 w-6 text-purple-400" />}
-      description="Configure login page appearance and security settings"
     >
       <div className="space-y-6">
         {/* Login Page Design */}
@@ -103,16 +101,6 @@ export const LoginSecuritySettings: React.FC<LoginSecuritySettingsProps> = ({
           </div>
         </div>
 
-        {/* Tips Card */}
-        <Card className="p-4 bg-purple-900/20 border-purple-600/30">
-          <h4 className="text-sm font-medium text-purple-300 mb-2">About Login Page Designs</h4>
-          <ul className="text-sm text-purple-200 space-y-1">
-            <li>• <strong>Default:</strong> Shows a looping video background with cinematic feel</li>
-            <li>• <strong>Posters:</strong> Displays animated rows of recently requested movie posters</li>
-            <li>• Changes take effect immediately for new visitors</li>
-            <li>• Both designs include the same secure login form</li>
-          </ul>
-        </Card>
       </div>
     </SettingsSection>
   );

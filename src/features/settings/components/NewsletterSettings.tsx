@@ -53,10 +53,10 @@ interface NewsletterSendHistory {
 }
 
 const HIGHLIGHT_SOURCE_OPTIONS = [
-  { value: 'trending', label: 'Trending Movies' },
-  { value: 'streaming', label: 'Now Playing / In Theaters' },
-  { value: 'popular', label: 'Popular Movies' },
-  { value: 'top_rated', label: 'Top Rated Movies' },
+  { value: 'trending', label: 'Trending movies' },
+  { value: 'streaming', label: 'In theaters' },
+  { value: 'popular', label: 'Popular movies' },
+  { value: 'top_rated', label: 'Top rated movies' },
 ];
 
 export function NewsletterSettings({ settings, onSettingChange }: NewsletterSettingsProps) {
@@ -352,7 +352,7 @@ export function NewsletterSettings({ settings, onSettingChange }: NewsletterSett
         <div className="bg-gray-800 p-4 rounded-lg">
           <div className="flex items-center justify-between">
             <div>
-              <h4 className="text-white font-medium">Enable Newsletter</h4>
+              <h4 className="text-white font-medium">Send the newsletter</h4>
               <p className="text-sm text-gray-400">
                 Automatically send newsletters on schedule
               </p>
@@ -379,7 +379,7 @@ export function NewsletterSettings({ settings, onSettingChange }: NewsletterSett
           </h4>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <Input
-              label="Send Frequency (days)"
+              label="Send every (days)"
               type="number"
               min={1}
               max={30}
@@ -388,7 +388,7 @@ export function NewsletterSettings({ settings, onSettingChange }: NewsletterSett
               disabled={!isEnabled}
             />
             <Input
-              label="Content Lookback (days)"
+              label="Look back (days)"
               type="number"
               min={1}
               max={30}
@@ -419,10 +419,10 @@ export function NewsletterSettings({ settings, onSettingChange }: NewsletterSett
 
         {/* Content Settings */}
         <div className="border-l-4 border-blue-500 pl-4">
-          <h4 className="text-md font-semibold text-blue-400 mb-4">Content Limits</h4>
+          <h4 className="text-md font-semibold text-blue-400 mb-4">What to include</h4>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <Input
-              label="Max Movies"
+              label="Maximum movies"
               type="number"
               min={0}
               max={20}
@@ -431,7 +431,7 @@ export function NewsletterSettings({ settings, onSettingChange }: NewsletterSett
               disabled={!isEnabled}
             />
             <Input
-              label="Max TV Shows"
+              label="Maximum TV shows"
               type="number"
               min={0}
               max={20}
@@ -440,7 +440,7 @@ export function NewsletterSettings({ settings, onSettingChange }: NewsletterSett
               disabled={!isEnabled}
             />
             <Input
-              label="Max Highlights"
+              label="Maximum highlights"
               type="number"
               min={0}
               max={10}
@@ -453,7 +453,7 @@ export function NewsletterSettings({ settings, onSettingChange }: NewsletterSett
 
         {/* Highlight Sources */}
         <div className="border-l-4 border-purple-500 pl-4">
-          <h4 className="text-md font-semibold text-purple-400 mb-4">Discover Highlight Sources</h4>
+          <h4 className="text-md font-semibold text-purple-400 mb-4">Highlight sources</h4>
           <p className="text-sm text-gray-400 mb-3">
             Select sources for the discover highlights section
           </p>
@@ -490,7 +490,7 @@ export function NewsletterSettings({ settings, onSettingChange }: NewsletterSett
               className="text-sm"
             >
               <RefreshCw className={`h-4 w-4 mr-2 ${isSyncing ? 'animate-spin' : ''}`} />
-              {isSyncing ? 'Syncing...' : 'Refresh Now'}
+              {isSyncing ? 'Syncing…' : 'Refresh now'}
             </Button>
           </div>
           <p className="text-xs text-gray-500 mb-4">
@@ -513,7 +513,7 @@ export function NewsletterSettings({ settings, onSettingChange }: NewsletterSett
               </div>
               <div className="bg-gray-800 p-3 rounded-lg">
                 <div className="text-2xl font-bold text-blue-400">{recipientStats.appUsers}</div>
-                <div className="text-xs text-gray-400">App Users</div>
+                <div className="text-xs text-gray-400">App users</div>
               </div>
             </div>
           )}
@@ -531,8 +531,8 @@ export function NewsletterSettings({ settings, onSettingChange }: NewsletterSett
                   <tr>
                     <th className="px-4 py-2 text-left text-xs text-gray-300">User</th>
                     <th className="px-4 py-2 text-left text-xs text-gray-300">Email</th>
-                    <th className="px-4 py-2 text-left text-xs text-gray-300">Last Seen</th>
-                    <th className="px-4 py-2 text-center text-xs text-gray-300">App User</th>
+                    <th className="px-4 py-2 text-left text-xs text-gray-300">Last seen</th>
+                    <th className="px-4 py-2 text-center text-xs text-gray-300">App user</th>
                     <th className="px-4 py-2 text-center text-xs text-gray-300">Subscribed</th>
                   </tr>
                 </thead>
@@ -550,7 +550,7 @@ export function NewsletterSettings({ settings, onSettingChange }: NewsletterSett
                                   ? 'ring-2 ring-amber-400 ring-offset-1 ring-offset-gray-800'
                                   : ''
                               }`}
-                              title={recipient.is_owner ? 'Server Owner' : undefined}
+                              title={recipient.is_owner ? 'Server owner' : undefined}
                             />
                           ) : (
                             <div
@@ -559,7 +559,7 @@ export function NewsletterSettings({ settings, onSettingChange }: NewsletterSett
                                   ? 'ring-2 ring-amber-400 ring-offset-1 ring-offset-gray-800'
                                   : ''
                               }`}
-                              title={recipient.is_owner ? 'Server Owner' : undefined}
+                              title={recipient.is_owner ? 'Server owner' : undefined}
                             />
                           )}
                           <span className="text-sm text-white">
@@ -610,17 +610,17 @@ export function NewsletterSettings({ settings, onSettingChange }: NewsletterSett
           )}
         </div>
 
-        {/* Preview & Send */}
+        {/* Preview and send */}
         <div className="border-l-4 border-orange-500 pl-4">
           <h4 className="text-md font-semibold text-orange-400 mb-4">
             <Mail className="h-5 w-5 inline mr-2" />
-            Preview & Send
+            Preview and send
           </h4>
 
           <div className="space-y-4">
             {/* Preview */}
             <div className="bg-gray-800 p-4 rounded-lg">
-              <h5 className="text-sm font-medium text-white mb-3">Send Preview Email</h5>
+              <h5 className="text-sm font-medium text-white mb-3">Send a preview</h5>
               <div className="flex gap-2 mb-3">
                 <Input
                   value={previewEmail}
@@ -635,7 +635,7 @@ export function NewsletterSettings({ settings, onSettingChange }: NewsletterSett
                   variant="secondary"
                 >
                   <Eye className="h-4 w-4 mr-2" />
-                  {isSendingPreview ? 'Sending...' : 'Preview'}
+                  {isSendingPreview ? 'Sending…' : 'Preview'}
                 </Button>
               </div>
               <div className="flex items-center gap-3">
@@ -647,7 +647,7 @@ export function NewsletterSettings({ settings, onSettingChange }: NewsletterSett
                     onChange={() => setPreviewAsAppUser(true)}
                     className="w-4 h-4 text-orange-500 bg-gray-700 border-gray-600 focus:ring-orange-500"
                   />
-                  <span className="text-sm text-gray-300">App User</span>
+                  <span className="text-sm text-gray-300">App user</span>
                 </label>
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
@@ -657,7 +657,7 @@ export function NewsletterSettings({ settings, onSettingChange }: NewsletterSett
                     onChange={() => setPreviewAsAppUser(false)}
                     className="w-4 h-4 text-orange-500 bg-gray-700 border-gray-600 focus:ring-orange-500"
                   />
-                  <span className="text-sm text-gray-300">Non-App User</span>
+                  <span className="text-sm text-gray-300">Not an app user</span>
                 </label>
                 <span className="text-xs text-gray-500 ml-2">
                   (affects promo section content)
@@ -667,7 +667,7 @@ export function NewsletterSettings({ settings, onSettingChange }: NewsletterSett
 
             {/* Send Now */}
             <div className="bg-gray-800 p-4 rounded-lg">
-              <h5 className="text-sm font-medium text-white mb-3">Manual Send</h5>
+              <h5 className="text-sm font-medium text-white mb-3">Send now</h5>
               <p className="text-xs text-gray-400 mb-3">
                 Send the newsletter now to all {recipientStats?.subscribed || 0} subscribed recipients.
               </p>
@@ -677,7 +677,7 @@ export function NewsletterSettings({ settings, onSettingChange }: NewsletterSett
                 variant="primary"
               >
                 <Mail className="h-4 w-4 mr-2" />
-                {isSendingNewsletter ? 'Sending...' : 'Send Newsletter Now'}
+                {isSendingNewsletter ? 'Sending…' : 'Send newsletter now'}
               </Button>
             </div>
           </div>
@@ -686,7 +686,7 @@ export function NewsletterSettings({ settings, onSettingChange }: NewsletterSett
         {/* Send History */}
         {sendHistory.length > 0 && (
           <div className="border-l-4 border-gray-500 pl-4">
-            <h4 className="text-md font-semibold text-gray-400 mb-4">Recent Send History</h4>
+            <h4 className="text-md font-semibold text-gray-400 mb-4">Recent sends</h4>
             <div className="space-y-2">
               {sendHistory.map((send) => (
                 <div key={send.id} className="bg-gray-800 p-3 rounded-lg flex items-center justify-between">
@@ -711,7 +711,7 @@ export function NewsletterSettings({ settings, onSettingChange }: NewsletterSett
                         ? `${send.success_count}/${send.recipient_count} sent`
                         : send.status === 'failed'
                         ? 'Failed'
-                        : 'In Progress'}
+                        : 'In progress'}
                     </div>
                     {send.failure_count > 0 && (
                       <div className="text-xs text-red-400">{send.failure_count} failed</div>

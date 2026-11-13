@@ -8,7 +8,7 @@ const logger = createServiceLogger('ServerName');
  * when the admin hasn't set one. Kept in one place so the product rebrand
  * changes a single constant.
  */
-export const DEFAULT_SERVER_NAME = 'Plex Request';
+export const DEFAULT_SERVER_NAME = 'Drovie';
 
 export const SERVER_NAME_SETTING_KEY = 'server_name';
 
