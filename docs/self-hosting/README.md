@@ -96,7 +96,11 @@ folders use over time. It is off on a new install, because Drovie can only see
 folders that are mounted into its container. Requests, Plex sync and downloads
 don't need it.
 
-1. In `docker-compose.yml`, uncomment the media line under the `app` service and
+1. **Running Drovie in a VM?** Mount your NAS share inside the VM first (NFS or
+   SMB, usually in `/etc/fstab`) and confirm `ls` shows your Movies and TV
+   folders from the VM's shell. Docker can only pass on what the VM can see.
+
+2. In `docker-compose.yml`, uncomment the media line under the `app` service and
    point it at the folder that holds your Movies and TV folders:
 
    ```yaml
@@ -105,14 +109,15 @@ don't need it.
          - /srv/media:/media:ro
    ```
 
-   Read-only (`:ro`) is enough. Drovie never writes there.
+   Read-only (`:ro`) is enough. Drovie never writes there. In a VM, the left
+   side is the VM's mount point.
 
-2. `docker compose up -d` to recreate the app with the mount.
+3. `docker compose up -d` to recreate the app with the mount.
 
-3. Turn on **NAS storage monitoring** in the wizard's Extras step, or later in
+4. Turn on **NAS storage monitoring** in the wizard's Extras step, or later in
    **Settings → System → Storage**. The defaults are `/media/Movies` and `/media/TV`; change them if
-   your folders are named differently. **Check folders** confirms Drovie can
-   see them, and saving won't switch monitoring on until it can. The drive size
+   your folders are named differently. **Check folders** (in both places) confirms Drovie can
+   see them, and saving in the wizard won't switch monitoring on until it can. The drive size
    is filled in from what the container reports, and is used to show free space.
 
 To put Drovie on a domain with HTTPS, see [Reverse proxy and HTTPS](reverse-proxy.md).

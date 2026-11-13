@@ -414,7 +414,25 @@ describe('/api/setup', () => {
       expect(res.status).toBe(200);
       expect(settings).toMatchObject({
         putio_enabled: 'true', putio_oauth_token: 'tok', jackett_url: 'http://jackett:9117', jackett_api_key: 'jk',
+        enable_torrent_search: 'true',
       });
+    });
+
+    it('leaves torrent search off when Jackett has an address but no key', async () => {
+      const res = await save({ jackettUrl: 'http://jackett:9117' });
+
+      expect(res.status).toBe(200);
+      expect(settings.jackett_url).toBe('http://jackett:9117');
+      expect(settings).not.toHaveProperty('enable_torrent_search');
+    });
+
+    it('turns torrent search on when a key joins a stored Jackett address', async () => {
+      settings.jackett_url = 'http://jackett:9117';
+
+      const res = await save({ jackettApiKey: 'jk' });
+
+      expect(res.status).toBe(200);
+      expect(settings.enable_torrent_search).toBe('true');
     });
 
     it('rejects a Jackett address that is not a URL, saving nothing', async () => {

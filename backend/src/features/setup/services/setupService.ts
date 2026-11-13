@@ -379,6 +379,15 @@ class SetupService {
     if (jackettUrl) {
       await upsertSetting('jackett_url', jackettUrl, 'Jackett server URL for torrent search', 'torrent_config', false);
     }
+    // Torrent search starts off on a fresh install; it turns on once Jackett
+    // has both an address and a key, so it never shows as enabled-but-unreachable.
+    if (jackettUrl || filled(input.jackettApiKey)) {
+      const url = jackettUrl ?? (await readSetting('jackett_url'));
+      const key = filled(input.jackettApiKey) ?? (await readSetting('jackett_api_key'));
+      if (url && key) {
+        await upsertSetting('enable_torrent_search', 'true', 'Enable torrent search functionality for admin users', 'torrent_config', false);
+      }
+    }
     if (typeof putioEnabled === 'boolean') {
       await upsertSetting('putio_enabled', String(putioEnabled), 'Enable Put.io integration for downloading', 'putio_config', false);
     }

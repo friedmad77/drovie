@@ -13,6 +13,7 @@ import { ServerSettings, RequestsSettings } from './GeneralSettings';
 import { WebhookSettings } from './WebhookSettings';
 import { PlexSyncSettings } from './PlexSyncSettings';
 import { JackettSettings } from './JackettSettings';
+import { StorageGuide } from './StorageGuide';
 import { TorrentScoringSettings } from './TorrentScoringSettings';
 import { DatabaseSettings } from './DatabaseSettings';
 import { PutioSettings } from './PutioSettings';
@@ -235,6 +236,7 @@ export const SettingsSectionRenderer: React.FC<SettingsSectionRendererProps> = (
     case 'storage':
       return (
         <div className="space-y-6">
+          <StorageGuide settings={settings} formData={formData} />
           <DatabaseSettings
             settings={settings.filter(s => s.category === 'nas_config')}
             onSettingChange={onSettingChange}

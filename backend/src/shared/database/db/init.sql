@@ -68,7 +68,7 @@ INSERT INTO settings (key, value, description, category, is_sensitive) VALUES
     ('enable_request_statistics', 'true', 'Show request statistics section on homepage', 'ui_features', false),
     ('enable_trending_movies', 'true', 'Show trending movies section on homepage', 'ui_features', false),
     ('enable_recently_added', 'true', 'Show recently added movies section on homepage', 'ui_features', false),
-    ('enable_torrent_search', 'true', 'Enable torrent search functionality for admin users', 'ui_features', false),
+    ('enable_torrent_search', 'false', 'Enable torrent search functionality for admin users', 'ui_features', false),
     ('putio_enabled', 'false', 'Enable put.io integration for torrent downloads', 'ui_features', false),
     
     -- API Keys
@@ -77,12 +77,12 @@ INSERT INTO settings (key, value, description, category, is_sensitive) VALUES
     ('putio_oauth_token', '', 'put.io OAuth token for API access', 'api_keys', true),
     
     -- Plex Configuration
-    ('plex_server_url', 'http://localhost:32400', 'Plex Media Server URL', 'plex_config', false),
+    ('plex_server_url', '', 'Plex Media Server URL', 'plex_config', false),
     ('plex_public_url', 'https://app.plex.tv', 'Public Plex URL for email links (use https://app.plex.tv for standard web access)', 'plex_config', false),
     ('plex_token', '', 'Plex authentication token', 'plex_config', true),
     
     -- Torrent Configuration
-    ('jackett_url', 'http://plex-request-jackett:9117', 'Jackett server URL for torrent search', 'torrent_config', false),
+    ('jackett_url', '', 'Jackett server URL for torrent search', 'torrent_config', false),
     ('jackett_api_key', '', 'Jackett API key for torrent indexer access', 'torrent_config', true),
     ('jackett_timeout', '10000', 'Timeout for Jackett API requests in milliseconds', 'torrent_config', false),
     ('torrent_trackers_configured', '', 'Comma-separated list of configured private trackers', 'torrent_config', false),
@@ -98,7 +98,7 @@ INSERT INTO settings (key, value, description, category, is_sensitive) VALUES
     ('email_notify_user_on_request', 'true', 'Send acknowledgment email to user when they request a movie', 'email_config', false),
     ('email_notify_user_on_available', 'true', 'Send notification email to user when their requested movie becomes available', 'email_config', false),
     ('email_notify_admin_on_request', 'true', 'Send notification email to admins when a new movie is requested', 'email_config', false),
-    ('email_app_url', 'http://localhost:3000', 'Application URL for links in emails', 'email_config', false),
+    ('email_app_url', '', 'Application URL for links in emails', 'email_config', false),
     ('email_delivery_user_request', 'immediate', 'Delivery method for user request acknowledgment emails (immediate/queued)', 'email_config', false),
     ('email_delivery_admin_request', 'immediate', 'Delivery method for admin new request notification emails (immediate/queued)', 'email_config', false),
     ('email_delivery_movie_available', 'queued', 'Delivery method for movie available notification emails (immediate/queued)', 'email_config', false)

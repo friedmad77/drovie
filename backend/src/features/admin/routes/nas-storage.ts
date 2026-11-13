@@ -2,9 +2,37 @@ import { Router, Request } from 'express';
 import { authenticateToken, requireAdmin, AuthenticatedRequest } from '../../../shared/middleware/auth';
 import nasStorageService, { NASScanInProgressError } from '../services/nasStorageService';
 import { createServiceLogger } from '../../../utils/logger';
+import { checkStoragePath, detectCapacityGb } from '../../setup/services/storageSetupService';
 
 const router = Router();
 const logger = createServiceLogger('NASStorageRoutes');
+
+/**
+ * POST /api/nas-storage/check-paths
+ * Check that the folders entered on Settings › Storage exist inside the
+ * container and can be read, without saving anything.
+ *
+ * Authentication: Required (Admin only)
+ *
+ * Body: { moviesPath: string, tvPath: string, otherPath?: string }
+ * Response: { checks: StoragePathCheck[], detectedCapacityGb: number | null }
+ */
+router.post('/check-paths', authenticateToken, requireAdmin, async (req: AuthenticatedRequest, res) => {
+  try {
+    const body = req.body ?? {};
+    const otherPath = typeof body.otherPath === 'string' && body.otherPath.trim() ? body.otherPath : null;
+    const checks = await Promise.all([
+      checkStoragePath('movies', body.moviesPath),
+      checkStoragePath('tv', body.tvPath),
+      ...(otherPath ? [checkStoragePath('other', otherPath)] : []),
+    ]);
+    const firstOk = checks.find(c => c.ok);
+    res.json({ checks, detectedCapacityGb: firstOk ? await detectCapacityGb(firstOk.path) : null });
+  } catch (error) {
+    logger.error('Failed to check storage paths:', error);
+    res.status(500).json({ error: 'Failed to check the storage folders' });
+  }
+});
 
 /**
  * GET /api/nas-storage/current

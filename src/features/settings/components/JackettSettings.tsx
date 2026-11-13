@@ -42,7 +42,12 @@ export const JackettSettings: React.FC<JackettSettingsProps> = ({
       <span className="text-sm text-gray-300">Enabled:</span>
       <button
         type="button"
-        {...toggleProps}
+        role="switch"
+        aria-checked={isTorrentSearchEnabled}
+        aria-label="Enable torrent search"
+        onClick={toggleProps.onChange}
+        disabled={toggleProps.disabled}
+        className={toggleProps.className}
       >
         <span
           className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${

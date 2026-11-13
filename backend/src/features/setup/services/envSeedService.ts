@@ -56,6 +56,17 @@ export async function seedSettingsFromEnv(env: NodeJS.ProcessEnv = process.env):
     );
     const filled = result.rows.map((row: { key: string }) => row.key);
     if (filled.length > 0) logger.info(`Filled ${filled.length} setting(s) from the environment: ${filled.join(', ')}`);
+    if (filled.includes('jackett_url') || filled.includes('jackett_api_key')) {
+      // Torrent search starts off on a fresh install; switch it on once the
+      // environment has given Jackett both an address and a key.
+      await pool.query(
+        `UPDATE settings SET value = 'true', updated_at = CURRENT_TIMESTAMP
+          WHERE key = 'enable_torrent_search'
+            AND (SELECT COUNT(*) FROM settings
+                  WHERE key IN ('jackett_url', 'jackett_api_key')
+                    AND COALESCE(TRIM(value), '') <> '') = 2`
+      );
+    }
     return filled;
   } catch (error) {
     // Seeding is a convenience; the runtime env fallback still covers an empty row.
