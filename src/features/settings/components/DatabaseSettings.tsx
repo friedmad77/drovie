@@ -60,6 +60,21 @@ interface DatabaseSettingsProps extends SettingsSectionProps {
   formData?: Record<string, string>;
 }
 
+/**
+ * Master switches first, then the schedule, then the rest in a reading order
+ * rather than the alphabetical order settings arrive in.
+ */
+const FIELD_ORDER = [
+  'nas_storage_enabled', 'nas_total_capacity_gb', 'nas_movies_path', 'nas_tv_path',
+  'nas_other_path', 'nas_other_exclude_paths', 'nas_storage_check_interval_hours', 'nas_storage_retention_days',
+  'deletion_scoring_enabled', 'deletion_scoring_interval_hours', 'deletion_rating_weight',
+  'deletion_watch_weight', 'deletion_quality_weight', 'deletion_list_weight', 'deletion_request_decay_days',
+];
+const fieldRank = (key: string) => {
+  const i = FIELD_ORDER.indexOf(key);
+  return i === -1 ? FIELD_ORDER.length : i;
+};
+
 export const DatabaseSettings: React.FC<DatabaseSettingsProps> = ({
   settings,
   onSettingChange,
@@ -187,82 +202,55 @@ export const DatabaseSettings: React.FC<DatabaseSettingsProps> = ({
         id: 'cache',
         title: 'Cache Management',
         icon: <HardDrive className="h-6 w-6 text-cyan-400" />,
-        description: 'Manage application cache and temporary data',
+        description: 'Clearing a cache is safe. Pages load a little slower until it rebuilds.',
         actions: (
           <div className="flex gap-2">
             <Button
               onClick={handleClearPlexSync}
+              title="Rebuild the local copy of your Plex library used for watch status"
               disabled={clearingPlexSync || loading}
               variant="secondary"
               size="sm"
             >
               <Trash2 className="h-4 w-4 mr-2" />
-              {clearingPlexSync ? 'Clearing...' : 'Clear Plex Sync DB'}
+              {clearingPlexSync ? 'Clearing…' : 'Rebuild Plex copy'}
             </Button>
             <Button
               onClick={handleClearApiCache}
+              title="Clear saved TMDB, trending and streaming responses"
               disabled={clearingApiCache || loading}
               variant="secondary"
               size="sm"
             >
               <Trash2 className="h-4 w-4 mr-2" />
-              {clearingApiCache ? 'Clearing...' : 'Clear API Cache'}
+              {clearingApiCache ? 'Clearing…' : 'Clear API cache'}
             </Button>
             <Button
               onClick={handleClearCache}
+              title="Clear the API cache and the in-memory search cache"
               disabled={clearingCache || loading}
               variant="secondary" 
               size="sm"
             >
               <Trash2 className="h-4 w-4 mr-2" />
-              {clearingCache ? 'Clearing...' : 'Clear All Cache'}
+              {clearingCache ? 'Clearing…' : 'Clear all caches'}
             </Button>
           </div>
         ),
-        tipsBg: 'bg-cyan-900/20 border-cyan-600/30',
-        tipsTitle: 'text-cyan-300',
-        tipsText: 'text-cyan-200',
-        tips: [
-          '• API Response Cache: Database-backed cache for trending, streaming, and related movie data',
-          '• TMDB Item Cache: Individual movie/TV show data shared across lists and enrichment endpoints',
-          '• Legacy Cache: Memory-based cache for search results (movie details now use database)',
-          '• Plex Sync DB: Local database of Plex library content for fast watch status lookups',
-          '• Caches follow "Cache movie data hours" setting and auto-invalidate when content is added to Plex',
-          '• "Clear Plex Sync DB" removes and refreshes the local Plex library database',
-          '• "Clear API Cache" removes database-backed API responses (including TMDB item cache)',
-          '• "Clear All Cache" removes both API and legacy caches',
-          '• Clearing cache may temporarily slow down API responses until cache rebuilds'
-        ]
       };
     } else if (sectionType === 'storage') {
       return {
         id: 'storage',
         title: 'Storage Management',
         icon: <HardDrive className="h-6 w-6 text-red-400" />,
-        description: 'Configure storage deletion scoring and management rules',
-        tipsBg: 'bg-red-900/20 border-red-600/30',
-        tipsTitle: 'text-red-300',
-        tipsText: 'text-red-200',
-        tips: [
-          '• Storage scoring determines which content gets deleted first when space is needed',
-          '• Lower scores mean content is deleted sooner',
-          '• Configure weights for age, popularity, and last watched time'
-        ]
+        description: 'When space runs low, the lowest-scoring titles are deleted first.',
       };
     } else if (sectionType === 'nas') {
       return {
         id: 'nas',
         title: 'NAS Configuration',
         icon: <HardDrive className="h-6 w-6 text-red-400" />,
-        description: 'Network-attached storage monitoring and configuration',
-        tipsBg: 'bg-red-900/20 border-red-600/30',
-        tipsTitle: 'text-red-300',
-        tipsText: 'text-red-200',
-        tips: [
-          '• Monitor NAS storage capacity and usage',
-          '• Configure storage thresholds for alerts',
-          '• View storage trends over time'
-        ]
+        description: 'Tracks how much space your media folders use.',
       };
     } else {
       // Get the current state of availability checker enabled
@@ -274,18 +262,19 @@ export const DatabaseSettings: React.FC<DatabaseSettingsProps> = ({
         id: 'movie_availability',
         title: 'Torrent Availability Checker',
         icon: <Clock className="h-6 w-6 text-blue-400" />,
-        description: 'Searches Jackett for torrent availability on pending/wanted requests',
+        description: 'Regularly searches your indexer for pending requests and records how many sources it found, the best quality and seeder health. Admins are told when a request first has sources.',
         actions: (
           <div className="flex items-center space-x-3">
             <Button
               onClick={handleManualTorrentCheck}
+              title="Search for sources for every pending request now"
               disabled={runningTorrentCheck || loading}
               variant="secondary"
               size="sm"
               className="mr-4"
             >
               <Search className="h-4 w-4 mr-2" />
-              {runningTorrentCheck ? 'Checking...' : 'Manual Check'}
+              {runningTorrentCheck ? 'Checking…' : 'Check now'}
             </Button>
             <span className="text-sm text-gray-300">Enabled:</span>
             <button
@@ -304,16 +293,6 @@ export const DatabaseSettings: React.FC<DatabaseSettingsProps> = ({
             </button>
           </div>
         ),
-        tipsBg: 'bg-blue-900/20 border-blue-600/30',
-        tipsTitle: 'text-blue-300',
-        tipsText: 'text-blue-200',
-        tips: [
-          '• Searches Jackett for torrents matching your pending/wanted requests',
-          '• Records torrent count, best quality (720p/1080p/4K), and seeder health',
-          '• Sends admin notifications when previously unavailable content now has torrents',
-          '• "Manual Check" immediately scans all pending requests',
-          '• Health score shown as signal bars (0-4) based on seeder count'
-        ]
       };
     }
   };
@@ -336,7 +315,7 @@ export const DatabaseSettings: React.FC<DatabaseSettingsProps> = ({
         {sectionType === 'cache' && (
           <div className="p-4 bg-cyan-900/20 border border-cyan-600/30 rounded-lg">
             <div className="flex items-center justify-between mb-3">
-              <h4 className="text-sm font-medium text-cyan-300">Cache Statistics</h4>
+              <h4 className="text-sm font-medium text-cyan-300">Cache statistics</h4>
               <button
                 onClick={() => {
                   fetchCacheStats();
@@ -355,15 +334,15 @@ export const DatabaseSettings: React.FC<DatabaseSettingsProps> = ({
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-3 bg-cyan-800/20 rounded-lg">
                   <div className="text-center">
                     <div className="text-lg font-semibold text-cyan-300">{cacheStats.totalEntries}</div>
-                    <div className="text-xs text-cyan-200">Total Entries</div>
+                    <div className="text-xs text-cyan-200">Total entries</div>
                   </div>
                   <div className="text-center">
                     <div className="text-lg font-semibold text-cyan-300">{cacheStats.totalEntries - cacheStats.totalExpired}</div>
-                    <div className="text-xs text-cyan-200">Active Entries</div>
+                    <div className="text-xs text-cyan-200">Active entries</div>
                   </div>
                   <div className="text-center">
                     <div className="text-lg font-semibold text-orange-300">{cacheStats.totalExpired}</div>
-                    <div className="text-xs text-cyan-200">Expired Entries</div>
+                    <div className="text-xs text-cyan-200">Expired entries</div>
                   </div>
                 </div>
 
@@ -372,7 +351,7 @@ export const DatabaseSettings: React.FC<DatabaseSettingsProps> = ({
                   {/* API Response Cache */}
                   <div className="bg-cyan-900/30 rounded-lg p-3">
                     <div className="flex items-center justify-between mb-2">
-                      <h5 className="text-xs font-semibold text-cyan-300">API Response Cache</h5>
+                      <h5 className="text-xs font-semibold text-cyan-300">API response cache</h5>
                       <button
                         onClick={() => setShowApiCacheDetails(!showApiCacheDetails)}
                         className="text-[10px] text-cyan-400 hover:text-cyan-300 transition-colors"
@@ -391,7 +370,7 @@ export const DatabaseSettings: React.FC<DatabaseSettingsProps> = ({
 
                   {/* TMDB Item Cache */}
                   <div className="bg-cyan-900/30 rounded-lg p-3">
-                    <h5 className="text-xs font-semibold text-cyan-300 mb-2">TMDB Item Cache</h5>
+                    <h5 className="text-xs font-semibold text-cyan-300 mb-2">TMDB item cache</h5>
                     {cacheStats.tmdbCache ? (
                       <>
                         <div className="text-lg font-bold text-white">{cacheStats.tmdbCache.total - cacheStats.tmdbCache.expired}</div>
@@ -409,7 +388,7 @@ export const DatabaseSettings: React.FC<DatabaseSettingsProps> = ({
 
                   {/* Legacy Memory Cache */}
                   <div className="bg-cyan-900/30 rounded-lg p-3">
-                    <h5 className="text-xs font-semibold text-cyan-300 mb-2">Legacy Cache</h5>
+                    <h5 className="text-xs font-semibold text-cyan-300 mb-2">Legacy cache</h5>
                     <div className="text-lg font-bold text-white">{cacheStats.legacyCache.totalEntries - cacheStats.legacyCache.totalExpired}</div>
                     <div className="text-[10px] text-cyan-200">
                       {cacheStats.legacyCache.totalEntries} total · {cacheStats.legacyCache.totalExpired} expired
@@ -439,7 +418,7 @@ export const DatabaseSettings: React.FC<DatabaseSettingsProps> = ({
                         </>
                       )
                     ) : (
-                      <div className="text-xs text-cyan-400">Loading...</div>
+                      <div className="text-xs text-cyan-400">Loading…</div>
                     )}
                   </div>
                 </div>
@@ -447,7 +426,7 @@ export const DatabaseSettings: React.FC<DatabaseSettingsProps> = ({
                 {/* Expandable API Cache Details */}
                 {showApiCacheDetails && (
                   <div className="mt-3 p-3 bg-cyan-900/20 rounded-lg border border-cyan-600/20">
-                    <h5 className="text-xs font-semibold text-cyan-300 mb-2">API Response Cache Breakdown</h5>
+                    <h5 className="text-xs font-semibold text-cyan-300 mb-2">API response cache by type</h5>
                     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2">
                       {Object.entries(cacheStats.apiResponseCache.byType)
                         .sort((a, b) => b[1].total - a[1].total)
@@ -486,7 +465,7 @@ export const DatabaseSettings: React.FC<DatabaseSettingsProps> = ({
               return (
                 <div className="p-4 bg-gray-900/50 rounded-lg border border-gray-700">
                   <p className="text-sm text-gray-400 text-center">
-                    Enable Torrent Availability Checker to configure settings
+                    Turn on automatic source checks to change these settings.
                   </p>
                 </div>
               );
@@ -497,9 +476,11 @@ export const DatabaseSettings: React.FC<DatabaseSettingsProps> = ({
           return (
             <SettingFieldList
               // availability_checker_enabled is the switch in the header
-              settings={settings.filter(setting =>
-                !(sectionType === 'movie_availability' && setting.key === 'availability_checker_enabled')
-              )}
+              settings={settings
+                .filter(setting =>
+                  !(sectionType === 'movie_availability' && setting.key === 'availability_checker_enabled')
+                )
+                .sort((a, b) => fieldRank(a.key) - fieldRank(b.key))}
               formData={formData}
               onSettingChange={onSettingChange}
               disabled={loading}
@@ -508,31 +489,6 @@ export const DatabaseSettings: React.FC<DatabaseSettingsProps> = ({
           );
         })()}
 
-        {/* Configuration Tips */}
-        {(() => {
-          // Hide tips when torrent availability checker is disabled
-          if (sectionType === 'movie_availability') {
-            const isAvailabilityCheckerEnabled = formData['availability_checker_enabled'] !== undefined
-              ? formData['availability_checker_enabled'] === 'true'
-              : (settings.find(s => s.key === 'availability_checker_enabled')?.value === 'true');
-
-            if (!isAvailabilityCheckerEnabled) {
-              return null;
-            }
-          }
-
-
-          return (
-            <div className={`p-4 ${config.tipsBg} rounded-lg`}>
-              <h4 className={`text-sm font-medium ${config.tipsTitle} mb-2`}>Configuration Tips</h4>
-              <ul className={`text-xs ${config.tipsText} space-y-1`}>
-                {config.tips.map((tip, index) => (
-                  <li key={index}>{tip}</li>
-                ))}
-              </ul>
-            </div>
-          );
-        })()}
       </div>
     </SettingsSection>
   );

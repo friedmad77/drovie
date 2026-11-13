@@ -14,7 +14,7 @@ export interface SearchEntry {
 }
 
 /** Bookkeeping rows the app writes itself; nothing to set. */
-const INTERNAL = /(_last_run|_last_full_run|_last_sent_at|_machine_id|_owner_id|^setup_completed$|^homepage_section_order$)/;
+const INTERNAL = /(_last_run|_last_full_run|_last_sent_at|_machine_id|_owner_id|^setup_completed$|^homepage_section_order$|^torrent_trackers_configured$)/;
 
 /** The anchor a field renders with, so search can scroll to it. */
 export const settingAnchorId = (key: string): string => `setting-${key}`;

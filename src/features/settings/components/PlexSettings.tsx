@@ -86,7 +86,7 @@ export const PlexConnectionSettings: React.FC<PlexConnectionSettingsProps> = ({
             variant="secondary"
             size="sm"
           >
-            {testing ? 'Testing...' : 'Test connection'}
+            {testing ? 'Testing…' : 'Test connection'}
           </Button>
           <p className="text-xs text-gray-400">
             Use your server&apos;s local address, for example http://192.168.1.100:32400. Save before testing.
@@ -224,7 +224,7 @@ export const PlexRequestChecks: React.FC<PlexRequestChecksProps> = ({
 
       <div className="flex flex-wrap items-center gap-3">
         <Button onClick={checkNow} disabled={checking || loading} variant="secondary" size="sm">
-          {checking ? 'Checking...' : 'Check now'}
+          {checking ? 'Checking…' : 'Check now'}
         </Button>
         {result && (
           <p className={`text-sm ${result.ok ? 'text-green-400' : 'text-red-400'}`} role="status">

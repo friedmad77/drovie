@@ -229,7 +229,7 @@ class ResendTemplateService {
       <!-- Footer -->
       <div style="padding: 20px; text-align: center; border-top: 1px solid #e5e7eb;">
         <p style="color: #6b7280; font-size: 12px; margin: 0;">
-          Sent from <a href="{{{APP_URL}}}" style="color: #e5a00d; text-decoration: none;">Plex Request App</a>
+          Sent from <a href="{{{APP_URL}}}" style="color: #e5a00d; text-decoration: none;">Drovie</a>
         </p>
       </div>
 

@@ -18,17 +18,17 @@ export function NotificationTemplates({ settings, onSettingChange, emailProvider
       id="notification-templates"
       title="Notification Templates"
       icon={<FileText className="h-6 w-6 text-indigo-400" />}
-      description="Customize notification templates for both push notifications and emails. These unified templates work for both movies and TV shows using the same placeholders. Use the placeholders below - they will be replaced with actual values when notifications are sent."
+      description="The wording of push notifications and emails. Words in braces, such as {mediaTitle}, are filled in when each one is sent. The same templates cover movies and TV."
     >
       <div className="space-y-6">
         {/* Placeholder Reference Card */}
         <div className="bg-indigo-900/30 border border-indigo-500/30 rounded-lg p-4 mb-6">
-          <h4 className="text-md font-medium text-indigo-300 mb-3">📋 Available Placeholders</h4>
+          <h4 className="text-md font-medium text-indigo-300 mb-3">Placeholders</h4>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
             {/* Unified Media Placeholders */}
             <div>
-              <h5 className="font-medium text-green-400 mb-2">✨ Unified Media (Recommended)</h5>
-              <p className="text-gray-500 text-xs mb-2">Works for both movies and TV shows in push and email</p>
+              <h5 className="font-medium text-green-400 mb-2">Title details</h5>
+              <p className="text-gray-500 text-xs mb-2">Work for movies and TV, in push and email</p>
               <ul className="space-y-1 text-gray-300">
                 <li><code className="bg-gray-700 px-1 rounded text-green-300">{'{mediaTitle}'}</code> - Title (e.g., "The Matrix" or "Breaking Bad")</li>
                 <li><code className="bg-gray-700 px-1 rounded text-green-300">{'{mediaType}'}</code> - "Movie" or "TV Show"</li>
@@ -46,8 +46,8 @@ export function NotificationTemplates({ settings, onSettingChange, emailProvider
             </div>
             {/* Common Placeholders */}
             <div>
-              <h5 className="font-medium text-blue-400 mb-2">🔗 Common Placeholders</h5>
-              <p className="text-gray-500 text-xs mb-2">Available in all notification types</p>
+              <h5 className="font-medium text-blue-400 mb-2">Request and server</h5>
+              <p className="text-gray-500 text-xs mb-2">Work in every notification</p>
               <ul className="space-y-1 text-gray-300">
                 <li><code className="bg-gray-700 px-1 rounded text-blue-300">{'{requestId}'}</code> - Request ID for URLs</li>
                 <li><code className="bg-gray-700 px-1 rounded text-blue-300">{'{requesterName}'}</code> - Who made the request</li>
@@ -57,39 +57,34 @@ export function NotificationTemplates({ settings, onSettingChange, emailProvider
                 <li><code className="bg-gray-700 px-1 rounded text-blue-300">{'{torrentCount}'}</code> - Number of torrents found</li>
                 <li><code className="bg-gray-700 px-1 rounded text-blue-300">{'{plexUrl}'}</code> - Plex URL (email only)</li>
                 <li><code className="bg-gray-700 px-1 rounded text-blue-300">{'{appUrl}'}</code> - Application URL (email only)</li>
-                <li><code className="bg-gray-700 px-1 rounded text-blue-300">{'{serverName}'}</code> - Server name from Email settings (email only)</li>
+                <li><code className="bg-gray-700 px-1 rounded text-blue-300">{'{serverName}'}</code> - Server name from General › Server (email only)</li>
               </ul>
-              <h5 className="font-medium text-orange-400 mt-3 mb-2">🎯 Torrent-Only Placeholders</h5>
-              <p className="text-gray-500 text-xs mb-2">For torrent availability notifications</p>
+              <h5 className="font-medium text-orange-400 mt-3 mb-2">Sources found only</h5>
+              <p className="text-gray-500 text-xs mb-2">For the "sources found" admin notification</p>
               <ul className="space-y-1 text-gray-300">
                 <li><code className="bg-gray-700 px-1 rounded text-orange-300">{'{movieTitle}'}</code> - Movie title</li>
                 <li><code className="bg-gray-700 px-1 rounded text-orange-300">{'{movieYear}'}</code> - Movie release year</li>
               </ul>
             </div>
           </div>
-          <p className="text-xs text-gray-500 mt-3 pt-3 border-t border-gray-700">
-            💡 <strong>Tip:</strong> Use unified media placeholders for templates that work with both movies and TV shows.
-            The same placeholders work in both push notification and email templates. Email templates also support additional placeholders for richer content.
-          </p>
         </div>
 
         {/* Push Notification Templates */}
         <div className="border-l-4 border-pink-500 pl-4">
-          <h4 className="text-md font-semibold text-pink-400 mb-4">📱 Push Notification Templates</h4>
-          <p className="text-sm text-gray-400 mb-4">Customize push notification content and destination URLs.</p>
+          <h4 className="text-md font-semibold text-pink-400 mb-4">Push notifications</h4>
+          <p className="text-sm text-gray-400 mb-4">The title, text and the page each notification opens.</p>
 
           <div className="space-y-8">
             {/* Unified Media Templates Section */}
             <div className="border-l-4 border-green-500 pl-4">
-              <h5 className="text-sm font-semibold text-green-400 mb-4">✨ Unified Media Templates (Movies & TV Shows)</h5>
-              <p className="text-xs text-gray-400 mb-4">These templates automatically adapt to the content type using unified placeholders.</p>
+              <h5 className="text-sm font-semibold text-green-400 mb-4">For requesters</h5>
 
               {/* Media Available */}
               <div className="bg-gray-800 p-4 rounded-lg mb-4">
-                <h6 className="text-md font-medium text-white mb-2">🎉 Media Available</h6>
-                <p className="text-xs text-gray-500 mb-4">Sent when a requested movie or TV show becomes available on Plex</p>
+                <h6 className="text-md font-medium text-white mb-2">Ready to watch</h6>
+                <p className="text-xs text-gray-500 mb-4">Sent when a request is on Plex</p>
                 <div className="bg-blue-900/20 border border-blue-500/30 rounded p-3 mb-4">
-                  <p className="text-xs text-blue-300 mb-2"><strong>Available placeholders:</strong></p>
+                  <p className="text-xs text-blue-300 mb-2"><strong>Placeholders:</strong></p>
                   <p className="text-xs text-gray-400">
                     <code className="text-blue-300">{'{mediaTitle}'}</code>, <code className="text-blue-300">{'{mediaType}'}</code>, <code className="text-blue-300">{'{mediaRoute}'}</code>, <code className="text-blue-300">{'{mediaId}'}</code>, <code className="text-blue-300">{'{episodePath}'}</code>, <code className="text-blue-300">{'{seasonNumber}'}</code>, <code className="text-blue-300">{'{episodeNumber}'}</code>, <code className="text-blue-300">{'{mediaEmoji}'}</code>, <code className="text-blue-300">{'{mediaYear}'}</code>, <code className="text-blue-300">{'{mediaDetails}'}</code>, <code className="text-blue-300">{'{requestId}'}</code>
                   </p>
@@ -121,10 +116,10 @@ export function NotificationTemplates({ settings, onSettingChange, emailProvider
 
               {/* Media Request Acknowledgment */}
               <div className="bg-gray-800 p-4 rounded-lg mb-4">
-                <h6 className="text-md font-medium text-white mb-2">📬 Media Request Acknowledgment</h6>
-                <p className="text-xs text-gray-500 mb-4">Sent when a user submits a new movie or TV show request</p>
+                <h6 className="text-md font-medium text-white mb-2">Request received</h6>
+                <p className="text-xs text-gray-500 mb-4">Sent to the person who made a request</p>
                 <div className="bg-blue-900/20 border border-blue-500/30 rounded p-3 mb-4">
-                  <p className="text-xs text-blue-300 mb-2"><strong>Available placeholders:</strong></p>
+                  <p className="text-xs text-blue-300 mb-2"><strong>Placeholders:</strong></p>
                   <p className="text-xs text-gray-400">
                     <code className="text-blue-300">{'{mediaTitle}'}</code>, <code className="text-blue-300">{'{mediaType}'}</code>, <code className="text-blue-300">{'{mediaRoute}'}</code>, <code className="text-blue-300">{'{mediaId}'}</code>, <code className="text-blue-300">{'{episodePath}'}</code>, <code className="text-blue-300">{'{seasonNumber}'}</code>, <code className="text-blue-300">{'{episodeNumber}'}</code>, <code className="text-blue-300">{'{mediaEmoji}'}</code>, <code className="text-blue-300">{'{mediaYear}'}</code>, <code className="text-blue-300">{'{mediaDetails}'}</code>, <code className="text-blue-300">{'{requestId}'}</code>
                   </p>
@@ -156,10 +151,10 @@ export function NotificationTemplates({ settings, onSettingChange, emailProvider
 
               {/* Admin New Media Request */}
               <div className="bg-gray-800 p-4 rounded-lg">
-                <h6 className="text-md font-medium text-white mb-2">🔔 Admin New Media Request</h6>
-                <p className="text-xs text-gray-500 mb-4">Sent to admins when a user submits a new movie or TV show request</p>
+                <h6 className="text-md font-medium text-white mb-2">New request (admins)</h6>
+                <p className="text-xs text-gray-500 mb-4">Sent to admins when someone makes a request</p>
                 <div className="bg-blue-900/20 border border-blue-500/30 rounded p-3 mb-4">
-                  <p className="text-xs text-blue-300 mb-2"><strong>Available placeholders:</strong></p>
+                  <p className="text-xs text-blue-300 mb-2"><strong>Placeholders:</strong></p>
                   <p className="text-xs text-gray-400">
                     <code className="text-blue-300">{'{mediaTitle}'}</code>, <code className="text-blue-300">{'{mediaType}'}</code>, <code className="text-blue-300">{'{mediaRoute}'}</code>, <code className="text-blue-300">{'{mediaId}'}</code>, <code className="text-blue-300">{'{episodePath}'}</code>, <code className="text-blue-300">{'{seasonNumber}'}</code>, <code className="text-blue-300">{'{episodeNumber}'}</code>, <code className="text-blue-300">{'{mediaEmoji}'}</code>, <code className="text-blue-300">{'{mediaYear}'}</code>, <code className="text-blue-300">{'{mediaDetails}'}</code>, <code className="text-blue-300">{'{requesterName}'}</code>, <code className="text-blue-300">{'{requestId}'}</code>
                   </p>
@@ -192,14 +187,13 @@ export function NotificationTemplates({ settings, onSettingChange, emailProvider
 
             {/* Admin Torrent Available */}
             <div className="border-l-4 border-orange-500 pl-4">
-              <h5 className="text-sm font-semibold text-orange-400 mb-4">🎯 Admin Notifications</h5>
-              <p className="text-xs text-gray-400 mb-4">Notifications sent to admins for torrent availability (works for both movies and TV shows).</p>
+              <h5 className="text-sm font-semibold text-orange-400 mb-4">For admins</h5>
 
               <div className="bg-gray-800 p-4 rounded-lg">
-                <h6 className="text-md font-medium text-white mb-2">🎯 Admin Torrent Available</h6>
-                <p className="text-xs text-gray-500 mb-4">Sent to admins when torrents are found for a requested movie or TV show</p>
+                <h6 className="text-md font-medium text-white mb-2">Sources found (admins)</h6>
+                <p className="text-xs text-gray-500 mb-4">Sent to admins when sources are found for a request</p>
                 <div className="bg-orange-900/20 border border-orange-500/30 rounded p-3 mb-4">
-                  <p className="text-xs text-orange-300 mb-2"><strong>Available placeholders:</strong></p>
+                  <p className="text-xs text-orange-300 mb-2"><strong>Placeholders:</strong></p>
                   <p className="text-xs text-gray-400">
                     <code className="text-orange-300">{'{mediaTitle}'}</code>, <code className="text-orange-300">{'{mediaType}'}</code>, <code className="text-orange-300">{'{mediaRoute}'}</code>, <code className="text-orange-300">{'{mediaId}'}</code>, <code className="text-orange-300">{'{mediaEmoji}'}</code>, <code className="text-orange-300">{'{mediaYear}'}</code>, <code className="text-orange-300">{'{mediaDetails}'}</code>, <code className="text-orange-300">{'{torrentCount}'}</code>, <code className="text-orange-300">{'{requesterName}'}</code>, <code className="text-orange-300">{'{requestId}'}</code>, <code className="text-orange-300">{'{bestQuality}'}</code>, <code className="text-orange-300">{'{bestSeeders}'}</code>
                   </p>
@@ -234,7 +228,7 @@ export function NotificationTemplates({ settings, onSettingChange, emailProvider
 
         {/* Email Notification Templates */}
         <div className="border-l-4 border-indigo-500 pl-4">
-          <h4 className="text-md font-semibold text-indigo-400 mb-4">📧 Email Notification Templates</h4>
+          <h4 className="text-md font-semibold text-indigo-400 mb-4">Emails</h4>
 
           {isResendProvider ? (
             /* Resend Provider - Templates are built-in React Email components */
@@ -246,37 +240,9 @@ export function NotificationTemplates({ settings, onSettingChange, emailProvider
                   </div>
                 </div>
                 <div className="flex-1">
-                  <h5 className="text-lg font-medium text-green-300 mb-2">Built-in Email Templates</h5>
+                  <h5 className="text-lg font-medium text-green-300 mb-2">Built-in designs</h5>
                   <p className="text-sm text-gray-300 mb-4">
-                    You're using Resend as your email provider. Email templates are built into the application using React Email and require no configuration.
-                  </p>
-                  <div className="bg-gray-800/50 rounded-lg p-4 mb-4">
-                    <h6 className="text-sm font-medium text-gray-300 mb-2">Included templates:</h6>
-                    <ul className="text-sm text-gray-400 space-y-1">
-                      <li className="flex items-center gap-2">
-                        <span className="text-green-400">✓</span>
-                        <span className="text-green-300 font-medium">Media Available</span>
-                        <span className="text-gray-500">- When media becomes available on Plex</span>
-                      </li>
-                      <li className="flex items-center gap-2">
-                        <span className="text-green-400">✓</span>
-                        <span className="text-green-300 font-medium">Request Acknowledgment</span>
-                        <span className="text-gray-500">- Confirms request was received</span>
-                      </li>
-                      <li className="flex items-center gap-2">
-                        <span className="text-green-400">✓</span>
-                        <span className="text-green-300 font-medium">Admin Notification</span>
-                        <span className="text-gray-500">- Alerts admins of new requests</span>
-                      </li>
-                      <li className="flex items-center gap-2">
-                        <span className="text-green-400">✓</span>
-                        <span className="text-green-300 font-medium">Request Rejected</span>
-                        <span className="text-gray-500">- Notifies user when request is rejected</span>
-                      </li>
-                    </ul>
-                  </div>
-                  <p className="text-xs text-gray-500">
-                    Templates feature a cinematic design with dynamic content including movie posters, clearLogos, and background images. They automatically adapt to both movies and TV shows.
+                    With Resend, emails use built-in designs with posters and artwork. There is nothing to set here.
                   </p>
                 </div>
               </div>
@@ -284,20 +250,19 @@ export function NotificationTemplates({ settings, onSettingChange, emailProvider
           ) : (
             /* SMTP Provider - Templates managed locally */
             <>
-              <p className="text-sm text-gray-400 mb-4">Customize email notification subject lines and body content. These templates use the same unified placeholders as push notifications.</p>
+              <p className="text-sm text-gray-400 mb-4">Subject lines and text. They use the same placeholders as push notifications.</p>
 
               <div className="space-y-8">
                 {/* Unified Media Templates Section */}
                 <div className="border-l-4 border-green-500 pl-4">
-                  <h5 className="text-sm font-semibold text-green-400 mb-4">✨ Unified Media Templates (Movies & TV Shows)</h5>
-                  <p className="text-xs text-gray-400 mb-4">These templates automatically adapt to the content type using unified placeholders.</p>
+                  <h5 className="text-sm font-semibold text-green-400 mb-4">For requesters</h5>
 
                   {/* Media Available */}
                   <div className="bg-gray-800 p-4 rounded-lg mb-4">
-                    <h6 className="text-md font-medium text-white mb-2">🎉 Media Available</h6>
-                    <p className="text-xs text-gray-500 mb-4">Sent when a requested movie or TV show becomes available on Plex</p>
+                    <h6 className="text-md font-medium text-white mb-2">Ready to watch</h6>
+                    <p className="text-xs text-gray-500 mb-4">Sent when a request is on Plex</p>
                     <div className="bg-blue-900/20 border border-blue-500/30 rounded p-3 mb-4">
-                      <p className="text-xs text-blue-300 mb-2"><strong>Available placeholders:</strong></p>
+                      <p className="text-xs text-blue-300 mb-2"><strong>Placeholders:</strong></p>
                       <p className="text-xs text-gray-400">
                         <code className="text-blue-300">{'{mediaTitle}'}</code>, <code className="text-blue-300">{'{mediaType}'}</code>, <code className="text-blue-300">{'{mediaTypeLower}'}</code>, <code className="text-blue-300">{'{mediaEmoji}'}</code>, <code className="text-blue-300">{'{mediaYear}'}</code>, <code className="text-blue-300">{'{mediaYearRaw}'}</code>, <code className="text-blue-300">{'{mediaDetails}'}</code>, <code className="text-blue-300">{'{toName}'}</code>, <code className="text-blue-300">{'{requestId}'}</code>, <code className="text-blue-300">{'{plexUrl}'}</code>
                       </p>
@@ -311,7 +276,7 @@ export function NotificationTemplates({ settings, onSettingChange, emailProvider
                         disabled={!isEmailEnabled}
                       />
                       <div>
-                        <label className="block text-sm font-medium text-gray-300 mb-2">Body Text (Plain Text)</label>
+                        <label className="block text-sm font-medium text-gray-300 mb-2">Body text (plain text)</label>
                         <textarea
                           value={settings.email_template_media_available_body_text || ''}
                           onChange={(e) => onSettingChange('email_template_media_available_body_text', e.target.value)}
@@ -331,17 +296,17 @@ export function NotificationTemplates({ settings, onSettingChange, emailProvider
                           rows={6}
                           className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-md text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed font-mono text-sm"
                         />
-                        <p className="text-xs text-gray-500 mt-1">If empty, a rich HTML template with poster and details will be used</p>
+                        <p className="text-xs text-gray-500 mt-1">Leave empty to use the built-in design with poster and details.</p>
                       </div>
                     </div>
                   </div>
 
                   {/* Media Request Acknowledgment */}
                   <div className="bg-gray-800 p-4 rounded-lg mb-4">
-                    <h6 className="text-md font-medium text-white mb-2">📬 Media Request Acknowledgment</h6>
-                    <p className="text-xs text-gray-500 mb-4">Sent when a user submits a new movie or TV show request</p>
+                    <h6 className="text-md font-medium text-white mb-2">Request received</h6>
+                    <p className="text-xs text-gray-500 mb-4">Sent to the person who made a request</p>
                     <div className="bg-blue-900/20 border border-blue-500/30 rounded p-3 mb-4">
-                      <p className="text-xs text-blue-300 mb-2"><strong>Available placeholders:</strong></p>
+                      <p className="text-xs text-blue-300 mb-2"><strong>Placeholders:</strong></p>
                       <p className="text-xs text-gray-400">
                         <code className="text-blue-300">{'{mediaTitle}'}</code>, <code className="text-blue-300">{'{mediaType}'}</code>, <code className="text-blue-300">{'{mediaTypeLower}'}</code>, <code className="text-blue-300">{'{mediaEmoji}'}</code>, <code className="text-blue-300">{'{mediaYear}'}</code>, <code className="text-blue-300">{'{mediaDetails}'}</code>, <code className="text-blue-300">{'{toName}'}</code>, <code className="text-blue-300">{'{requestId}'}</code>
                       </p>
@@ -355,7 +320,7 @@ export function NotificationTemplates({ settings, onSettingChange, emailProvider
                         disabled={!isEmailEnabled}
                       />
                       <div>
-                        <label className="block text-sm font-medium text-gray-300 mb-2">Body Text (Plain Text)</label>
+                        <label className="block text-sm font-medium text-gray-300 mb-2">Body text (plain text)</label>
                         <textarea
                           value={settings.email_template_media_request_ack_body_text || ''}
                           onChange={(e) => onSettingChange('email_template_media_request_ack_body_text', e.target.value)}
@@ -381,10 +346,10 @@ export function NotificationTemplates({ settings, onSettingChange, emailProvider
 
                   {/* Admin New Media Request */}
                   <div className="bg-gray-800 p-4 rounded-lg">
-                    <h6 className="text-md font-medium text-white mb-2">🔔 Admin New Media Request</h6>
-                    <p className="text-xs text-gray-500 mb-4">Sent to admins when a user submits a new movie or TV show request</p>
+                    <h6 className="text-md font-medium text-white mb-2">New request (admins)</h6>
+                    <p className="text-xs text-gray-500 mb-4">Sent to admins when someone makes a request</p>
                     <div className="bg-blue-900/20 border border-blue-500/30 rounded p-3 mb-4">
-                      <p className="text-xs text-blue-300 mb-2"><strong>Available placeholders:</strong></p>
+                      <p className="text-xs text-blue-300 mb-2"><strong>Placeholders:</strong></p>
                       <p className="text-xs text-gray-400">
                         <code className="text-blue-300">{'{mediaTitle}'}</code>, <code className="text-blue-300">{'{mediaType}'}</code>, <code className="text-blue-300">{'{mediaTypeLower}'}</code>, <code className="text-blue-300">{'{mediaEmoji}'}</code>, <code className="text-blue-300">{'{mediaYear}'}</code>, <code className="text-blue-300">{'{mediaDetails}'}</code>, <code className="text-blue-300">{'{requesterName}'}</code>, <code className="text-blue-300">{'{requesterEmail}'}</code>, <code className="text-blue-300">{'{adminName}'}</code>, <code className="text-blue-300">{'{requestId}'}</code>
                       </p>
@@ -398,7 +363,7 @@ export function NotificationTemplates({ settings, onSettingChange, emailProvider
                         disabled={!isEmailEnabled}
                       />
                       <div>
-                        <label className="block text-sm font-medium text-gray-300 mb-2">Body Text (Plain Text)</label>
+                        <label className="block text-sm font-medium text-gray-300 mb-2">Body text (plain text)</label>
                         <textarea
                           value={settings.email_template_admin_media_request_body_text || ''}
                           onChange={(e) => onSettingChange('email_template_admin_media_request_body_text', e.target.value)}

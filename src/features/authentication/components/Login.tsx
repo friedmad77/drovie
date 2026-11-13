@@ -117,7 +117,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, onPlexOAuthLogin, onCompl
         `clientID=${encodeURIComponent(clientId)}` +
         `&code=${encodeURIComponent(pinData.code)}` +
         `&forwardUrl=${encodeURIComponent(forwardUrl)}` +
-        `&context[device][product]=${encodeURIComponent('Plex Request App')}`;
+        `&context[device][product]=${encodeURIComponent('Drovie')}`;
 
       console.log('Opening Plex auth URL:', authUrl);
       console.log('PIN code:', pinData.code);
@@ -201,11 +201,11 @@ export const Login: React.FC<LoginProps> = ({ onLogin, onPlexOAuthLogin, onCompl
       {/* Liquid Glass Modal - only fade after posters are off screen */}
       <div className={`liquid-glass-modal max-w-md w-full space-y-8 relative z-10 ${postersOffScreen ? 'login-modal-exit' : 'login-modal-animate'}`}>
         <div>
-          {/* PlexDrop Logo */}
+          {/* Drovie logo */}
           <div className="flex justify-center mb-6">
             <img
-              src={appUrl('static/images/logos/plexdrop-logo-light.png')}
-              alt="PlexDrop"
+              src={appUrl('static/images/logos/drovie-wordmark.svg')}
+              alt="Drovie"
               className="h-[34px] w-auto border-0"
             />
           </div>

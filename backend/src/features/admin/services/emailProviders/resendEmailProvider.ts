@@ -154,7 +154,7 @@ class ResendEmailProvider implements EmailProvider {
         settingsService.getSetting('resend_from_name'),
       ]);
 
-      const fromName = options.fromName || fromNameSetting?.value || 'Plex Request App';
+      const fromName = options.fromName || fromNameSetting?.value || 'Drovie';
       const fromEmail = options.fromEmail || fromEmailSetting?.value;
 
       if (!fromEmail) {
@@ -220,7 +220,7 @@ class ResendEmailProvider implements EmailProvider {
         settingsService.getSetting('resend_from_name'),
       ]);
 
-      const fromName = options.fromName || fromNameSetting?.value || 'Plex Request App';
+      const fromName = options.fromName || fromNameSetting?.value || 'Drovie';
       const fromEmail = options.fromEmail || fromEmailSetting?.value;
 
       if (!fromEmail) {
@@ -369,7 +369,7 @@ class ResendEmailProvider implements EmailProvider {
         settingsService.getSetting('resend_from_name'),
       ]);
 
-      const fromName = fromNameSetting?.value || 'Plex Request App';
+      const fromName = fromNameSetting?.value || 'Drovie';
       const fromEmail = fromEmailSetting?.value;
 
       if (!fromEmail) {

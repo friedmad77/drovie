@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../../../shared/utils/api';
 import { Card } from '../../../shared/components/ui/Card';
 import { Button } from '../../../shared/components/ui/Button';
@@ -48,7 +48,9 @@ export const BrowseListsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [groupedLists, setGroupedLists] = useState<Record<string, CuratedList[]>>({});
-  const [showManageModal, setShowManageModal] = useState(false);
+  // Settings › Collections links here with ?manage=1 to open the manager directly.
+  const [searchParams] = useSearchParams();
+  const [showManageModal, setShowManageModal] = useState(() => searchParams.get('manage') === '1');
   const [posterPaths, setPosterPaths] = useState<Record<number, string>>({});
 
   // Add this page to breadcrumb trail

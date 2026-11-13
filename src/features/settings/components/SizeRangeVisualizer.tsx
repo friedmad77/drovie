@@ -25,7 +25,7 @@ export const SizeRangeVisualizer: React.FC<SizeRangeVisualizerProps> = ({
     <div className="space-y-2">
       <div className="flex items-center justify-between text-xs text-gray-400">
         <span>{title}</span>
-        <span className="font-medium">Min: {minSize}GB | Optimal: {optimalSize}GB | Max: {maxSize}GB</span>
+        <span className="font-medium">Min {minSize} GB · Ideal {optimalSize} GB · Max {maxSize} GB</span>
       </div>
 
       {/* Visual Range Bar */}
@@ -92,7 +92,7 @@ export const SizeRangeVisualizer: React.FC<SizeRangeVisualizerProps> = ({
         </div>
         <div className="flex items-center gap-1">
           <div className="w-3 h-3 bg-green-600/40 border border-green-700 rounded" />
-          <span className="text-gray-400">Optimal (±20%)</span>
+          <span className="text-gray-400">Ideal (±20%)</span>
         </div>
       </div>
     </div>

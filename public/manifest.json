@@ -1,6 +1,6 @@
 {
-  "name": "PlexDrop - Request Movies",
-  "short_name": "PlexDrop",
+  "name": "Drovie",
+  "short_name": "Drovie",
   "description": "Submit and manage movie requests for your Plex server",
   "start_url": "./",
   "display": "standalone",
@@ -13,21 +13,21 @@
   ],
   "icons": [
     {
-      "src": "static/images/icons/plexdrop-play-icon-192.png",
+      "src": "static/images/icons/drovie-icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "static/images/icons/plexdrop-play-icon.png",
-      "sizes": "400x400",
+      "src": "static/images/icons/drovie-icon-512.png",
+      "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "static/images/icons/plexdrop-play-icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
+      "src": "static/images/icons/drovie-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
       "purpose": "any"
     }
   ],

@@ -276,7 +276,7 @@ class PlexAuthService {
       const response = await fetch('https://plex.tv/users/account.json', {
         headers: {
           'X-Plex-Token': token,
-          'X-Plex-Product': 'Plex Request App',
+          'X-Plex-Product': 'Drovie',
           'X-Plex-Version': '1.0.0',
           'X-Plex-Client-Identifier': 'plex-request-app'
         },
@@ -325,7 +325,7 @@ class PlexAuthService {
         const response = await fetch('https://plex.tv/users/sign_in.json', {
           method: 'POST',
           headers: {
-            'X-Plex-Product': 'Plex Request App',
+            'X-Plex-Product': 'Drovie',
             'X-Plex-Version': '1.0.0',
             'X-Plex-Client-Identifier': 'plex-request-app',
             'Content-Type': 'application/json'
@@ -540,7 +540,7 @@ class PlexAuthService {
           headers: {
             'Accept': 'application/json',
             'X-Plex-Token': this.token!,
-            'X-Plex-Product': 'Plex Request App',
+            'X-Plex-Product': 'Drovie',
             'X-Plex-Version': '1.0.0',
             'X-Plex-Client-Identifier': 'plex-request-app'
           },
@@ -615,7 +615,7 @@ class PlexAuthService {
           headers: {
             'Accept': 'application/xml',
             'X-Plex-Token': this.token!,
-            'X-Plex-Product': 'Plex Request App',
+            'X-Plex-Product': 'Drovie',
             'X-Plex-Version': '1.0.0',
             'X-Plex-Client-Identifier': 'plex-request-app'
           },

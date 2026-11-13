@@ -1,4 +1,4 @@
-// Service Worker for Plex Request App Push Notifications
+// Service Worker for Drovie push notifications
 // This service worker handles push notifications and dynamic caching
 
 // Build hash is injected during Docker build - ensures unique cache per deployment
@@ -105,16 +105,16 @@ self.addEventListener('push', event => {
     try {
       data = event.data.json();
     } catch (e) {
-      data = { title: 'Plex Request', body: event.data.text() };
+      data = { title: 'Drovie', body: event.data.text() };
     }
   }
 
   const normalizedUrl = normalizeNotificationUrl(data.url);
   const options = {
-    title: data.title || 'Plex Request Notification',
+    title: data.title || 'Drovie',
     body: data.body || 'You have a new notification',
-    icon: `${BASE_PATH}/static/images/icons/plexdrop-play-icon.png`,
-    badge: `${BASE_PATH}/static/images/icons/plexdrop-play-icon.png`,
+    icon: `${BASE_PATH}/static/images/icons/drovie-icon-192.png`,
+    badge: `${BASE_PATH}/static/images/icons/drovie-icon-192.png`,
     tag: data.tag || 'plex-request',
     data: {
       url: normalizedUrl,

@@ -11,12 +11,12 @@ import { useAuth } from '../../authentication/AuthContext';
 // Template options for Resend test emails
 type ResendTemplateKey = 'mediaAvailableMovie' | 'mediaAvailableTV' | 'requestAck' | 'adminRequest' | 'requestRejected' | 'torrentAvailable';
 const RESEND_TEMPLATE_OPTIONS: { key: ResendTemplateKey; label: string }[] = [
-  { key: 'mediaAvailableMovie', label: 'Media Available (Movie)' },
-  { key: 'mediaAvailableTV', label: 'Media Available (TV Show)' },
-  { key: 'requestAck', label: 'Request Acknowledgment' },
-  { key: 'adminRequest', label: 'Admin Notification' },
-  { key: 'requestRejected', label: 'Request Rejected' },
-  { key: 'torrentAvailable', label: 'Torrent Available (Admin)' },
+  { key: 'mediaAvailableMovie', label: 'Ready to watch (movie)' },
+  { key: 'mediaAvailableTV', label: 'Ready to watch (TV)' },
+  { key: 'requestAck', label: 'Request received' },
+  { key: 'adminRequest', label: 'New request (admins)' },
+  { key: 'requestRejected', label: 'Request turned down' },
+  { key: 'torrentAvailable', label: 'Sources found (admins)' },
 ];
 
 interface ExternalServiceSettingsProps extends SettingsSectionProps {
@@ -115,7 +115,12 @@ export const ExternalServiceSettings: React.FC<ExternalServiceSettingsProps> = (
 
   // Filter settings based on provider
   const getFilteredSettings = () => {
-    if (serviceType !== 'email_config') return settings;
+    if (serviceType !== 'email_config') {
+      // Required key first, then the optional ones in rough order of value.
+      const order = ['tmdb_api_key', 'omdb_api_key', 'fanart_api_key', 'trakt_client_id', 'trakt_client_secret', 'anthropic_api_key'];
+      const rank = (key: string) => (order.indexOf(key) === -1 ? order.length : order.indexOf(key));
+      return [...settings].sort((a, b) => rank(a.key) - rank(b.key));
+    }
 
     // Common settings to always show
     const commonKeys = ['email_notifications_enabled', 'email_provider', 'server_name', 'email_app_url'];
@@ -145,40 +150,14 @@ export const ExternalServiceSettings: React.FC<ExternalServiceSettingsProps> = (
         id: 'email_config',
         title: 'Email Notifications',
         icon: <Mail className="h-6 w-6 text-indigo-400" />,
-        description: 'Configure email notifications for movie requests',
-        tipsBg: 'bg-indigo-900/20 border-indigo-600/30',
-        tipsTitle: 'text-indigo-300',
-        tipsText: 'text-indigo-200',
-        tips: currentProvider === 'resend' ? [
-          '• Enter your Resend API key from resend.com/api-keys',
-          '• Click "Fetch Domains" to load your verified domains',
-          '• Select your verified sending domain for From Email',
-          '• Email templates are built-in and require no configuration',
-          '• No SMTP configuration needed with Resend'
-        ] : [
-          '• Configure SMTP settings for sending notifications',
-          '• Test email delivery with the test function',
-          '• Ensure firewall allows SMTP connections',
-          '• Use app-specific passwords for Gmail'
-        ]
+        description: 'Emails people get about their requests, and the address they come from.',
       };
     } else {
       return {
         id: 'tmdb',
         title: '3rd Party APIs',
         icon: <Film className="h-6 w-6 text-green-400" />,
-        description: 'Configure third-party API integrations',
-        tipsBg: 'bg-green-900/20 border-green-600/30',
-        tipsTitle: 'text-green-300',
-        tipsText: 'text-green-200',
-        tips: [
-          '• TMDB API key is required for movie search. Get your free API key from themoviedb.org.',
-          '• OMDb API key is optional but recommended for Rotten Tomatoes ratings.',
-          '• Trakt.tv API credentials are optional for "Popular on Streaming" section. Get them from trakt.tv/oauth/applications.',
-          '• Fanart.tv API key is optional for high-quality clearLogo and square images on movies not in Plex. Get a free key at fanart.tv/get-an-api-key/',
-          '• API keys enable movie metadata fetching and enhanced discovery features',
-          '• Higher rate limits available with premium accounts'
-        ]
+        description: '',
       };
     }
   };
@@ -239,7 +218,7 @@ export const ExternalServiceSettings: React.FC<ExternalServiceSettingsProps> = (
               {serviceType === 'email_config' && (
                 <div className="p-4 bg-gray-900/50 rounded-lg border border-gray-700">
                   <label className="block text-sm font-medium text-gray-300 mb-3">
-                    Email Provider
+                    Email provider
                   </label>
                   <div className="flex space-x-3">
                     <button
@@ -269,8 +248,8 @@ export const ExternalServiceSettings: React.FC<ExternalServiceSettingsProps> = (
                   </div>
                   <p className="text-xs text-gray-400 mt-2">
                     {currentProvider === 'resend'
-                      ? 'Using Resend API for reliable email delivery. Configure your API key and templates below.'
-                      : 'Using SMTP for direct email delivery. Configure your SMTP server settings below.'
+                      ? 'Sends through Resend. Needs a Resend account and a verified sending domain.'
+                      : 'Sends through your own mail server or a provider such as Gmail.'
                     }
                   </p>
                 </div>
@@ -280,7 +259,7 @@ export const ExternalServiceSettings: React.FC<ExternalServiceSettingsProps> = (
               {serviceType === 'email_config' && currentProvider === 'resend' && (
                 <div className="p-4 bg-purple-900/20 border border-purple-600/30 rounded-lg">
                   <div className="flex items-center justify-between mb-2">
-                    <h4 className="text-sm font-medium text-purple-300">Verified Domains</h4>
+                    <h4 className="text-sm font-medium text-purple-300">Verified domains</h4>
                     <Button
                       onClick={fetchResendDomains}
                       disabled={loadingDomains || loading}
@@ -289,7 +268,7 @@ export const ExternalServiceSettings: React.FC<ExternalServiceSettingsProps> = (
                       className="flex items-center space-x-1"
                     >
                       <RefreshCw className={`h-4 w-4 ${loadingDomains ? 'animate-spin' : ''}`} />
-                      <span>{loadingDomains ? 'Fetching...' : 'Fetch Domains'}</span>
+                      <span>{loadingDomains ? 'Fetching…' : 'Fetch domains'}</span>
                     </Button>
                   </div>
                   {domainError && (
@@ -305,7 +284,7 @@ export const ExternalServiceSettings: React.FC<ExternalServiceSettingsProps> = (
                     </div>
                   ) : (
                     <p className="text-xs text-purple-200">
-                      {loadingDomains ? 'Loading...' : 'No verified domains found. Add and verify a domain in your Resend dashboard.'}
+                      {loadingDomains ? 'Loading…' : 'No verified domains found. Add and verify a domain in your Resend dashboard.'}
                     </p>
                   )}
                   <a
@@ -358,7 +337,7 @@ export const ExternalServiceSettings: React.FC<ExternalServiceSettingsProps> = (
                           value={formData[setting.key] !== undefined ? formData[setting.key] : (setting.value || '')}
                           onChange={(e) => onSettingChange(setting.key, e.target.value)}
                           disabled={loading}
-                          placeholder="Plex Request"
+                          placeholder="Drovie"
                           maxLength={60}
                           className="bg-plex-gray border-plex-gray-light"
                         />
@@ -433,30 +412,19 @@ export const ExternalServiceSettings: React.FC<ExternalServiceSettingsProps> = (
           );
         })()}
 
-        {/* Configuration Tips */}
-        {(serviceType !== 'email_config' || isEmailNotificationsEnabled) && (
-          <div className={`p-4 ${config.tipsBg} rounded-lg`}>
-            <h4 className={`text-sm font-medium ${config.tipsTitle} mb-2`}>Configuration Tips</h4>
-            <ul className={`text-xs ${config.tipsText} space-y-1`}>
-              {config.tips.map((tip, index) => (
-                <li key={index}>{tip}</li>
-              ))}
-            </ul>
-          </div>
-        )}
 
         {/* Test Email Section - Moved to bottom for email config */}
         {serviceType === 'email_config' && isEmailNotificationsEnabled && (
           <div className="p-4 bg-indigo-900/20 border border-indigo-600/30 rounded-lg">
             <h4 className="text-sm font-medium text-indigo-300 mb-3">
-              Test {currentProvider === 'resend' ? 'Resend' : 'SMTP'} Email Delivery
+              Send a test email
             </h4>
 
             {/* Template selection for Resend */}
             {currentProvider === 'resend' && (
               <div className="mb-4">
                 <label className="block text-xs font-medium text-indigo-200 mb-2">
-                  Templates to include in test:
+                  Designs to include:
                 </label>
                 <div className="flex flex-wrap gap-3">
                   {RESEND_TEMPLATE_OPTIONS.map(({ key, label }) => (
@@ -494,13 +462,13 @@ export const ExternalServiceSettings: React.FC<ExternalServiceSettingsProps> = (
                 variant="secondary"
                 size="sm"
               >
-                {testingEmail ? 'Sending...' : 'Send Test Email'}
+                {testingEmail ? 'Sending…' : 'Send test email'}
               </Button>
             </div>
             <p className="text-xs text-indigo-200 mt-2">
               {currentProvider === 'resend'
                 ? `Send ${selectedTemplates.length === 3 ? 'all templates' : `${selectedTemplates.length} template${selectedTemplates.length !== 1 ? 's' : ''}`} to verify your Resend configuration.`
-                : 'Send a test email to verify your SMTP configuration is working correctly.'}
+                : 'Sends an email to this address using the settings above. Save first.'}
             </p>
           </div>
         )}

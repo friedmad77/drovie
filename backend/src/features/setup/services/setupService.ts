@@ -163,7 +163,7 @@ async function fetchOwnedServers(ownerToken: string): Promise<Array<PlexServerOp
         'Accept': 'application/json',
         'X-Plex-Token': ownerToken,
         'X-Plex-Client-Identifier': PLEX_CLIENT_ID(),
-        'X-Plex-Product': 'Plex Request App',
+        'X-Plex-Product': 'Drovie',
       },
       signal: AbortSignal.timeout(PLEX_TIMEOUT_MS),
     });

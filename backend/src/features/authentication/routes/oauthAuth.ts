@@ -26,7 +26,7 @@ router.post('/plex/pin', async (req, res) => {
       method: 'POST',
       headers: {
         'Accept': 'application/json',
-        'X-Plex-Product': 'Plex Request App',
+        'X-Plex-Product': 'Drovie',
         'X-Plex-Client-Identifier': process.env.PLEX_CLIENT_IDENTIFIER || 'plex-request-app'
       }
     });
@@ -96,7 +96,7 @@ router.get('/plex/oauth-callback', (_req, res) => {
       </svg>
     </div>
     <h1>Signed in</h1>
-    <p>You can return to PlexDrop.</p>
+    <p>You can return to the app.</p>
   </main>
 </body>
 </html>`);

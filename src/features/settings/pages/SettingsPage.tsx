@@ -366,7 +366,7 @@ export const SettingsPage: React.FC = () => {
           success={success}
           settings={settings}
           sectionName="Settings"
-          description="Everything Drovie can be set to, grouped the way you set it up."
+          description="Every setting, grouped in the order you would set things up."
         >
           <SettingsOverview />
         </SettingsContainer>

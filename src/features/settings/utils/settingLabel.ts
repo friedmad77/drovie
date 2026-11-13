@@ -8,6 +8,11 @@
 
 /** Labels that read better than the key spelled out. */
 const LABEL_OVERRIDES: Record<string, string> = {
+  torrent_scoring_quality_weight: 'Quality',
+  torrent_scoring_encode_weight: 'Encode',
+  torrent_scoring_seeders_weight: 'Seeders',
+  torrent_scoring_size_weight: 'Size',
+  torrent_scoring_source_weight: 'Source',
   // General
   server_name: 'Server name',
   email_app_url: 'Public address',
@@ -47,6 +52,17 @@ const LABEL_OVERRIDES: Record<string, string> = {
   torrent_bulk_min_score: 'Minimum score to pick automatically',
   torrent_tv_min_episodes_for_pack: 'Episodes needed before using a season pack',
   torrent_tv_check_air_dates: 'Skip episodes that have not aired',
+  torrent_movie_min_size_gb: 'Movie minimum',
+  torrent_movie_optimal_size_gb: 'Movie ideal size',
+  torrent_movie_max_size_gb: 'Movie maximum',
+  torrent_episode_min_size_gb: 'Episode minimum',
+  torrent_episode_optimal_size_gb: 'Episode ideal size',
+  torrent_episode_max_size_gb: 'Episode maximum',
+  torrent_season_min_size_gb: 'Season pack minimum',
+  torrent_season_optimal_size_gb: 'Season pack ideal size',
+  torrent_season_max_size_gb: 'Season pack maximum',
+  torrent_size_filter_mode: 'Out-of-range releases',
+  torrent_size_penalty_factor: 'Score kept when out of range (0 to 1)',
   // Email
   email_from_address: 'From address',
   email_from_name: 'From name',
@@ -58,7 +74,17 @@ const LABEL_OVERRIDES: Record<string, string> = {
   resend_api_key: 'Resend API key',
   resend_from_email: 'Resend from address',
   resend_from_name: 'Resend from name',
+  // Collections, playback and content filters
+  curated_lists_enabled: 'Turn on Collections',
+  curated_lists_per_page: 'Titles per page',
+  enable_in_app_streaming: 'Play inside the app',
+  streaming_default_quality: 'Starting quality',
+  streaming_max_bitrate: 'Maximum bitrate (kbps)',
+  filter_adult_content: 'Hide adult titles',
+  min_foreign_vote_count: 'Minimum votes for non-English movies',
+  min_foreign_tv_vote_count: 'Minimum votes for non-English shows',
   // Push
+  push_subscription_expiry_days: 'Forget inactive devices after (days)',
   push_vapid_subject: 'Contact address for push services',
   push_default_icon_url: 'Notification icon address',
   // Storage
@@ -68,6 +94,15 @@ const LABEL_OVERRIDES: Record<string, string> = {
   nas_other_path: 'Other files folder',
   nas_other_exclude_paths: 'Skip these folders in "Other"',
   nas_total_capacity_gb: 'Total capacity (GB)',
+  nas_storage_check_interval_hours: 'Record usage every (hours)',
+  nas_storage_retention_days: 'Keep usage history for (days)',
+  deletion_scoring_enabled: 'Suggest what to delete',
+  deletion_scoring_interval_hours: 'Recalculate every (hours)',
+  deletion_rating_weight: 'Ratings weight',
+  deletion_watch_weight: 'Watch history weight',
+  deletion_quality_weight: 'Video quality weight',
+  deletion_list_weight: 'Collections weight',
+  deletion_request_decay_days: 'Request protection lasts (days)',
   // Cache
   cache_movie_data_hours: 'Keep movie data for (hours)',
   cache_settings_minutes: 'Keep settings in memory for (minutes)',
@@ -82,6 +117,8 @@ const LABEL_OVERRIDES: Record<string, string> = {
   sentry_traces_sample_rate: 'Performance sample rate (0 to 1)',
   sentry_replay_sample_rate: 'Session replay sample rate (0 to 1)',
   sentry_replay_on_error_rate: 'Replay rate after an error (0 to 1)',
+  sentry_environment: 'Environment name',
+  sentry_log_level: 'Lowest level sent',
 };
 
 /** Words kept in capitals (or their own spelling) when deriving a label. */

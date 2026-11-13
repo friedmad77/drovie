@@ -69,16 +69,6 @@ export const StreamingSettings: React.FC<StreamingSettingsProps> = ({
           })}
         </div>
 
-        {/* Information Panel */}
-        <div className="p-4 bg-blue-900/20 border border-blue-600/30 rounded-lg">
-          <h4 className="text-sm font-medium text-blue-300 mb-2">How It Works</h4>
-          <ul className="text-xs text-blue-200/80 space-y-1">
-            <li>When enabled, the Play button streams content in-app</li>
-            <li>Uses HLS streaming with automatic quality adjustment</li>
-            <li>Playback progress syncs with your Plex server</li>
-            <li>Falls back to Plex Web if streaming is disabled</li>
-          </ul>
-        </div>
       </div>
     </SettingsSection>
   );

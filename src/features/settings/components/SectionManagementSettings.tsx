@@ -258,7 +258,7 @@ export const SectionManagementSettings: React.FC<SectionManagementSettingsProps>
       id="section_management"
       title="Section Management"
       icon={<ToggleLeft className="h-6 w-6 text-blue-400" />}
-      description="Manage sections for both the Homepage and Discover pages"
+      description="Drag to reorder, click a title to rename it, and use the switch to show or hide a shelf. Changes apply right away."
       error={error}
       success={success}
       loading={loading || sectionConfigLoading}
@@ -266,7 +266,7 @@ export const SectionManagementSettings: React.FC<SectionManagementSettingsProps>
       <div className="space-y-6">
         {/* Section List */}
         <div className="space-y-3">
-          <h4 className="text-sm font-medium text-white mb-3">All Sections</h4>
+          <h4 className="text-sm font-medium text-white mb-3">All shelves</h4>
           
           {sections.map((section) => (
             <div key={section.id}>
@@ -339,7 +339,6 @@ export const SectionManagementSettings: React.FC<SectionManagementSettingsProps>
                         </button>
                       </div>
                       <div className="flex items-center space-x-2 mt-0.5">
-                        <span className="text-xs text-gray-400">ID: {section.id}</span>
                         {/* Page type badge */}
                         {section.pageType === 'homepage' ? (
                           <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-900/40 text-blue-300 border border-blue-700/50">
@@ -353,7 +352,7 @@ export const SectionManagementSettings: React.FC<SectionManagementSettingsProps>
                         {/* Pinned list indicator */}
                         {section.id.startsWith('pinned-list-') && (
                           <span className="text-[10px] px-1.5 py-0.5 rounded bg-plex-orange/20 text-plex-orange border border-plex-orange/50">
-                            Pinned List
+                            Pinned collection
                           </span>
                         )}
                       </div>
@@ -369,7 +368,7 @@ export const SectionManagementSettings: React.FC<SectionManagementSettingsProps>
                   {/* Check if section can be toggled */}
                   {['pending-approvals', 'ready-for-download', 'user-requests'].includes(section.id) ? (
                     <span className="text-xs text-gray-400 px-2 py-1 bg-gray-800 rounded">
-                      Always On
+                      Always on
                     </span>
                   ) : (
                     <button
@@ -394,19 +393,6 @@ export const SectionManagementSettings: React.FC<SectionManagementSettingsProps>
           ))}
         </div>
 
-        {/* Instructions */}
-        <div className="p-4 bg-blue-900/20 border border-blue-600/30 rounded-lg">
-          <h4 className="text-sm font-medium text-blue-300 mb-2">Section Management Guide</h4>
-          <ul className="text-xs text-blue-200 space-y-1">
-            <li>• Drag and drop sections to reorder them</li>
-            <li>• Click the edit icon next to section titles to rename them</li>
-            <li>• Use the toggle switch to enable or disable sections</li>
-            <li>• Section order changes are applied immediately</li>
-            <li>• <span className="text-blue-300">Homepage</span> sections appear on the main request page</li>
-            <li>• <span className="text-purple-300">Discover</span> sections appear on the discover page</li>
-            <li>• <span className="text-plex-orange">Pinned Collections</span> are curated collections pinned from the collection detail page</li>
-          </ul>
-        </div>
       </div>
     </SettingsSection>
   );

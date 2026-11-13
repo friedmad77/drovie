@@ -203,7 +203,7 @@ class ResendQueueProcessor {
     const sendResult = await resendEmailProvider.sendEmail({
       to: email.to_email,
       toName: email.to_name || undefined,
-      subject: email.subject || 'Plex Request Notification',
+      subject: email.subject || 'Drovie',
       bodyHtml: email.body_html || undefined,
       templateId: email.template_id,
       templateData: email.template_data as Record<string, string | number | boolean | undefined>,

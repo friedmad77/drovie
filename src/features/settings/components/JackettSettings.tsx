@@ -58,7 +58,7 @@ export const JackettSettings: React.FC<JackettSettingsProps> = ({
       id="jackett"
       title="Jackett"
       icon={<Search className="h-6 w-6 text-purple-400" />}
-      description="Configure Jackett for torrent indexer integration"
+      description="Drovie searches your trackers through Jackett."
       actions={actions}
       error={error}
       success={success}
@@ -69,7 +69,7 @@ export const JackettSettings: React.FC<JackettSettingsProps> = ({
         {jackettStatus && (
           <div className="p-4 bg-plex-gray/50 rounded-lg border border-plex-gray-light">
             <div className="flex items-center justify-between mb-2">
-              <h4 className="text-sm font-medium text-white">Jackett Status</h4>
+              <h4 className="text-sm font-medium text-white">Connection</h4>
               <div className="flex items-center space-x-2">
                 <div className={`px-2 py-1 rounded text-xs font-medium ${
                   jackettStatus.status === 'connected' 
@@ -111,7 +111,7 @@ export const JackettSettings: React.FC<JackettSettingsProps> = ({
 
             {jackettStatus.configuredTrackers && jackettStatus.configuredTrackers.length > 0 && (
               <div className="mt-3">
-                <span className="text-gray-400 text-xs">Configured Trackers:</span>
+                <span className="text-gray-400 text-xs">Trackers:</span>
                 <div className="flex flex-wrap gap-1 mt-1">
                   {jackettStatus.configuredTrackers.map((tracker) => (
                     <span
@@ -134,7 +134,7 @@ export const JackettSettings: React.FC<JackettSettingsProps> = ({
             return (
               <div className="p-4 bg-gray-900/50 rounded-lg border border-gray-700">
                 <p className="text-sm text-gray-400 text-center">
-                  Enable Torrent Search to configure Jackett settings
+                  Turn on Jackett to change these settings.
                 </p>
               </div>
             );
@@ -143,7 +143,7 @@ export const JackettSettings: React.FC<JackettSettingsProps> = ({
           // Show normal settings, filtering out enable_torrent_search since it's now in the header
           return (
             <SettingFieldList
-              settings={settings.filter(setting => setting.key !== 'enable_torrent_search')}
+              settings={settings.filter(setting => setting.key !== 'enable_torrent_search' && setting.key !== 'torrent_trackers_configured')}
               formData={formData}
               onSettingChange={onSettingChange}
               disabled={loading}
@@ -151,19 +151,6 @@ export const JackettSettings: React.FC<JackettSettingsProps> = ({
           );
         })()}
 
-        {/* Jackett Configuration Guide */}
-        {isTorrentSearchEnabled && (
-          <div className="p-4 bg-purple-900/20 border border-purple-600/30 rounded-lg">
-            <h4 className="text-sm font-medium text-purple-300 mb-2">Setup Guide</h4>
-            <ol className="text-xs text-purple-200 space-y-1 list-decimal list-inside">
-              <li>Install and configure Jackett on your server</li>
-              <li>Add your preferred torrent indexers to Jackett</li>
-              <li>Copy the Jackett URL and API key from the dashboard</li>
-              <li>Enter the credentials above and test the connection</li>
-              <li>Configured indexers will be available for torrent searches</li>
-            </ol>
-          </div>
-        )}
 
         {/* Test Connection Button */}
         {isTorrentSearchEnabled && (
@@ -174,7 +161,7 @@ export const JackettSettings: React.FC<JackettSettingsProps> = ({
               variant="secondary"
               size="sm"
             >
-              {testing ? 'Testing...' : 'Test Connection'}
+              {testing ? 'Testing…' : 'Test connection'}
             </Button>
           </div>
         )}

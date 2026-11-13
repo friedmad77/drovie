@@ -296,7 +296,7 @@ export const Header: React.FC = () => {
 
   // Update document title based on environment
   useEffect(() => {
-    const baseTitle = "PlexDrop - Request Movies!";
+    const baseTitle = "Drovie";
     const isDevelopment = import.meta.env.DEV;
     document.title = isDevelopment ? `[DEV] ${baseTitle}` : baseTitle;
   }, []);
@@ -354,8 +354,8 @@ export const Header: React.FC = () => {
               // Show logo on all pages (desktop always shows logo)
               <Link to="/" onClick={handleLogoClick} className="flex items-center hover:opacity-80 transition-opacity duration-200">
                 <img
-                  src={appUrl('static/images/logos/plexdrop-logo-light.png')}
-                  alt="PlexDrop"
+                  src={appUrl('static/images/logos/drovie-wordmark.svg')}
+                  alt="Drovie"
                   className="h-[22px] w-auto"
                   onError={(e) => {
                     // Fallback to text if image doesn't exist
@@ -363,7 +363,7 @@ export const Header: React.FC = () => {
                     target.style.display = 'none';
                     const textDiv = document.createElement('div');
                     textDiv.className = 'flex items-center text-2xl font-semibold tracking-tight text-white';
-                    textDiv.textContent = 'PlexDrop';
+                    textDiv.textContent = 'Drovie';
                     target.parentNode?.insertBefore(textDiv, target.nextSibling);
                   }}
                 />

@@ -21,6 +21,13 @@ const isRecentlyDismissed = (): boolean => {
   }
 };
 
+/**
+ * The banner advertises the maintainer's iPhone app and its landing page at
+ * /app, neither of which ships with a self-hosted install. It only renders in
+ * builds made with VITE_IOS_APP_PROMO=true (deployment/docker/Dockerfile.prod).
+ */
+const isPromoEnabled = (): boolean => import.meta.env.VITE_IOS_APP_PROMO === 'true';
+
 const isAndroid = (): boolean => /Android/i.test(navigator.userAgent);
 
 const isOnMarketingPage = (): boolean => {
@@ -34,6 +41,7 @@ export const IOSAppPromoBanner = () => {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (!isPromoEnabled()) return;
     if (isAndroid()) return;
     if (isOnMarketingPage()) return;
     if (isRecentlyDismissed()) return;

@@ -194,7 +194,7 @@ export const PlexSyncSettings: React.FC<PlexSyncSettingsProps> = ({
       <div className="flex flex-wrap items-center gap-3">
         <Button onClick={() => syncNow(false)} disabled={busy || loading} variant="secondary" size="sm">
           <RefreshCw className={`w-4 h-4 mr-2 ${busy ? 'animate-spin' : ''}`} />
-          {busy ? 'Syncing...' : 'Sync now'}
+          {busy ? 'Syncing…' : 'Sync now'}
         </Button>
         <Button onClick={() => syncNow(true)} disabled={busy || loading} variant="ghost" size="sm">
           Full rescan

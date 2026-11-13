@@ -11,26 +11,26 @@ import { useUI } from '../../../shared/contexts/UIContext';
 // Preset configurations
 const PRESETS = {
   'quality-focus': {
-    name: 'Quality Focus',
-    description: 'Prioritizes resolution and encode quality for best picture',
+    name: 'Best quality',
+    description: 'Favours resolution and encode quality.',
     weights: { quality: 35, seeders: 15, size: 10, source: 10, encode: 30 },
     isCustom: false
   },
   'speed-focus': {
-    name: 'Speed Focus',
-    description: 'Prioritizes well-seeded torrents for fast downloads',
+    name: 'Fastest download',
+    description: 'Favours well-seeded releases.',
     weights: { quality: 20, seeders: 40, size: 10, source: 10, encode: 20 },
     isCustom: false
   },
   'balanced': {
     name: 'Balanced',
-    description: 'Equal consideration of all factors',
+    description: 'Every factor counts the same.',
     weights: { quality: 20, seeders: 20, size: 20, source: 20, encode: 20 },
     isCustom: false
   },
   'storage-conscious': {
-    name: 'Storage Conscious',
-    description: 'Prioritizes smaller file sizes to save space',
+    name: 'Smallest files',
+    description: 'Favours smaller files to save space.',
     weights: { quality: 15, seeders: 25, size: 35, source: 10, encode: 15 },
     isCustom: false
   }
@@ -309,9 +309,14 @@ export const TorrentScoringSettings: React.FC<SettingsSectionProps> = ({
 
   // Filter settings by category
   const weightSettings = settings.filter(s => s.key.includes('torrent_scoring') && s.key.includes('weight'));
-  const movieSizeSettings = settings.filter(s => s.key.includes('torrent_movie') && s.key.includes('size'));
-  const episodeSizeSettings = settings.filter(s => s.key.includes('torrent_episode') && s.key.includes('size'));
-  const seasonSizeSettings = settings.filter(s => s.key.includes('torrent_season') && s.key.includes('size'));
+  // Show each size range as minimum, ideal, maximum rather than alphabetically.
+  const sizeOrder = (key: string) => (key.includes('_min_') ? 0 : key.includes('_optimal_') ? 1 : 2);
+  const sizeSettingsFor = (kind: string) => settings
+    .filter(s => s.key.includes(`torrent_${kind}`) && s.key.includes('size'))
+    .sort((a, b) => sizeOrder(a.key) - sizeOrder(b.key));
+  const movieSizeSettings = sizeSettingsFor('movie');
+  const episodeSizeSettings = sizeSettingsFor('episode');
+  const seasonSizeSettings = sizeSettingsFor('season');
   const bulkSettings = settings.filter(s => s.key.includes('torrent_bulk'));
   const filterSettings = settings.filter(s => s.key.includes('torrent_size_filter') || s.key.includes('torrent_size_penalty'));
   const tvSettings = settings.filter(s => s.key.includes('torrent_tv'));
@@ -321,7 +326,6 @@ export const TorrentScoringSettings: React.FC<SettingsSectionProps> = ({
       id="torrents"
       title="Torrent Scoring & Bulk Search"
       icon={<Settings className="h-6 w-6 text-blue-400" />}
-      description="Configure intelligent torrent scoring algorithm and bulk search behavior"
       error={error}
       success={success}
       loading={loading}
@@ -331,9 +335,9 @@ export const TorrentScoringSettings: React.FC<SettingsSectionProps> = ({
         <div>
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h4 className="text-sm font-medium text-white">Scoring Weights</h4>
+              <h4 className="text-sm font-medium text-white">Scoring weights</h4>
               <p className="text-xs text-gray-400 mt-1">
-                Adjust how different factors contribute to torrent scoring. Weights must total 100.
+                How much each factor counts when releases are ranked. The weights must add up to 100.
               </p>
             </div>
           </div>
@@ -342,7 +346,7 @@ export const TorrentScoringSettings: React.FC<SettingsSectionProps> = ({
           <div className="mb-4">
             <div className="flex items-center justify-between mb-2">
               <label className="block text-xs font-medium text-gray-400">
-                Quick Presets
+                Presets
               </label>
               <Button
                 onClick={() => setShowSaveModal(true)}
@@ -350,7 +354,7 @@ export const TorrentScoringSettings: React.FC<SettingsSectionProps> = ({
                 variant="secondary"
                 size="sm"
               >
-                Save as Custom Preset
+                Save as preset
               </Button>
             </div>
             <div className="grid grid-cols-2 gap-2">
@@ -389,18 +393,18 @@ export const TorrentScoringSettings: React.FC<SettingsSectionProps> = ({
           {showSaveModal && (
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm">
               <div className="bg-gray-900 border border-gray-700 rounded-lg p-6 w-full max-w-md shadow-2xl">
-                <h3 className="text-lg font-semibold text-white mb-4">Save Custom Preset</h3>
+                <h3 className="text-lg font-semibold text-white mb-4">Save preset</h3>
 
                 <div className="space-y-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-300 mb-2">
-                      Preset Name *
+                      Name
                     </label>
                     <Input
                       type="text"
                       value={presetName}
                       onChange={(e) => setPresetName(e.target.value)}
-                      placeholder="e.g., My Custom Config"
+                      placeholder="My preset"
                       className="bg-gray-800 border-gray-600 text-white"
                       autoFocus
                     />
@@ -414,14 +418,14 @@ export const TorrentScoringSettings: React.FC<SettingsSectionProps> = ({
                       type="text"
                       value={presetDescription}
                       onChange={(e) => setPresetDescription(e.target.value)}
-                      placeholder="Brief description of this configuration"
+                      placeholder="What this preset is for"
                       className="bg-gray-800 border-gray-600 text-white"
                     />
                   </div>
 
                   {/* Current weights preview */}
                   <div className="p-3 bg-gray-800/50 rounded border border-gray-700">
-                    <div className="text-xs font-medium text-gray-400 mb-2">Current Weights</div>
+                    <div className="text-xs font-medium text-gray-400 mb-2">Current weights</div>
                     <div className="grid grid-cols-2 gap-2 text-xs text-gray-300">
                       <div>Quality: {qualityWeight}%</div>
                       <div>Encode: {encodeWeight}%</div>
@@ -468,7 +472,7 @@ export const TorrentScoringSettings: React.FC<SettingsSectionProps> = ({
               : 'bg-red-900/20 border-red-500/30'
           }`}>
             <div className="flex items-center justify-between mb-3">
-              <span className="text-sm font-medium text-white">Total Weight:</span>
+              <span className="text-sm font-medium text-white">Total:</span>
               <div className="flex items-center gap-3">
                 <span className={`text-lg font-bold ${
                   isValidTotal ? 'text-green-400' : 'text-red-400'
@@ -513,7 +517,7 @@ export const TorrentScoringSettings: React.FC<SettingsSectionProps> = ({
 
           {/* Weight Distribution Visualization */}
           <div className="mb-4 p-4 bg-gray-800/30 rounded-lg border border-gray-700">
-            <div className="text-xs font-medium text-gray-400 mb-2">Current Weight Distribution</div>
+            <div className="text-xs font-medium text-gray-400 mb-2">Current weights</div>
             <div className="flex h-8 rounded-lg overflow-hidden">
               <div
                 className="bg-purple-500 flex items-center justify-center text-white text-xs font-medium transition-all duration-300"
@@ -575,7 +579,7 @@ export const TorrentScoringSettings: React.FC<SettingsSectionProps> = ({
 
         {/* Bulk Search Configuration */}
         <div>
-          <h4 className="text-sm font-medium text-white mb-4">Bulk Search Configuration</h4>
+          <h4 className="text-sm font-medium text-white mb-4">Automatic selection</h4>
           <div className="space-y-4">
             {bulkSettings.map(setting => (
               <SettingField
@@ -591,9 +595,9 @@ export const TorrentScoringSettings: React.FC<SettingsSectionProps> = ({
 
         {/* Movie File Size Ranges */}
         <div>
-          <h4 className="text-sm font-medium text-white mb-4">Movie File Size Ranges (GB)</h4>
+          <h4 className="text-sm font-medium text-white mb-4">Movie sizes</h4>
           <p className="text-xs text-gray-400 mb-4">
-            Define acceptable file size ranges for movie torrents. Optimal size receives highest score.
+            Files near the ideal size score highest. Files outside the range are handled as set under "Out-of-range releases".
           </p>
 
           {/* Size Range Visualizer */}
@@ -621,9 +625,9 @@ export const TorrentScoringSettings: React.FC<SettingsSectionProps> = ({
 
         {/* TV Episode File Size Ranges */}
         <div>
-          <h4 className="text-sm font-medium text-white mb-4">TV Episode File Size Ranges (GB)</h4>
+          <h4 className="text-sm font-medium text-white mb-4">Episode sizes</h4>
           <p className="text-xs text-gray-400 mb-4">
-            Define acceptable file size ranges for individual TV episode torrents.
+            For single episodes.
           </p>
 
           {/* Size Range Visualizer */}
@@ -632,7 +636,7 @@ export const TorrentScoringSettings: React.FC<SettingsSectionProps> = ({
               minSize={parseFloat(formData['torrent_episode_min_size_gb'] || settings.find(s => s.key === 'torrent_episode_min_size_gb')?.value || '0.3')}
               optimalSize={parseFloat(formData['torrent_episode_optimal_size_gb'] || settings.find(s => s.key === 'torrent_episode_optimal_size_gb')?.value || '1.5')}
               maxSize={parseFloat(formData['torrent_episode_max_size_gb'] || settings.find(s => s.key === 'torrent_episode_max_size_gb')?.value || '5')}
-              title="TV Episodes"
+              title="Episodes"
             />
           </div>
 
@@ -651,9 +655,9 @@ export const TorrentScoringSettings: React.FC<SettingsSectionProps> = ({
 
         {/* Season Pack File Size Ranges */}
         <div>
-          <h4 className="text-sm font-medium text-white mb-4">Season Pack File Size Ranges (GB)</h4>
+          <h4 className="text-sm font-medium text-white mb-4">Season pack sizes</h4>
           <p className="text-xs text-gray-400 mb-4">
-            Define acceptable file size ranges for TV season pack torrents.
+            For a whole season in one download.
           </p>
 
           {/* Size Range Visualizer */}
@@ -662,7 +666,7 @@ export const TorrentScoringSettings: React.FC<SettingsSectionProps> = ({
               minSize={parseFloat(formData['torrent_season_min_size_gb'] || settings.find(s => s.key === 'torrent_season_min_size_gb')?.value || '5')}
               optimalSize={parseFloat(formData['torrent_season_optimal_size_gb'] || settings.find(s => s.key === 'torrent_season_optimal_size_gb')?.value || '15')}
               maxSize={parseFloat(formData['torrent_season_max_size_gb'] || settings.find(s => s.key === 'torrent_season_max_size_gb')?.value || '60')}
-              title="Season Packs"
+              title="Season packs"
             />
           </div>
 
@@ -681,9 +685,9 @@ export const TorrentScoringSettings: React.FC<SettingsSectionProps> = ({
 
         {/* Size Filtering Behavior */}
         <div>
-          <h4 className="text-sm font-medium text-white mb-4">Size Filtering Behavior</h4>
+          <h4 className="text-sm font-medium text-white mb-4">Out-of-range sizes</h4>
           <p className="text-xs text-gray-400 mb-4">
-            Control how torrents outside size ranges are handled.
+            What happens to releases smaller than the minimum or larger than the maximum.
           </p>
           <div className="space-y-4">
             {filterSettings.map(setting => {
@@ -711,9 +715,9 @@ export const TorrentScoringSettings: React.FC<SettingsSectionProps> = ({
 
         {/* TV Show Grouping Settings */}
         <div>
-          <h4 className="text-sm font-medium text-white mb-4">TV Show Grouping</h4>
+          <h4 className="text-sm font-medium text-white mb-4">Season packs or episodes</h4>
           <p className="text-xs text-gray-400 mb-4">
-            Configure when to search for season packs vs individual episodes.
+            When to look for a whole season instead of single episodes.
           </p>
           <div className="space-y-4">
             {tvSettings.map(setting => (
@@ -730,9 +734,9 @@ export const TorrentScoringSettings: React.FC<SettingsSectionProps> = ({
 
         {/* Live Testing Section */}
         <div>
-          <h4 className="text-sm font-medium text-white mb-2">Live Scoring Test</h4>
+          <h4 className="text-sm font-medium text-white mb-2">Try it</h4>
           <p className="text-xs text-gray-400 mb-4">
-            See how your current weight configuration affects torrent selection. These sample torrents update in real-time as you adjust weights.
+            How these sample releases rank with the weights above. They update as you change them.
           </p>
 
           <div className="space-y-2">
@@ -804,24 +808,8 @@ export const TorrentScoringSettings: React.FC<SettingsSectionProps> = ({
             ))}
           </div>
 
-          <div className="mt-4 p-3 bg-gray-800/30 rounded border border-gray-700 text-xs text-gray-400">
-            💡 <strong>Tip:</strong> Try adjusting the weights above or selecting a different preset to see how it changes which torrent ranks highest.
-          </div>
         </div>
 
-        {/* Info Box */}
-        <div className="p-4 bg-blue-900/20 border border-blue-500/30 rounded-lg">
-          <h4 className="text-sm font-medium text-blue-300 mb-2">💡 How Scoring Works</h4>
-          <ul className="text-xs text-blue-200 space-y-1">
-            <li>• <strong>Quality (default 30%):</strong> 4K &gt; 1080p &gt; 720p &gt; 480p</li>
-            <li>• <strong>Encode (default 25%):</strong> Differentiates torrents by video codec (x265 &gt; x264), audio (TrueHD Atmos &gt; DTS-HD MA &gt; DD), HDR format, bit depth, and REMUX status</li>
-            <li>• <strong>Seeders (default 25%):</strong> Logarithmic scoring favors well-seeded torrents</li>
-            <li>• <strong>Size (default 10%):</strong> Distance from optimal size (closer = higher score)</li>
-            <li>• <strong>Source (default 10%):</strong> BluRay &gt; WEB-DL &gt; WEBRip &gt; HDTV &gt; Other</li>
-            <li>• <strong>Soft mode:</strong> Penalizes score for out-of-range sizes</li>
-            <li>• <strong>Strict mode:</strong> Completely excludes out-of-range torrents</li>
-          </ul>
-        </div>
       </div>
     </SettingsSection>
   );

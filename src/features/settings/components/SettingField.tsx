@@ -6,12 +6,37 @@ import { Setting } from '../../../shared/types/settings';
 import { settingLabel } from '../utils/settingLabel';
 import { settingAnchorId } from '../utils/settingsSearch';
 
+// Example values for fields where one helps. Everything else has no
+// placeholder: an empty box reads better than one echoing the setting key.
+const SETTING_PLACEHOLDERS: Record<string, string> = {
+  email_app_url: 'https://requests.example.com',
+  plex_server_url: 'http://192.168.1.100:32400',
+  plex_public_url: 'https://app.plex.tv',
+  jackett_url: 'http://jackett:9117',
+  smtp_host: 'smtp.gmail.com',
+  email_from_address: 'requests@example.com',
+  resend_from_email: 'requests@yourdomain.com',
+  torrent_exclude_terms: 'cam,ts,telesync',
+  torrent_categories: '2000,5000',
+  nas_movies_path: '/media/movies',
+  nas_tv_path: '/media/tv',
+  sentry_environment: 'production',
+};
+
 interface SettingFieldProps {
   setting: Setting;
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
 }
+
+/**
+ * Help text sits under the control, not between label and control. In a
+ * two-column grid each label is one line, so the inputs in a row line up no
+ * matter how long either field's help is.
+ */
+const FieldHelp: React.FC<{ text?: string | null }> = ({ text }) =>
+  text ? <p className="text-xs text-gray-400">{text}</p> : null;
 
 const SettingFieldControl: React.FC<SettingFieldProps> = ({
   setting,
@@ -98,9 +123,6 @@ const SettingFieldControl: React.FC<SettingFieldProps> = ({
           </label>
           <span className="text-sm font-semibold text-white">{numValue}%</span>
         </div>
-        {setting.description && (
-          <p className="text-xs text-gray-400">{setting.description}</p>
-        )}
         <div className="flex items-center gap-3">
           <input
             type="range"
@@ -127,6 +149,7 @@ const SettingFieldControl: React.FC<SettingFieldProps> = ({
                        focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
           />
         </div>
+        <FieldHelp text={setting.description} />
       </div>
     );
   }
@@ -138,9 +161,6 @@ const SettingFieldControl: React.FC<SettingFieldProps> = ({
         <label className="block text-sm font-medium text-white">
           {settingLabel(setting.key)}
         </label>
-        {setting.description && (
-          <p className="text-xs text-gray-400">{setting.description}</p>
-        )}
         <div className="flex items-center gap-2">
           <Input
             type="number"
@@ -154,6 +174,7 @@ const SettingFieldControl: React.FC<SettingFieldProps> = ({
           />
           <span className="text-sm text-gray-400">GB</span>
         </div>
+        <FieldHelp text={setting.description} />
       </div>
     );
   }
@@ -166,9 +187,6 @@ const SettingFieldControl: React.FC<SettingFieldProps> = ({
         <label className="block text-sm font-medium text-white">
           {settingLabel(setting.key)}
         </label>
-        {setting.description && (
-          <p className="text-xs text-gray-400">{setting.description}</p>
-        )}
         <select
           value={value}
           onChange={(e) => onChange(e.target.value)}
@@ -183,6 +201,7 @@ const SettingFieldControl: React.FC<SettingFieldProps> = ({
             </option>
           ))}
         </select>
+        <FieldHelp text={setting.description} />
       </div>
     );
   }
@@ -192,16 +211,13 @@ const SettingFieldControl: React.FC<SettingFieldProps> = ({
       <label className="block text-sm font-medium text-white">
         {settingLabel(setting.key)}
       </label>
-      {setting.description && (
-        <p className="text-xs text-gray-400">{setting.description}</p>
-      )}
       <div className="relative">
         <Input
           type={isPassword && !showPassword ? 'password' : 'text'}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           disabled={disabled}
-          placeholder={isPassword ? '••••••••' : `Enter ${setting.key.replace(/_/g, ' ')}`}
+          placeholder={isPassword ? '••••••••' : SETTING_PLACEHOLDERS[setting.key]}
           className="bg-gray-800 border-gray-600 text-white focus:border-plex-orange focus:ring-plex-orange pr-10"
         />
         {isPassword && (
@@ -219,6 +235,7 @@ const SettingFieldControl: React.FC<SettingFieldProps> = ({
           </button>
         )}
       </div>
+      <FieldHelp text={setting.description} />
     </div>
   );
 };

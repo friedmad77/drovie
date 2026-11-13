@@ -1405,7 +1405,7 @@ router.post('/smtp/test', authenticateToken, requireAdmin, async (req: Authentic
     const result = await smtpEmailProvider.sendEmail({
       to: toEmail,
       toName,
-      subject: '🎬 SMTP Test - Plex Request App',
+      subject: '🎬 SMTP Test - Drovie',
       bodyHtml: `
         <!DOCTYPE html>
         <html>
@@ -1420,16 +1420,16 @@ router.post('/smtp/test', authenticateToken, requireAdmin, async (req: Authentic
           </div>
           <div style="background: #f9f9f9; padding: 30px; border-radius: 0 0 8px 8px;">
             <p>Hi ${toName || 'there'}!</p>
-            <p>This is a test email from your <strong>Plex Request App</strong> using the <strong>SMTP</strong> email provider.</p>
+            <p>This is a test email from your <strong>Drovie</strong> using the <strong>SMTP</strong> email provider.</p>
             <p>If you're receiving this, your SMTP configuration is working correctly! 🎉</p>
             <div style="margin-top: 20px; padding-top: 20px; border-top: 1px solid #ddd; font-size: 0.9em; color: #666;">
-              <p>Best regards,<br>Plex Request App</p>
+              <p>Best regards,<br>Drovie</p>
             </div>
           </div>
         </body>
         </html>
       `.trim(),
-      bodyText: `Hi ${toName || 'there'}!\n\nThis is a test email from your Plex Request App using the SMTP email provider.\n\nIf you're receiving this, your SMTP configuration is working correctly!\n\nBest regards,\nPlex Request App`
+      bodyText: `Hi ${toName || 'there'}!\n\nThis is a test email from Drovie using the SMTP email provider.\n\nIf you're receiving this, your SMTP configuration is working correctly!\n\nBest regards,\nDrovie`
     });
 
     if (result.success) {
