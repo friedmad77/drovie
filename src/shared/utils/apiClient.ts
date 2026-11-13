@@ -914,7 +914,7 @@ class APIClient {
     return this.request<Capabilities>('GET', '/api/capabilities', { cache: false });
   }
 
-  /** Skipped setup steps still waiting to be set up (admin only). */
+  /** Skipped setup steps and integrations that still need setting up (admin only). */
   async getSetupReminders(): Promise<{ reminders: SetupReminderItem[] }> {
     return this.request<{ reminders: SetupReminderItem[] }>('GET', '/api/capabilities/reminders', { cache: false });
   }

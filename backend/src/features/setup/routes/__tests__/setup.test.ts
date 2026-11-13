@@ -585,6 +585,12 @@ describe('/api/setup', () => {
       expect(res.status).toBe(400);
       expect(settings.setup_reminders).toBeUndefined();
     });
+
+    it('refuses jackett, which is a standing reminder rather than a wizard step', async () => {
+      const res = await skip('jackett');
+      expect(res.status).toBe(400);
+      expect(settings.setup_reminders).toBeUndefined();
+    });
   });
 
   describe('bundled Jackett', () => {

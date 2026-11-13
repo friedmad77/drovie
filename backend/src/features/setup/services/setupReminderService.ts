@@ -5,36 +5,53 @@ import { createServiceLogger } from '../../../utils/logger';
 const logger = createServiceLogger('SetupReminders');
 
 /**
- * Steps an owner skipped in the setup wizard. Each stays as a reminder (a dot
- * in the Settings menu) until it is set up or the admin dismisses it.
+ * "Needs setup" reminders: a dot in the Settings menu until the thing is set
+ * up or the admin dismisses it.
+ *
+ * Two kinds:
+ *  - skipped wizard steps (appUrl, email, integrations), stored when skipped;
+ *  - integrations that always want setting up until done (jackett), shown
+ *    whenever they aren't configured. These need no stored entry, so they also
+ *    reach installs that finished setup before the reminder existed.
  */
-export const REMINDER_ITEMS = ['appUrl', 'email', 'integrations'] as const;
+export const REMINDER_ITEMS = ['appUrl', 'email', 'integrations', 'jackett'] as const;
 export type ReminderItem = typeof REMINDER_ITEMS[number];
 
+/** Reminders shown whenever their integration isn't set up, unless dismissed. */
+const STANDING_ITEMS: readonly ReminderItem[] = ['jackett'];
+
 const SETTING_KEY = 'setup_reminders';
+const DISMISSED_KEY = 'setup_reminders_dismissed';
 
 export const isReminderItem = (value: unknown): value is ReminderItem =>
   typeof value === 'string' && (REMINDER_ITEMS as readonly string[]).includes(value);
 
-async function readStored(): Promise<ReminderItem[]> {
-  const result = await pool.query('SELECT value FROM settings WHERE key = $1', [SETTING_KEY]);
+/** A wizard step the owner can skip (standing reminders aren't steps). */
+export const isSkippableStep = (value: unknown): value is ReminderItem =>
+  isReminderItem(value) && !STANDING_ITEMS.includes(value);
+
+async function readStored(key: string = SETTING_KEY): Promise<ReminderItem[]> {
+  const result = await pool.query('SELECT value FROM settings WHERE key = $1', [key]);
   const raw = result.rows[0]?.value;
   if (typeof raw !== 'string' || !raw.trim()) return [];
   try {
     const parsed: unknown = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.filter(isReminderItem) : [];
   } catch {
-    logger.warn('Ignoring an unreadable setup_reminders value');
+    logger.warn(`Ignoring an unreadable ${key} value`);
     return [];
   }
 }
 
-async function writeStored(items: ReminderItem[]): Promise<void> {
+async function writeStored(items: ReminderItem[], key: string = SETTING_KEY): Promise<void> {
+  const description = key === DISMISSED_KEY
+    ? 'Setup reminders the admin dismissed'
+    : 'Setup steps the owner skipped, shown as reminders in Settings';
   await pool.query(
     `INSERT INTO settings (key, value, description, category, is_sensitive)
-     VALUES ($1, $2, 'Setup steps the owner skipped, shown as reminders in Settings', 'setup', false)
+     VALUES ($1, $2, $3, 'setup', false)
      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = CURRENT_TIMESTAMP`,
-    [SETTING_KEY, JSON.stringify(items)]
+    [key, JSON.stringify(items), description]
   );
 }
 
@@ -44,14 +61,21 @@ export async function addReminder(item: ReminderItem): Promise<void> {
 }
 
 export async function dismissReminder(item: ReminderItem): Promise<void> {
+  if (STANDING_ITEMS.includes(item)) {
+    const dismissed = await readStored(DISMISSED_KEY);
+    if (!dismissed.includes(item)) await writeStored([...dismissed, item], DISMISSED_KEY);
+    return;
+  }
   const stored = await readStored();
   if (stored.includes(item)) await writeStored(stored.filter(i => i !== item));
 }
 
-/** Skipped steps that still aren't set up. A step set up later drops off by itself. */
+/** Reminders that still apply. Anything set up later drops off by itself. */
 export async function getActiveReminders(): Promise<ReminderItem[]> {
-  const stored = await readStored();
-  if (stored.length === 0) return [];
+  const [stored, dismissed] = await Promise.all([readStored(), readStored(DISMISSED_KEY)]);
+  const standing = STANDING_ITEMS.filter(item => !dismissed.includes(item));
+  const skipped = stored.filter(item => !STANDING_ITEMS.includes(item));
+  if (skipped.length === 0 && standing.length === 0) return [];
   const [caps, appUrl] = await Promise.all([
     getCapabilities(),
     pool.query('SELECT value FROM settings WHERE key = $1', ['email_app_url']),
@@ -59,9 +83,12 @@ export async function getActiveReminders(): Promise<ReminderItem[]> {
   const appUrlSet = !!process.env.APP_URL || !!String(appUrl.rows[0]?.value ?? '').trim();
   const anyIntegration = caps.torrentSearch || caps.downloads || caps.ratings
     || caps.artwork || caps.trakt || caps.aiSummaries;
-  return stored.filter(item => {
+  const active = skipped.filter(item => {
     if (item === 'email') return !caps.email;
     if (item === 'appUrl') return !appUrlSet;
     return !anyIntegration;
   });
+  // Jackett: torrent search needs its address, its key, and the switch on.
+  if (standing.includes('jackett') && !caps.torrentSearch) active.push('jackett');
+  return active;
 }

@@ -438,7 +438,7 @@ export const api = {
     const result = await apiClient.updateSettings(settings);
     // An integration may have just been switched on or off.
     invalidateCapabilities();
-    // ...which may also clear a skipped-setup reminder dot.
+    // ...which may also clear a "needs setup" reminder dot.
     refreshSetupReminders();
     return result;
   },

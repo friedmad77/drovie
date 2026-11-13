@@ -43,7 +43,7 @@ export const SettingsRail: React.FC<SettingsRailProps> = ({ activeCategory, acti
                     }`}
                   >
                     <span className="truncate">{section.name}</span>
-                    {flagged && <ReminderDot label="A setup step was skipped" className="flex-shrink-0" />}
+                    {flagged && <ReminderDot label="Needs setup" className="flex-shrink-0" />}
                   </Link>
                 </li>
               );

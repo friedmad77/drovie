@@ -21,8 +21,8 @@ This document describes the REST API surface used by the web app and the PlexDro
 | Method | Path | Auth | Description | Used by |
 |--------|------|------|-------------|---------|
 | GET | `/api/capabilities` | Bearer (any user) | Which optional integrations are set up. Booleans only: `{ torrentSearch, downloads, ratings, artwork, trakt, aiSummaries, plexSync, email }` (Jackett, put.io, OMDb, Fanart.tv, Trakt, Anthropic, scheduled Plex sync, email provider). A check that fails reads as `false`. Clients show a "not set up" prompt for a feature whose flag is `false`, and keep normal behaviour while it's unknown. | Web |
-| GET | `/api/capabilities/reminders` | Admin | Setup steps the owner skipped in the wizard that still aren't set up: `{ reminders: Array<'appUrl' \| 'email' \| 'integrations'> }`. A step drops off by itself once set up (`appUrl`: an app URL is saved or `APP_URL` is set; `email`: an email provider is configured; `integrations`: any of Jackett, put.io, OMDb, Fanart.tv, Trakt or Anthropic is set up). The web client shows these as dots in the Settings menu. | Web |
-| POST | `/api/capabilities/reminders/:item/dismiss` | Admin | Stop reminding about one skipped step. 400 for an unknown item. Returns the same shape as GET. | Web |
+| GET | `/api/capabilities/reminders` | Admin | Things that still need setting up: `{ reminders: Array<'appUrl' \| 'email' \| 'integrations' \| 'jackett'> }`. The first three are wizard steps the owner skipped; each drops off by itself once set up (`appUrl`: an app URL is saved or `APP_URL` is set; `email`: an email provider is configured; `integrations`: any of Jackett, put.io, OMDb, Fanart.tv, Trakt or Anthropic is set up). `jackett` needs no skip: it is listed whenever torrent search isn't set up (`torrentSearch` false in `/api/capabilities`), unless dismissed. The web client shows these as dots in the Settings menu. | Web |
+| POST | `/api/capabilities/reminders/:item/dismiss` | Admin | Stop reminding about one item (a dismissed `jackett` stays dismissed). 400 for an unknown item. Returns the same shape as GET. | Web |
 
 ---
 
@@ -653,6 +653,7 @@ Poster/backdrop URLs returned by the API may be:
 
 ## Changelog / versioning
 
+- **2026-11-13** — **Additive: `jackett` reminder.** `GET /api/capabilities/reminders` may now include `'jackett'` whenever torrent search isn't set up, with no skipped step needed. Clients switching on the item should ignore values they don't know.
 - **2026-11-13** — **Additive: `POST /api/nas-storage/check-paths` (admin).** Settings › Storage checks that its folders exist in the container and are readable, after setup is complete.
 - **2026-11-12** — **Additive: `GET /api/push/apns/status` (admin).** Returns `{ ready, bundleId, sandbox, production, missing: string[], devices: { total, production, sandbox, active } }` for the Push settings page. `missing` lists env var names only, never values. The iOS test push title now reads "Drovie test".
 - **2026-11-12** — **Security: push maintenance endpoints are admin-only.** `GET /api/push/stats` and `POST /api/push/cleanup` now require an admin token (they had no auth at all). `cleanup`'s optional `daysOld` must be a whole number from 1 to 3650 (400 otherwise); omit it to use the `push_subscription_expiry_days` setting. Neither is used by PlexDrop.
