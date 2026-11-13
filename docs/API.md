@@ -306,6 +306,7 @@ Base path: **`/api/nas-storage`**. Every endpoint requires Bearer auth **and** a
 | GET | `/trends` | Trend series for one library. Query: `libraryPath` (**required**, 400 without it), `days` (default 90). Returns `[{ date, used_bytes, free_bytes, file_count }]`. |
 | POST | `/snapshot` | Start a scan. **202** `{ message, timestamp, status: 'started' }`, or **409** `{ error, scan }` where `scan` is the `GET /status` shape. Progress arrives over SSE. |
 | POST | `/cancel` | Cancel the running scan. Returns `{ success: true, message }`. |
+| POST | `/check-paths` | Check folders without saving or scanning. Body `{ moviesPath, tvPath, otherPath? }`. Returns `{ checks: [{ library: 'movies'\|'tv'\|'other', path, ok, problem: string\|null }], detectedCapacityGb: number\|null }`. `path` is normalized; `problem` is owner-facing text. Same check as `POST /api/setup/storage/check`, but available after setup is complete. |
 
 ### One scan at a time
 
@@ -652,6 +653,7 @@ Poster/backdrop URLs returned by the API may be:
 
 ## Changelog / versioning
 
+- **2026-11-13** — **Additive: `POST /api/nas-storage/check-paths` (admin).** Settings › Storage checks that its folders exist in the container and are readable, after setup is complete.
 - **2026-11-12** — **Additive: `GET /api/push/apns/status` (admin).** Returns `{ ready, bundleId, sandbox, production, missing: string[], devices: { total, production, sandbox, active } }` for the Push settings page. `missing` lists env var names only, never values. The iOS test push title now reads "Drovie test".
 - **2026-11-12** — **Security: push maintenance endpoints are admin-only.** `GET /api/push/stats` and `POST /api/push/cleanup` now require an admin token (they had no auth at all). `cleanup`'s optional `daysOld` must be a whole number from 1 to 3650 (400 otherwise); omit it to use the `push_subscription_expiry_days` setting. Neither is used by PlexDrop.
 - **2026-11-12** — **Additive: Plex sync status.** `GET /api/plex-sync/status` also returns `intervalMinutes` (the interval the running timer uses, or null when stopped). Saving `plex_sync_enabled` or `plex_sync_interval_minutes` through `PUT /api/settings` or `PUT /api/settings/:key` now starts, stops or re-arms the sync immediately, as does `PUT /api/plex-sync/settings`. Fresh installs start with library sync on (migration 198). Both `GET /api/plex-sync/status` and `GET /api/settings/scheduler/status` also return `lastRunAt` and `nextRunAt` (ISO, or null), and the scheduler status adds `runningIntervalMinutes`. Saving `plex_auto_detection` or `plex_detection_interval_minutes` through either settings route now starts, stops or re-arms the background scheduler immediately, as does `PUT /api/settings/scheduler`.

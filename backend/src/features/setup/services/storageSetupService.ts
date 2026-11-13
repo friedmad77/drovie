@@ -17,9 +17,11 @@ const logger = createServiceLogger('StorageSetup');
  */
 
 export type StorageLibrary = 'movies' | 'tv';
+/** A folder the storage page reads: a library, or the optional "Other" folder. */
+export type StorageFolder = StorageLibrary | 'other';
 
 export interface StoragePathCheck {
-  library: StorageLibrary;
+  library: StorageFolder;
   path: string;
   /** The path exists in the container and is a readable folder. */
   ok: boolean;
@@ -46,9 +48,9 @@ export interface StorageSetupInput {
 }
 
 
-const DEFAULT_PATHS: Record<StorageLibrary, string> = { movies: '/media/Movies', tv: '/media/TV' };
+const DEFAULT_PATHS: Record<StorageFolder, string> = { movies: '/media/Movies', tv: '/media/TV', other: '/media' };
 const SETTING_KEYS: Record<StorageLibrary, string> = { movies: 'nas_movies_path', tv: 'nas_tv_path' };
-const LABELS: Record<StorageLibrary, string> = { movies: 'Movies', tv: 'TV' };
+const LABELS: Record<StorageFolder, string> = { movies: 'Movies', tv: 'TV', other: 'Other' };
 
 async function readSetting(key: string): Promise<string | null> {
   const result = await pool.query('SELECT value FROM settings WHERE key = $1', [key]);
@@ -76,7 +78,7 @@ export function normalizeContainerPath(raw: unknown): string | null {
 }
 
 /** Is this a folder the app can read? Never throws. */
-export async function checkStoragePath(library: StorageLibrary, raw: unknown): Promise<StoragePathCheck> {
+export async function checkStoragePath(library: StorageFolder, raw: unknown): Promise<StoragePathCheck> {
   const label = LABELS[library];
   const normalized = normalizeContainerPath(raw);
   if (!normalized) {
@@ -103,13 +105,13 @@ export async function checkStoragePath(library: StorageLibrary, raw: unknown): P
       library,
       path: normalized,
       ok: false,
-      problem: `${normalized} doesn't exist in the container. Mount your media folder in docker-compose.yml, then restart.`,
+      problem: `${normalized} doesn't exist in the container. Mount the folder that holds it in docker-compose.yml, then run docker compose up -d. In a VM, mount the share inside the VM first.`,
     };
   }
 }
 
 /** Disk size the container sees at this path, in whole GB, or null. */
-async function detectCapacityGb(dir: string): Promise<number | null> {
+export async function detectCapacityGb(dir: string): Promise<number | null> {
   try {
     const stats = await fs.statfs(dir);
     const bytes = Number(stats.blocks) * Number(stats.bsize);

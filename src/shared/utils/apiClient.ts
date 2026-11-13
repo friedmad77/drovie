@@ -43,6 +43,18 @@ import { movieCoalescer, tvShowCoalescer, seasonCoalescer, searchCoalescer, getA
 import { movieCache, tvShowCache, searchCache, getAllCacheMetrics } from '../services/hierarchicalCache';
 
 // Request cache for deduplication (kept for backward compatibility)
+export interface StoragePathCheck {
+  library: 'movies' | 'tv' | 'other';
+  path: string;
+  ok: boolean;
+  problem: string | null;
+}
+
+export interface StoragePathCheckResponse {
+  checks: StoragePathCheck[];
+  detectedCapacityGb: number | null;
+}
+
 interface CacheEntry<T = unknown> {
   data: T;
   timestamp: number;
@@ -691,6 +703,11 @@ class APIClient {
       body: settings,
       cache: false
     });
+  }
+
+  /** Check that the Storage page's folders exist inside the container and can be read. Saves nothing. */
+  async checkStoragePaths(paths: { moviesPath: string; tvPath: string; otherPath?: string }): Promise<StoragePathCheckResponse> {
+    return this.request<StoragePathCheckResponse>('POST', '/api/nas-storage/check-paths', { body: paths, cache: false });
   }
 
   async getSchedulerStatus(): Promise<SchedulerStatusResponse> {

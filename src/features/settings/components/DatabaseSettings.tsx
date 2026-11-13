@@ -241,16 +241,16 @@ export const DatabaseSettings: React.FC<DatabaseSettingsProps> = ({
     } else if (sectionType === 'storage') {
       return {
         id: 'storage',
-        title: 'Storage Management',
+        title: 'Other files and capacity',
         icon: <HardDrive className="h-6 w-6 text-red-400" />,
-        description: 'When space runs low, the lowest-scoring titles are deleted first.',
+        description: 'Count a folder outside your libraries as "Other", and set the drive size used for free space.',
       };
     } else if (sectionType === 'nas') {
       return {
         id: 'nas',
-        title: 'NAS Configuration',
+        title: 'Media folders',
         icon: <HardDrive className="h-6 w-6 text-red-400" />,
-        description: 'Tracks how much space your media folders use.',
+        description: 'Turn monitoring on and tell Drovie where your Movies and TV folders are inside its container.',
       };
     } else {
       // Get the current state of availability checker enabled
