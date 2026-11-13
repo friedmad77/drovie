@@ -8,6 +8,11 @@
   produced, and it records each of them in `pgmigrations` so none of them run again.
 - **Existing database**: only migrations in this folder that `pgmigrations` doesn't
   list yet run. Databases migrated before the squash never touch the baseline.
+- **Existing database that stopped before 203**: the runner refuses to start. Those
+  migrations now live only in the baseline, so it can't finish them, and running the
+  newer ones on a half-migrated schema would quietly break it. Bring the database up
+  to 203 first (replay the missing files from `f131269`, or upgrade through an image
+  from before the squash), or start from an empty database.
 
 The migrations up to 203 were squashed into the baseline on 2026-11-13. Their files
 are in git history (the last commit with them is `f131269`).
