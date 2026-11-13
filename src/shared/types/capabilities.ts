@@ -22,4 +22,4 @@ export interface Capabilities {
 }
 
 /** A setup-wizard step the owner skipped. Mirrors backend setupReminderService.ts. */
-export type SetupReminderItem = 'appUrl' | 'email' | 'integrations';
+export type SetupReminderItem = 'appUrl' | 'email' | 'integrations' | 'jackett';

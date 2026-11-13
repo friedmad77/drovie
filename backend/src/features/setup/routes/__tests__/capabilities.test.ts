@@ -148,6 +148,9 @@ describe('setup reminders', () => {
   const admin = (r: request.Test) => r.set('Authorization', 'Bearer x').set('x-test-admin', 'yes');
   const list = () => admin(request(app()).get('/api/capabilities/reminders'));
 
+  // Jackett's standing reminder dismissed, so these tests see only skipped steps.
+  beforeEach(() => { settings.setup_reminders_dismissed = JSON.stringify(['jackett']); });
+
   it('is admin-only', async () => {
     const res = await request(app()).get('/api/capabilities/reminders').set('Authorization', 'Bearer x');
     expect(res.status).toBe(403);
@@ -199,5 +202,41 @@ describe('setup reminders', () => {
   it('refuses to dismiss an unknown reminder', async () => {
     const res = await admin(request(app()).post('/api/capabilities/reminders/bogus/dismiss'));
     expect(res.status).toBe(400);
+  });
+});
+
+describe('Jackett needs-setup reminder', () => {
+  const admin = (r: request.Test) => r.set('Authorization', 'Bearer x').set('x-test-admin', 'yes');
+  const list = () => admin(request(app()).get('/api/capabilities/reminders'));
+
+  it('flags Jackett while torrent search is not set up, with no skipped step stored', async () => {
+    const res = await list();
+    expect(res.body).toEqual({ reminders: ['jackett'] });
+  });
+
+  it('lists it after the skipped steps', async () => {
+    settings.setup_reminders = JSON.stringify(['email']);
+    expect((await list()).body).toEqual({ reminders: ['email', 'jackett'] });
+  });
+
+  it('drops it once Jackett is set up and switched on', async () => {
+    settingsMock.isJackettConfigured.mockResolvedValue(true);
+    expect((await list()).body).toEqual({ reminders: [] });
+  });
+
+  it('stays dismissed, without touching the skipped steps', async () => {
+    settings.setup_reminders = JSON.stringify(['email']);
+    const res = await admin(request(app()).post('/api/capabilities/reminders/jackett/dismiss'));
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ reminders: ['email'] });
+    expect(JSON.parse(settings.setup_reminders_dismissed)).toEqual(['jackett']);
+    expect(JSON.parse(settings.setup_reminders)).toEqual(['email']);
+    expect((await list()).body).toEqual({ reminders: ['email'] });
+  });
+
+  it('ignores a stored jackett entry, so only the live state decides', async () => {
+    settings.setup_reminders = JSON.stringify(['jackett']);
+    settingsMock.isJackettConfigured.mockResolvedValue(true);
+    expect((await list()).body).toEqual({ reminders: [] });
   });
 });

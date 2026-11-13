@@ -4,8 +4,9 @@ import { MemoryRouter } from 'react-router-dom';
 import { SettingsRail } from '../SettingsRail';
 import { categories } from '../../config/categories';
 
+const reminders = vi.hoisted(() => ({ current: ['email'] as string[] }));
 vi.mock('../../../../shared/hooks/useSetupReminders', () => ({
-  useSetupReminders: () => ({ reminders: ['email'], dismiss: vi.fn() }),
+  useSetupReminders: () => ({ reminders: reminders.current, dismiss: vi.fn() }),
 }));
 
 describe('SettingsRail', () => {
@@ -30,10 +31,20 @@ describe('SettingsRail', () => {
   });
 
   it('flags the page that finishes a skipped setup step', () => {
+    reminders.current = ['email'];
     render(<MemoryRouter><SettingsRail /></MemoryRouter>);
     const email = screen.getAllByRole('link').find(a => a.getAttribute('href') === '/settings/notifications/email');
     const indexer = screen.getAllByRole('link').find(a => a.getAttribute('href') === '/settings/downloads/indexer');
-    expect(email?.querySelector('[aria-label="A setup step was skipped"]')).not.toBeNull();
-    expect(indexer?.querySelector('[aria-label="A setup step was skipped"]')).toBeNull();
+    expect(email?.querySelector('[aria-label="Needs setup"]')).not.toBeNull();
+    expect(indexer?.querySelector('[aria-label="Needs setup"]')).toBeNull();
+  });
+
+  it('flags the Jackett page while Jackett needs setup', () => {
+    reminders.current = ['jackett'];
+    render(<MemoryRouter><SettingsRail /></MemoryRouter>);
+    const indexer = screen.getAllByRole('link').find(a => a.getAttribute('href') === '/settings/downloads/indexer');
+    const email = screen.getAllByRole('link').find(a => a.getAttribute('href') === '/settings/notifications/email');
+    expect(indexer?.querySelector('[aria-label="Needs setup"]')).not.toBeNull();
+    expect(email?.querySelector('[aria-label="Needs setup"]')).toBeNull();
   });
 });

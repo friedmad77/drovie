@@ -7,11 +7,12 @@ export const SETUP_PATHS = {
   email: '/settings/notifications/email',
 } as const;
 
-/** Where each skipped setup step is finished: the Settings category and section a reminder dot points at. */
+/** Where each "needs setup" reminder is finished: the Settings category and section its dot points at. */
 export const REMINDER_TARGETS = {
   appUrl: { category: 'general', section: 'server', label: 'Public address' },
   email: { category: 'notifications', section: 'email', label: 'Email' },
   integrations: { category: 'connections', section: 'metadata', label: 'Extras' },
+  jackett: { category: 'downloads', section: 'indexer', label: 'Jackett' },
 } as const;
 
 type ReminderItem = keyof typeof REMINDER_TARGETS;

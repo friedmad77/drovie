@@ -125,7 +125,7 @@ export const SideNavigation: React.FC = React.memo(() => {
                   }`}
                 />
                 {isSettingsItem && reminders.length > 0 && (
-                  <ReminderDot label="A setup step was skipped" className="absolute -top-0.5 -right-0.5 z-20" />
+                  <ReminderDot label="Needs setup" className="absolute -top-0.5 -right-0.5 z-20" />
                 )}
                 {item.id === 'home' && readyForDownloadCount > 0 && (
                   <span className="absolute -top-1.5 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-green-500 text-white text-[10px] font-bold flex items-center justify-center shadow-lg shadow-black/40 ring-1 ring-black/30">

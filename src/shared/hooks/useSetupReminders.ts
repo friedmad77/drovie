@@ -3,9 +3,10 @@ import { apiClient } from '../utils/apiClient';
 import type { SetupReminderItem } from '../types/capabilities';
 
 /**
- * Setup steps the owner skipped in the wizard and still hasn't set up. They
- * show as dots in the Settings menu until set up or dismissed. Shared by every
- * caller so the side nav, bottom nav and settings menu agree.
+ * Things that still need setting up: steps skipped in the wizard, and Jackett
+ * while it isn't configured. They show as dots in the Settings menu until set
+ * up or dismissed. Shared by every caller so the side nav, bottom nav and
+ * settings menu agree.
  */
 const TTL_MS = 60_000;
 

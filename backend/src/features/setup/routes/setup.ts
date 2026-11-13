@@ -2,7 +2,7 @@ import { Router, Response, NextFunction } from 'express';
 import { authenticateToken, requireAdmin, AuthenticatedRequest } from '../../../shared/middleware/auth';
 import { setupService, SetupError } from '../services/setupService';
 import { isSetupCompleted } from '../services/ownerService';
-import { addReminder, isReminderItem } from '../services/setupReminderService';
+import { addReminder, isSkippableStep } from '../services/setupReminderService';
 import { detectBundledJackett } from '../services/bundledJackettService';
 import { storageSetupService } from '../services/storageSetupService';
 import { createServiceLogger } from '../../../utils/logger';
@@ -195,7 +195,7 @@ router.post('/email/test', ...ownerOnly, async (_req: AuthenticatedRequest, res:
 /** The owner skipped an optional step: remind them in Settings until it's set up. */
 router.post('/skip', ...ownerOnly, async (req: AuthenticatedRequest, res: Response) => {
   const { step } = req.body ?? {};
-  if (!isReminderItem(step)) {
+  if (!isSkippableStep(step)) {
     return res.status(400).json({ error: 'step must be appUrl, email or integrations' });
   }
   try {

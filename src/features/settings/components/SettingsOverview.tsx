@@ -59,7 +59,7 @@ export const SettingsOverview: React.FC = () => {
                       <div className="flex-1 min-w-0">
                         <p className="text-sm text-white group-hover:text-plex-orange flex items-center gap-2">
                           {section.name}
-                          {flagged && <ReminderDot label="A setup step was skipped" />}
+                          {flagged && <ReminderDot label="Needs setup" />}
                         </p>
                         <p className="text-xs text-gray-500 truncate">{section.description}</p>
                       </div>
