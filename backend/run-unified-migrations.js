@@ -52,6 +52,33 @@ function getDatabaseConfig() {
   }
 }
 
+const BASELINE_PATH = path.join(__dirname, 'src/shared/database/db/baseline.sql');
+
+/**
+ * Migrations 001-203 now exist only inside baseline.sql, and the baseline is
+ * applied only to an empty database. A database that stopped partway through
+ * them (say at 180) would otherwise skip the rest without a word and run the
+ * newer migrations against a schema that is missing pieces. Refuse to start
+ * instead. The check keys on the last squashed migration, which every
+ * database that was fully migrated before the squash has recorded.
+ */
+function assertCaughtUpToBaseline(completedMigrations) {
+  if (!fs.existsSync(BASELINE_PATH)) return;
+  const squashed = [...fs.readFileSync(BASELINE_PATH, 'utf-8')
+    .matchAll(/INSERT INTO public\.pgmigrations \(name\) VALUES \('([^']+)'\)/g)]
+    .map(match => match[1]);
+  if (squashed.length === 0) return;
+  const last = squashed[squashed.length - 1];
+  if (completedMigrations.has(last)) return;
+  const missing = squashed.filter(name => !completedMigrations.has(name));
+  throw new Error(
+    `This database stopped partway through the older migrations: ${missing.length} of ` +
+    `${squashed.length} are missing, starting with ${missing[0]}. This release can only ` +
+    `upgrade a database that has all of them (through ${last}). Upgrade through a Drovie ` +
+    `release from before the migration squash first, or start from an empty database.`
+  );
+}
+
 async function runMigrations() {
   const config = getDatabaseConfig();
   const isProduction = config.connectionString || config.host !== 'localhost';
@@ -114,7 +141,7 @@ async function runMigrations() {
       // record of each migration it replaces. Only migrations added after the
       // squash then run below. Databases migrated before the squash already
       // have those migrations recorded and never reach this branch.
-      const baselinePath = path.join(__dirname, 'src/shared/database/db/baseline.sql');
+      const baselinePath = BASELINE_PATH;
       if (!fs.existsSync(baselinePath)) {
         throw new Error(`Fresh database but no baseline at ${baselinePath}`);
       }
@@ -146,8 +173,10 @@ async function runMigrations() {
       const result = await pool.query('SELECT name FROM pgmigrations ORDER BY name');
       completedMigrations = new Set(result.rows.map(row => row.name));
       console.log(`✅ Applied the baseline (${completedMigrations.size} migrations recorded)`);
+    } else {
+      assertCaughtUpToBaseline(completedMigrations);
     }
-    
+
     // Get current migration files (only new migrations after baseline)
     const productionMigrationsDir = path.join(__dirname, 'migrations');
     const developmentMigrationsDir = path.join(__dirname, 'src/shared/database/db/migrations');
