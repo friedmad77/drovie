@@ -68,7 +68,7 @@ INSERT INTO settings (key, value, description, category, is_sensitive) VALUES
     ('enable_request_statistics', 'true', 'Show request statistics section on homepage', 'ui_features', false),
     ('enable_trending_movies', 'true', 'Show trending movies section on homepage', 'ui_features', false),
     ('enable_recently_added', 'true', 'Show recently added movies section on homepage', 'ui_features', false),
-    ('enable_torrent_search', 'true', 'Enable torrent search functionality for admin users', 'ui_features', false),
+    ('enable_torrent_search', 'false', 'Enable torrent search functionality for admin users', 'ui_features', false),
     ('putio_enabled', 'false', 'Enable put.io integration for torrent downloads', 'ui_features', false),
     
     -- API Keys
