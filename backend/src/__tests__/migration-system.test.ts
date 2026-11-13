@@ -120,8 +120,11 @@ describe('Migration System', () => {
           /^\d+_/.test(file)
         );
         
-        // Should have at least some migration files
-        expect(migrationFiles.length).toBeGreaterThan(0);
+        // Migrations up to 203 live in the baseline (baseline.sql), so the
+        // folder may hold none; whatever it holds must come after it.
+        migrationFiles.forEach(file => {
+          expect(parseInt(file.slice(0, 3), 10)).toBeGreaterThan(203);
+        });
         
         // Check naming convention: numbers_description.sql
         migrationFiles.forEach(file => {

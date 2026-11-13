@@ -75,9 +75,9 @@ COPY --from=api-build --chown=node:node /app/dist ./dist
 COPY --from=api-build --chown=node:node /app/migrations ./migrations
 COPY --chown=node:node backend/migrate.config.json backend/run-unified-migrations.js backend/jwt-secret.js backend/start.sh ./
 COPY --from=web --chown=node:node /app/dist ./public
-# The migration runner builds a fresh database's base schema from these
-# (run-unified-migrations.js); they are SQL files the runner reads from src/.
-COPY --chown=node:node backend/src/shared/database/db/legacy-migrations ./src/shared/database/db/legacy-migrations
+# The migration runner builds a fresh database from this baseline
+# (run-unified-migrations.js), which it reads from src/.
+COPY --chown=node:node backend/src/shared/database/db/baseline.sql ./src/shared/database/db/baseline.sql
 
 ARG VITE_BASE_PATH=/
 # Links the backend builds (push, email) must match the web app's base path.

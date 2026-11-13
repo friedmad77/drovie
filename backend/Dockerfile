@@ -34,9 +34,9 @@ RUN mkdir -p migrations && \
     rm -rf src/ tsconfig.json && \
     npm cache clean --force
 
-# A fresh database's base schema is built from these by run-unified-migrations.js,
-# so they must survive the src/ cleanup above. Existing databases never read them.
-COPY src/shared/database/db/legacy-migrations ./src/shared/database/db/legacy-migrations
+# A fresh database is built from this baseline by run-unified-migrations.js,
+# so it must survive the src/ cleanup above. Existing databases never read it.
+COPY src/shared/database/db/baseline.sql ./src/shared/database/db/baseline.sql
 
 # Make startup script executable
 RUN chmod +x start.sh

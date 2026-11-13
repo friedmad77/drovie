@@ -1,62 +1,34 @@
-# Migration System
+# Migrations
 
-## Hybrid Migration Approach
+## How a database gets its schema
 
-This project uses a hybrid migration system that combines:
-1. **Baseline Schema**: A complete schema dump for fresh installations
-2. **Incremental Migrations**: Individual migration files for ongoing changes
+- **Fresh database** (no migrations recorded): `run-unified-migrations.js` applies
+  [`../baseline.sql`](../baseline.sql) in one transaction, then every migration in
+  this folder. The baseline is exactly what running all migrations up to 203 in order
+  produced, and it records each of them in `pgmigrations` so none of them run again.
+- **Existing database**: only migrations in this folder that `pgmigrations` doesn't
+  list yet run. Databases migrated before the squash never touch the baseline.
 
-## How It Works
+The migrations up to 203 were squashed into the baseline on 2026-11-13. Their files
+are in git history (the last commit with them is `f131269`).
 
-### Fresh Installations
-- When the migration runner detects a fresh database (no migrations applied), it:
-  1. Applies the complete baseline schema from `baseline_schema.sql`
-  2. Marks all legacy migrations (001-063) as applied in the `pgmigrations` table
-  3. Only applies new migrations (064+) going forward
+## Adding a migration
 
-### Existing Installations  
-- For databases with existing migrations, the system:
-  1. Continues to apply new migrations normally (064+)
-  2. Maintains full backwards compatibility
+1. Copy `template.sql` to the next free number (204 onwards), e.g. `204_add_thing.sql`.
+2. Write idempotent SQL (`IF NOT EXISTS`, `ON CONFLICT DO NOTHING`).
+3. Never edit or delete a migration once it has merged, and never edit `baseline.sql`.
+   `tools/ci/validate-migrations.sh` enforces both.
 
-## Migration Files
+## Checks
 
-### Active Migrations
-- `migrations/064_baseline_migration.sql` - Baseline marker migration
-- `migrations/065_*.sql` and beyond - New incremental migrations
+- `tools/ci/validate-migrations.sh`: numbering, no edits to applied migrations or
+  the baseline, idempotency of new files.
+- `tools/db/check-migration-baseline.sh <admin-db-url>`: builds one database the old
+  way (every pre-squash migration, then the newer ones) and one from the baseline, and
+  fails if their schema or default rows differ. Runs in CI's Integration Tests job.
+- `tools/db/generate-migration-baseline.sh <db-url>`: how `baseline.sql` was made.
 
-### Legacy Migrations
-- `legacy-migrations/001_*.sql` through `063_*.sql` - Historical migrations
-- These are preserved for reference but not applied to fresh installations
-- They are squashed into `baseline_schema.sql`
-
-### Baseline Schema
-- `baseline_schema.sql` - Complete schema representing all migrations 001-063
-- Generated from: `pg_dump --schema-only --no-owner --no-privileges`
-- Used for fresh database initialization
-
-## Benefits
-
-1. **Fast Fresh Installations**: New deployments only need to apply the baseline schema + new migrations
-2. **Backwards Compatibility**: Existing installations continue to work without changes
-3. **Reduced Deployment Time**: Avoids running 60+ legacy migrations on each deployment
-4. **Clean History**: Legacy migrations preserved for reference but don't clutter active migrations
-
-## Creating New Migrations
-
-1. Create new migration files starting from `065_description.sql`
-2. Use sequential numbering and descriptive names
-3. Follow existing patterns for idempotent SQL
-4. Test locally before deploying
-
-## Migration Status
-
-Check migration status with:
 ```bash
-npm run migrate:status
-```
-
-Apply migrations with:
-```bash
-npm run migrate
+npm run migrate:status   # list applied migrations
+npm run migrate          # apply pending ones
 ```

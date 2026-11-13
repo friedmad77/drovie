@@ -135,34 +135,28 @@ async function runDevelopmentMigrations() {
     const isFreshDatabase = !has_users || !has_requests || !has_baseline_migration;
 
     if (isFreshDatabase) {
+      // Same baseline run-unified-migrations.js applies: the squashed schema,
+      // default rows, and a record of every migration it replaces.
       logger.info('Fresh database detected - applying baseline schema...');
-
-      // Apply baseline schema
-      const baselineSchemaPath = path.join(__dirname, 'db', 'baseline_schema.sql');
-      if (fs.existsSync(baselineSchemaPath)) {
-        const baselineSql = fs.readFileSync(baselineSchemaPath, 'utf-8');
-        await pool.query(baselineSql);
-        logger.success('Baseline schema applied successfully');
-
-        // Ensure pgmigrations table exists after baseline schema
-        await pool.query(`
-          CREATE TABLE IF NOT EXISTS pgmigrations (
-            id SERIAL PRIMARY KEY,
-            name VARCHAR(255) NOT NULL UNIQUE,
-            run_on TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-          )
-        `);
-
-        // Record the baseline migration as completed
-        await pool.query(
-          'INSERT INTO pgmigrations (name, run_on) VALUES ($1, CURRENT_TIMESTAMP) ON CONFLICT (name) DO NOTHING',
-          ['064_baseline_migration']
-        );
-        logger.success('Baseline migration marked as completed');
-      } else {
-        logger.error('Baseline schema file not found at:', baselineSchemaPath);
+      const baselinePath = path.join(__dirname, 'db', 'baseline.sql');
+      if (!fs.existsSync(baselinePath)) {
+        logger.error('Baseline schema file not found at:', baselinePath);
         throw new Error('Baseline schema file not found');
       }
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('SET LOCAL search_path TO public');
+        await client.query('SET LOCAL check_function_bodies = false');
+        await client.query(fs.readFileSync(baselinePath, 'utf-8'));
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
+      logger.success('Baseline schema applied successfully');
     }
 
     // Get already run migrations
