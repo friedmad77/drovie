@@ -479,7 +479,8 @@ router.post('/requests/:requestId/add', async (req, res) => {
     // Update request with put.io transfer information and set status to downloading
     const updateResult = await pool.query(`
       UPDATE requests
-      SET putio_transfer_id = $1,
+      SET acquisition_provider = 'putio',
+          putio_transfer_id = $1,
           putio_transfer_status = $2,
           putio_transfer_progress = $3,
           putio_transfer_speed = $4,
@@ -636,6 +637,7 @@ router.post('/requests/:requestId/cancel', async (req, res) => {
     await pool.query(`
       UPDATE requests
       SET status = 'wanted',
+          acquisition_provider = NULL,
           putio_transfer_id = NULL,
           putio_transfer_status = NULL,
           putio_transfer_progress = NULL,

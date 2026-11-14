@@ -5,8 +5,8 @@ for HTTPS and a domain name. Any proxy works, as long as it gets two things
 right:
 
 1. **Live updates (SSE).** `/api/sse/events` is a long-lived Server-Sent Events
-   stream that drives live request progress in the web app and the PlexDrop
-   apps. The proxy must not buffer it, must not cache it, and must allow
+   stream that drives live request progress in the web app and the Drovie
+   for Plex apps. The proxy must not buffer it, must not cache it, and must allow
    connections that stay open for an hour or more. If live progress never
    updates, or drops every 60–100 seconds, this is why.
 2. **Forwarded headers.** Send `X-Forwarded-For` and `X-Forwarded-Proto`.

@@ -566,6 +566,7 @@ router.post('/:operationId/execute', authenticateToken, requireAdmin, async (req
                   UPDATE requests
                   SET
                     status = 'acquiring',
+                    acquisition_provider = 'putio',
                     putio_transfer_id = $1,
                     putio_transfer_status = $2,
                     putio_transfer_progress = $3,
@@ -622,6 +623,7 @@ router.post('/:operationId/execute', authenticateToken, requireAdmin, async (req
                   UPDATE requests
                   SET
                     status = 'acquiring',
+                    acquisition_provider = 'putio',
                     putio_transfer_id = $2,
                     putio_transfer_status = $3,
                     putio_transfer_progress = $4,
@@ -690,6 +692,7 @@ router.post('/:operationId/execute', authenticateToken, requireAdmin, async (req
                     UPDATE requests
                     SET
                       status = 'acquiring',
+                      acquisition_provider = 'putio',
                       putio_transfer_id = $1,
                       putio_transfer_status = $2,
                       putio_transfer_progress = $3,
@@ -746,6 +749,7 @@ router.post('/:operationId/execute', authenticateToken, requireAdmin, async (req
                     UPDATE requests
                     SET
                       status = 'acquiring',
+                      acquisition_provider = 'putio',
                       putio_transfer_id = $2,
                       putio_transfer_status = $3,
                       putio_transfer_progress = $4,

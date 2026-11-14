@@ -95,7 +95,7 @@ npm run dev:backend         # starts backend API server
 npm run dev
 ```
 
-5. Open http://localhost:3000/plex/
+5. Open http://localhost:3000/ (or your `VITE_BASE_PATH`, if you set one)
 
 For more details, see the [getting started guide](docs/development/getting-started.md).
 
@@ -110,7 +110,6 @@ For more details, see the [getting started guide](docs/development/getting-start
 - `npm run codegen` - Generate TypeScript types from GraphQL schema
 - `npm run setup:env` - Configure API keys interactively
 - `npm run test:circular` - Check for circular dependencies
-- `npm run tools:health` - Check production service status
 
 ## Project structure
 ```

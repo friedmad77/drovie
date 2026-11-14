@@ -1,6 +1,6 @@
 # Assets Directory
 
-This directory contains all organized static assets for the Plex Request application.
+This directory contains all organized static assets for Drovie.
 
 ## Directory Structure
 
@@ -13,7 +13,7 @@ assets/
 │   ├── icons/             # Application icons and favicons
 │   │   └── plex-request-icon.png
 │   ├── logos/             # Brand logos and banners
-│   │   ├── daves-plex-banner.png
+│   │   ├── email-banner.png    # header/footer image in every email
 │   │   └── logo.png
 │   └── placeholders/      # Placeholder images
 │       └── placeholder-person.svg
@@ -25,7 +25,7 @@ assets/
 ## Usage
 
 Assets are accessible in the application via the public symlink:
-- **Development**: `/plex/static/images/logos/logo.png`
+- **Development**: `/static/images/logos/logo.png` (under `VITE_BASE_PATH` when one is set)
 - **Production**: Same path through Docker volume mounting
 
 ## Asset Optimization
@@ -38,7 +38,7 @@ Assets are accessible in the application via the public symlink:
 ## Adding New Assets
 
 1. Place assets in the appropriate subdirectory
-2. Update references in code to use `/plex/static/...` paths
+2. Update references in code to use `appUrl('static/...')` (see `src/shared/utils/basePath.ts`)
 3. Consider optimization for web delivery
 4. Update this README if adding new categories
 

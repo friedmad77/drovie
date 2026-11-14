@@ -4,7 +4,7 @@ import { join } from 'path';
 /**
  * Source-order scan, same approach as plexAvailabilityForwardCheckStatuses.test.ts.
  *
- * Both "transfer already exists, and getTransfer() failed" fallbacks write
+ * The "transfer already exists, and getTransfer() failed" fallback writes
  * status = 'acquiring' with the known transfer id. They must ALSO reset
  * putio_transfer_status.
  *
@@ -22,9 +22,10 @@ import { join } from 'path';
  * NULL column, and so does `putio_transfer_status = 'COMPLETED'` -- the row
  * would fail BOTH predicate arms and become invisible to the poller entirely.
  */
+// Both manual-download routes (movie and episode) reach it through the put.io
+// acquisition provider, which is the only place it lives.
 const FILES: [string, string][] = [
-  ['requests', join(__dirname, '..', 'requests.ts')],
-  ['tv-show-requests', join(__dirname, '..', '..', '..', 'tv-shows', 'routes', 'tv-show-requests.ts')],
+  ['putioProvider', join(__dirname, '..', '..', '..', 'acquisition', 'putioProvider.ts')],
 ];
 
 describe.each(FILES)('%s: transfer-already-exists fallback UPDATE', (_name, file) => {
