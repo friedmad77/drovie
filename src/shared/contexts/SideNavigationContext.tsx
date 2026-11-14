@@ -1,9 +1,17 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, ReactNode } from 'react';
+import { SIDEBAR_WIDTH_DEFAULT, clampSidebarWidth, parseSidebarWidth } from '../utils/sidebarWidth';
 
 interface SideNavigationContextType {
   isExpanded: boolean;
   setIsExpanded: (expanded: boolean) => void;
+  /** What the page reserves for the sidebar: the expanded width, or the icon rail's. */
   sidebarWidth: number;
+  /** The width the sidebar has when expanded. Dragging its edge changes it. */
+  expandedWidth: number;
+  setExpandedWidth: (width: number) => void;
+  /** True while the edge is being dragged, so width transitions can be switched off. */
+  isResizing: boolean;
+  setIsResizing: (resizing: boolean) => void;
   isHoverExpanded: boolean;
   setIsHoverExpanded: (expanded: boolean) => void;
 }
@@ -11,8 +19,27 @@ interface SideNavigationContextType {
 const SideNavigationContext = createContext<SideNavigationContextType | undefined>(undefined);
 
 const STORAGE_KEY = 'sideNavExpanded';
-export const EXPANDED_WIDTH = 256; // 64 * 4 = 256px (w-64)
+const WIDTH_STORAGE_KEY = 'sideNavWidth';
+/** The default expanded width. The live value is `expandedWidth`, which the user can drag. */
+export const EXPANDED_WIDTH = SIDEBAR_WIDTH_DEFAULT;
 export const COLLAPSED_WIDTH = 72; // 72px (w-[72px]) - sized for centered icons
+
+// localStorage can throw (blocked storage, sandboxed frames); fall back rather than crash.
+function readStorage(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Preference just won't persist.
+  }
+}
 
 interface SideNavigationProviderProps {
   children: ReactNode;
@@ -21,32 +48,47 @@ interface SideNavigationProviderProps {
 export const SideNavigationProvider: React.FC<SideNavigationProviderProps> = ({ children }) => {
   // Load initial state from localStorage, default to expanded
   const [isExpanded, setIsExpanded] = useState<boolean>(() => {
-    const stored = localStorage.getItem(STORAGE_KEY);
+    const stored = readStorage(STORAGE_KEY);
     return stored !== null ? stored === 'true' : true;
   });
+  const [expandedWidth, setExpandedWidthState] = useState<number>(() =>
+    parseSidebarWidth(readStorage(WIDTH_STORAGE_KEY)),
+  );
+  const [isResizing, setIsResizing] = useState(false);
 
   // Hover state for temporary expansion
   const [isHoverExpanded, setIsHoverExpanded] = useState<boolean>(false);
 
   // Persist state to localStorage whenever it changes
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, String(isExpanded));
+    writeStorage(STORAGE_KEY, String(isExpanded));
   }, [isExpanded]);
 
+  // Written once a drag ends, not on every pointer move.
+  useEffect(() => {
+    if (!isResizing) writeStorage(WIDTH_STORAGE_KEY, String(expandedWidth));
+  }, [expandedWidth, isResizing]);
+
+  const setExpandedWidth = useMemo(
+    () => (width: number) => setExpandedWidthState(clampSidebarWidth(width)),
+    [],
+  );
+
   // Only use persistent expanded state for sidebar width (not hover)
-  // Memoize sidebarWidth to prevent unnecessary recalculations
-  const sidebarWidth = useMemo(() => {
-    return isExpanded ? EXPANDED_WIDTH : COLLAPSED_WIDTH;
-  }, [isExpanded]);
+  const sidebarWidth = isExpanded ? expandedWidth : COLLAPSED_WIDTH;
 
   // Memoize context value to prevent unnecessary re-renders of all consumers
   const contextValue = useMemo(() => ({
     isExpanded,
     setIsExpanded,
     sidebarWidth,
+    expandedWidth,
+    setExpandedWidth,
+    isResizing,
+    setIsResizing,
     isHoverExpanded,
     setIsHoverExpanded
-  }), [isExpanded, setIsExpanded, sidebarWidth, isHoverExpanded, setIsHoverExpanded]);
+  }), [isExpanded, sidebarWidth, expandedWidth, setExpandedWidth, isResizing, isHoverExpanded]);
 
   return (
     <SideNavigationContext.Provider value={contextValue}>
@@ -62,4 +104,3 @@ export const useSideNavigation = (): SideNavigationContextType => {
   }
   return context;
 };
-
