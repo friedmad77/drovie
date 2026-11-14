@@ -3,7 +3,7 @@ import { AuthProvider, useAuth } from './features/authentication/AuthContext';
 import { RequestProvider } from './shared/contexts/RequestContext';
 import { UnifiedTVShowProvider } from './features/tv-shows/contexts/UnifiedTVShowContext';
 import { SearchProvider } from './shared/contexts/SearchContext';
-import { HeaderSearchProvider } from './shared/contexts/HeaderSearchContext';
+import { DesktopSearchProvider } from './features/search/unified/DesktopSearchContext';
 import { MovieCacheProvider } from './shared/contexts/MovieCacheContext';
 import { BreadcrumbProvider } from './shared/contexts/BreadcrumbContext';
 import { DetailsDrawerProvider } from './shared/contexts/DetailsDrawerContext';
@@ -353,7 +353,7 @@ function App() {
                       <RequestProvider>
                         <UnifiedTVShowProvider>
                           <SearchProvider>
-                            <HeaderSearchProvider>
+                            <DesktopSearchProvider>
                               <MovieCacheProvider>
                                 <BreadcrumbProvider>
                                   <DetailsDrawerProvider>
@@ -363,7 +363,7 @@ function App() {
                                   </DetailsDrawerProvider>
                                 </BreadcrumbProvider>
                               </MovieCacheProvider>
-                            </HeaderSearchProvider>
+                            </DesktopSearchProvider>
                           </SearchProvider>
                         </UnifiedTVShowProvider>
                       </RequestProvider>

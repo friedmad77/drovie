@@ -504,11 +504,11 @@ Base path: **`/api/tv`** (or under tv-shows routes). Key endpoints used by web: 
 
 Base path: **`/api/search`**
 
-A single endpoint that fans out to TMDB movie + TV + person search in parallel and overlays Plex availability + per-user state. Designed for the iOS Search tab so the client can hit one endpoint per keystroke instead of merging three. See PlexDrop spec `docs/specs/2026-04-25-ios-search-design.md`.
+A single endpoint that fans out to TMDB movie + TV + person search in parallel and overlays Plex availability + per-user state. Backs the single search box in both the web app and the iOS Search tab, so a client hits one endpoint per keystroke instead of merging three. See PlexDrop spec `docs/specs/2026-04-25-ios-search-design.md`.
 
 | Method | Path | Auth | Description | Used by |
 |--------|------|------|-------------|---------|
-| GET | `/` | Optional Bearer | Federated search. Query: `query` (≥2 chars, required), `page?` (default 1). With a Bearer token, results carry the user's `isRequested` overlay; without it, that field is always `false`. | TV (PlexDrop iOS) |
+| GET | `/` | Optional Bearer | Federated search. Query: `query` (≥2 chars, required), `page?` (default 1). With a Bearer token, results carry the user's `isRequested` overlay; without it, that field is always `false`. | Web (search sheet, Home and Discover search), PlexDrop iOS |
 
 **Response shape**:
 

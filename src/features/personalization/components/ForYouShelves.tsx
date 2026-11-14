@@ -4,9 +4,89 @@ import { MovieListSection } from '../../../shared/components/ui/MovieListSection
 import { TVShowListSection } from '../../../shared/components/ui/TVShowListSection';
 import { Sparkles } from '../../../shared/components/ui/icons';
 import type { Movie, TVShow } from '../../../shared/types';
+import type { PersonalizedSection } from '../types';
 import { useForYouShelves } from '../hooks/useForYouShelves';
 import { toTitleCase } from '../../../shared/utils/titleCase';
 import { ForYouShelfDrawer } from './ForYouShelfDrawer';
+import { StickyHeader } from '../../../shared/components/ui/StickyHeader';
+import { useSectionDetection } from '../../../shared/hooks/useSectionDetection';
+import { useOptionalStickyHeaderContext } from '../../../shared/contexts/StickyHeaderContext';
+
+const SHELF_EMPTY_STATE = {
+  primary: 'Nothing to show here yet.',
+  secondary: 'Rate a few more titles to refine this shelf.',
+};
+
+interface ForYouShelfProps {
+  shelf: PersonalizedSection;
+  onOpenShelf: (id: string) => void;
+  onRefresh: () => void;
+  isRefreshing: boolean;
+}
+
+/**
+ * One For You shelf. The shelves are dynamic, so unlike the page's fixed
+ * sections each one registers itself for sticky-header detection and renders
+ * its own (fixed-position) sticky header.
+ */
+const ForYouShelf: React.FC<ForYouShelfProps> = ({ shelf, onOpenShelf, onRefresh, isRefreshing }) => {
+  const stickyId = `for-you:${shelf.id}`;
+  const { sectionRef } = useSectionDetection(stickyId);
+  const activeSection = useOptionalStickyHeaderContext()?.activeSection ?? null;
+  const isTV = shelf.mediaType === 'tv';
+  // The drawer only renders movies, so only movie shelves open it.
+  const openShelf = isTV ? undefined : () => onOpenShelf(shelf.id);
+
+  return (
+    <>
+      <StickyHeader
+        icon={Sparkles}
+        title={shelf.title}
+        isSticky={activeSection === stickyId}
+        shouldShow={activeSection === stickyId}
+        headerRef={{ current: null }}
+        onClick={openShelf}
+        onRefresh={onRefresh}
+        isRefreshing={isRefreshing}
+        sectionId={shelf.id}
+      />
+      {isTV ? (
+        <TVShowListSection
+          sectionRef={sectionRef}
+          sectionId={shelf.id}
+          title={shelf.title}
+          subtitle={shelf.reason}
+          icon={Sparkles}
+          tvShows={shelf.items as TVShow[]}
+          loading={false}
+          error={null}
+          navigationContext="for-you"
+          onRefresh={onRefresh}
+          isRefreshing={isRefreshing}
+          emptyStateMessage={SHELF_EMPTY_STATE}
+        />
+      ) : (
+        <MovieListSection
+          sectionRef={sectionRef}
+          sectionId={shelf.id}
+          title={shelf.title}
+          subtitle={shelf.reason}
+          icon={Sparkles}
+          movies={shelf.items as Movie[]}
+          loading={false}
+          error={null}
+          navigationContext="for-you"
+          onTitleClick={openShelf}
+          onRefresh={onRefresh}
+          isRefreshing={isRefreshing}
+          emptyStateMessage={SHELF_EMPTY_STATE}
+        />
+      )}
+    </>
+  );
+};
+
+ForYouShelf.displayName = 'ForYouShelf';
 
 interface ForYouShelvesProps {
   limit?: number;
@@ -110,46 +190,15 @@ export const ForYouShelves: React.FC<ForYouShelvesProps> = ({ limit = 10 }) => {
         </div>
       )}
 
-      {shelves.map((shelf) =>
-        <React.Fragment key={shelf.id}>
-          {shelf.mediaType === 'tv' ? (
-              <TVShowListSection
-                sectionId={shelf.id}
-                title={shelf.title}
-                subtitle={shelf.reason}
-                icon={Sparkles}
-                tvShows={shelf.items as TVShow[]}
-                loading={false}
-                error={null}
-                navigationContext="for-you"
-                onRefresh={handleRefresh}
-                isRefreshing={isRefreshing}
-                emptyStateMessage={{
-                  primary: 'Nothing to show here yet.',
-                  secondary: 'Rate a few more titles to refine this shelf.',
-                }}
-              />
-            ) : (
-              <MovieListSection
-                sectionId={shelf.id}
-                title={shelf.title}
-                subtitle={shelf.reason}
-                icon={Sparkles}
-                movies={shelf.items as Movie[]}
-                loading={false}
-                error={null}
-                navigationContext="for-you"
-                onTitleClick={() => setOpenShelfId(shelf.id)}
-                onRefresh={handleRefresh}
-                isRefreshing={isRefreshing}
-                emptyStateMessage={{
-                  primary: 'Nothing to show here yet.',
-                  secondary: 'Rate a few more titles to refine this shelf.',
-                }}
-              />
-            )}
-        </React.Fragment>
-      )}
+      {shelves.map((shelf) => (
+        <ForYouShelf
+          key={shelf.id}
+          shelf={shelf}
+          onOpenShelf={setOpenShelfId}
+          onRefresh={handleRefresh}
+          isRefreshing={isRefreshing}
+        />
+      ))}
 
       <ForYouShelfDrawer
         isOpen={openShelf !== null}

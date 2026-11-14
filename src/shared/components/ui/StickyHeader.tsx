@@ -61,6 +61,8 @@ export const StickyHeader: React.FC<StickyHeaderProps> = ({
       style={{ 
         top: `${headerHeight}px`, 
         position: 'fixed', 
+        // Fixed, so it takes no space; never let a parent's space-y-* push it down.
+        margin: 0,
         ...fixedWithRightStyle,
         zIndex: 20 
       }}

@@ -1,14 +1,15 @@
-import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { User, ChevronDown, Users, LogOut, Download, History, FindReplace, CloudSync, NotificationSettings, HardDrive, Search, MenuIcon, Sparkles } from '../ui/icons';
+import { User, ChevronDown, Users, LogOut, Download, History, FindReplace, CloudSync, NotificationSettings, HardDrive, Search, MenuOpenIcon, Sparkles } from '../ui/icons';
 import { useAuth } from '../../../features/authentication/AuthContext';
 import { useSearch } from '../../contexts/SearchContext';
 import { useUI } from '../../contexts/UIContext';
 import { useViewportDetection } from '../../hooks/useViewportDetection';
 import { useSafeAreaInsets } from '../../hooks/useSafeAreaInsets';
 import { useSideNavigation } from '../../contexts/SideNavigationContext';
-import { useHeaderSearch } from '../../contexts/HeaderSearchContext';
+import { useDesktopSearch } from '../../../features/search/unified/DesktopSearchContext';
+import { UnifiedSearchInput } from '../../../features/search/unified/UnifiedSearchInput';
 import { Tooltip } from '../ui/Tooltip';
 import { useDownloadingMovies } from '../../../features/movies/contexts/DownloadingMoviesContext';
 import { useDownloadingEpisodes } from '../../../features/tv-shows/contexts/DownloadingEpisodesContext';
@@ -24,7 +25,7 @@ export const Header: React.FC = () => {
   const { isMobile, isTablet, isDesktop } = useViewportDetection();
   const { bottomHeightStyle } = useSafeAreaInsets();
   const location = useLocation();
-  const { headerSearchContent, isSearchInHeader } = useHeaderSearch();
+  const desktopSearch = useDesktopSearch();
 
   // Determine if we should show a page title instead of the logo
   const getPageTitle = (): string | null => {
@@ -39,7 +40,22 @@ export const Header: React.FC = () => {
   const { downloadingMovies, downloadingCount } = useDownloadingMovies();
   const { downloadingEpisodes, downloadingCount: episodeDownloadingCount } = useDownloadingEpisodes();
   const navigate = useNavigate();
-  const { isExpanded, setIsExpanded } = useSideNavigation();
+  const { isExpanded, setIsExpanded, sidebarWidth } = useSideNavigation();
+  // Desktop search field: left-aligned with the page content column
+  // (sidebar width + the content's 32px gutter), but never closer than 16px
+  // to the logo when the sidebar is collapsed.
+  const headerLeftRef = useRef<HTMLDivElement>(null);
+  const [searchOffset, setSearchOffset] = useState(16);
+  useLayoutEffect(() => {
+    const el = headerLeftRef.current;
+    if (!el) return;
+    const measure = () => setSearchOffset(Math.max(16, sidebarWidth + 32 - el.getBoundingClientRect().right));
+    measure();
+    // Re-measure when the logo image loads or the DEV badge changes the width.
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    observer?.observe(el);
+    return () => observer?.disconnect();
+  }, [sidebarWidth, isDesktop, isAuthenticated]);
   const {
     isModalOpen: isPlexModalOpen,
     isRunning: isPlexCheckingLoading,
@@ -317,7 +333,7 @@ export const Header: React.FC = () => {
     >
       <div className={`w-full ${isAuthenticated && isDesktop ? 'pl-0 pr-0' : 'px-4 sm:px-6 lg:px-8'}`}>
         <div className="flex justify-between items-center h-16">
-          <div className="flex items-center flex-shrink-0">
+          <div ref={headerLeftRef} className="flex items-center flex-shrink-0">
             {/* Hamburger Menu Button - Desktop Only */}
             {isAuthenticated && isDesktop && (
               <button
@@ -334,7 +350,10 @@ export const Header: React.FC = () => {
                   minWidth: '56px'
                 }}
               >
-                <MenuIcon className="w-8 h-8" style={{ width: '32px', height: '32px' }} />
+                <MenuOpenIcon
+                  className={`w-8 h-8 transition-transform duration-200 ${isExpanded ? '' : '-scale-x-100'}`}
+                  style={{ width: '32px', height: '32px' }}
+                />
               </button>
             )}
             
@@ -376,16 +395,10 @@ export const Header: React.FC = () => {
             )}
           </div>
 
-          {/* Center: Header search controls (desktop only) */}
+          {/* Center: the search field, always in the header on desktop */}
           {isAuthenticated && isDesktop && (
-            <div
-              className={`hidden lg:flex flex-1 items-center justify-center mx-4 transition-all duration-300 ease-out overflow-hidden ${
-                isSearchInHeader && headerSearchContent
-                  ? 'opacity-100 max-h-16'
-                  : 'opacity-0 max-h-0 pointer-events-none'
-              }`}
-            >
-              {headerSearchContent}
+            <div className="hidden lg:flex flex-1 min-w-0 items-center justify-start mr-4" style={{ marginLeft: searchOffset }}>
+              <UnifiedSearchInput search={desktopSearch} compact recentsDropdown className="max-w-2xl" />
             </div>
           )}
 

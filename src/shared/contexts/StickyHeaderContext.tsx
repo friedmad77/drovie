@@ -90,3 +90,7 @@ export const useStickyHeaderContext = () => {
   }
   return context;
 };
+
+/** Like useStickyHeaderContext, but returns null outside a provider. */
+// eslint-disable-next-line react-refresh/only-export-components
+export const useOptionalStickyHeaderContext = () => useContext(StickyHeaderContext) ?? null;

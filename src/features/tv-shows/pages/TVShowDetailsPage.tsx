@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { Button } from '../../../shared/components/ui/Button';
+import { useOpenSearch } from '../../search/unified/DesktopSearchContext';
 import { TVShowDetailsSkeleton } from '../../../shared/components/ui/TVShowDetailsSkeleton';
 import { TrailerModal } from '../../../shared/components/modals/TrailerModal';
 import { useBreadcrumbs } from '../../../shared/contexts/BreadcrumbContext';
@@ -246,11 +247,12 @@ export const TVShowDetailsPage: React.FC = () => {
     });
   }, [navigateToPerson]);
 
-  // Handle person search - fallback when no ID available
+  // Handle person search - fallback when no ID available: open search on the
+  // name, where the People row leads with them.
+  const openSearch = useOpenSearch();
   const handlePersonSearch = useCallback((personName: string) => {
-    // Navigate to search with person filter
-    navigate(`/?search=${encodeURIComponent(personName)}&searchField=person`);
-  }, [navigate]);
+    openSearch({ query: personName });
+  }, [openSearch]);
 
   const handleNavigateWithFadeOut = useCallback((path: string, navState?: unknown) => {
     // Helper to inject origin into navigation state

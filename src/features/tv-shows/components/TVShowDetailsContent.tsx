@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '../../../shared/components/ui/Button';
+import { useOpenSearch } from '../../search/unified/DesktopSearchContext';
 import { TVShowDetailsSkeleton } from '../../../shared/components/ui/TVShowDetailsSkeleton';
 import { TrailerModal } from '../../../shared/components/modals/TrailerModal';
 import { ConfirmationModal } from '../../../shared/components/modals/ConfirmationModal';
@@ -319,11 +320,12 @@ export const TVShowDetailsContent: React.FC<TVShowDetailsContentProps> = ({
     });
   }, [navigateToPerson]);
 
-  // Handle person search - fallback when no ID available
+  // Handle person search - fallback when no ID available: open search on the
+  // name, where the People row leads with them.
+  const openSearch = useOpenSearch();
   const handlePersonSearch = useCallback((personName: string) => {
-    // Navigate to search with person filter
-    navigate(`/?search=${encodeURIComponent(personName)}&searchField=person`);
-  }, [navigate]);
+    openSearch({ query: personName });
+  }, [openSearch]);
 
   // Handle Escape key to trigger close button
   useEffect(() => {

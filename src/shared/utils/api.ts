@@ -1,5 +1,6 @@
 import { apiClient } from './apiClient';
 import type { SettingUpdate } from '../types/settings';
+import type { FederatedSearchResponse } from '../../features/search/unified/types';
 import { invalidateCapabilities } from '../hooks/useCapabilities';
 import { refreshSetupReminders } from '../hooks/useSetupReminders';
 
@@ -99,6 +100,17 @@ export const api = {
     }
     const data = await response.json();
     return data;
+  },
+
+  // Federated search across movies, TV and people (/api/search). Optional
+  // Bearer: with a token the results carry the user's isRequested overlay.
+  searchAll: async (query: string, page: number = 1, signal?: AbortSignal) => {
+    const url = `${API_BASE_URL}/api/search?query=${encodeURIComponent(query)}&page=${page}`;
+    const response = await fetch(url, { headers: getAuthHeaders(), signal });
+    if (!response.ok) {
+      throw new Error(response.status >= 500 ? 'Search is unavailable right now' : 'Search failed');
+    }
+    return response.json() as Promise<FederatedSearchResponse>;
   },
 
   // Fast search - returns basic movie data quickly

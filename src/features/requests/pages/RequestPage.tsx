@@ -1,5 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { MovieSearch } from '../../movies/components/MovieSearch';
+import React, { useState, useRef, useCallback } from 'react';
 import { PendingApprovals } from '../../admin/components/PendingApprovals';
 import { ReadyForDownload } from '../../admin/components/ReadyForDownload';
 import { UserRequests } from '../../admin/components/UserRequests';
@@ -7,28 +6,23 @@ import { RecentlyAddedMovies, RecentlyAddedMoviesRef } from '../../movies/compon
 import { RecentlyAddedTVShows, RecentlyAddedTVShowsRef } from '../../tv-shows/components/RecentlyAddedTVShows';
 import { ContinueWatching, ContinueWatchingRef } from '../../movies/components/ContinueWatching';
 import { RequestStats } from '../../admin/components/RequestStats';
-import { SearchResultsRenderer, SearchResultsData } from '../../search/components/SearchResultsRenderer';
+import { PageSearchResults } from '../../search/unified/PageSearch';
+import { useDesktopSearch } from '../../search/unified/DesktopSearchContext';
 import { useSettings } from '../../../shared/contexts/SettingsContext';
 import { useSectionConfig } from '../../settings/hooks/useSectionConfig';
 import { StickyHeaderProvider, useStickyHeaderContext } from '../../../shared/contexts/StickyHeaderContext';
 import { StickyHeader } from '../../../shared/components/ui/StickyHeader';
 import { useRequests } from '../../../shared/contexts/RequestContext';
-import { useSearch } from '../../../shared/contexts/SearchContext';
-import { useHeaderSearch } from '../../../shared/contexts/HeaderSearchContext';
 import { useUserRequests } from '../../user/hooks/useUserRequests';
 import { useEpisodeRequests } from '../../tv-shows/hooks/useEpisodeRequests';
 import { useTVShowRequests } from '../../tv-shows/contexts/UnifiedTVShowContext';
 import { useAuth } from '../../authentication/AuthContext';
-import { useHeaderHeightDetailed } from '../../../shared/hooks/useHeaderHeight';
 import { List, Search, Download, Hourglass, PersonRaisedHand, MotionPlay } from '../../../shared/components/ui/icons';
 import { ArrowTrendingUpIcon as TrendingUp, PlayCircleIcon as PlayCircle, ChartBarIcon as BarChart3 } from '@heroicons/react/24/outline';
 import { useViewportDetection } from '../../../shared/hooks/useViewportDetection';
-import { CompactHeaderSearch } from '../../search/components/CompactHeaderSearch';
-import type { ExposedSearchState } from '../../search/components/MovieSearchContainer';
 
 interface CentralizedStickyHeadersProps {
-  searchResults?: SearchResultsData | null;
-  hasSearchResults: boolean;
+  searchResultCount: number | null;
   onRefreshRecentlyAddedMovies: () => Promise<void>;
   onRefreshRecentlyAddedTV: () => Promise<void>;
   onRefreshContinueWatching: () => Promise<void>;
@@ -38,8 +32,7 @@ interface CentralizedStickyHeadersProps {
 }
 
 const CentralizedStickyHeaders: React.FC<CentralizedStickyHeadersProps> = ({
-  searchResults,
-  hasSearchResults,
+  searchResultCount,
   onRefreshRecentlyAddedMovies,
   onRefreshRecentlyAddedTV,
   onRefreshContinueWatching,
@@ -250,7 +243,7 @@ const CentralizedStickyHeaders: React.FC<CentralizedStickyHeadersProps> = ({
       <StickyHeader
         icon={Search}
         title="Search Results"
-        countText={hasSearchResults && searchResults ? `${(searchResults.movies.length + searchResults.tvShows.length).toLocaleString()} results` : hasSearchResults ? "0 results" : undefined}
+        countText={searchResultCount !== null ? `${searchResultCount.toLocaleString()} results` : undefined}
         isSticky={activeSection === 'search-results'}
         shouldShow={activeSection === 'search-results'}
         headerRef={{ current: null }}
@@ -261,16 +254,11 @@ const CentralizedStickyHeaders: React.FC<CentralizedStickyHeadersProps> = ({
 };
 
 export const RequestPage: React.FC = () => {
-  const [hasSearchResults, setHasSearchResults] = useState(false);
-  const [isSearchSticky, setIsSearchSticky] = useState(false);
-  const [inlineSearchOpacity, setInlineSearchOpacity] = useState(1);
-  const [searchResults, setSearchResults] = useState<SearchResultsData | null>(null);
-  const [exposedSearchState, setExposedSearchState] = useState<ExposedSearchState | null>(null);
-  const searchContainerRef = useRef<HTMLDivElement>(null);
-  const { clearSearchRef } = useSearch();
-  const { setHeaderSearchContent, setSearchInHeader } = useHeaderSearch();
   const { isDesktop } = useViewportDetection();
-  const { baseHeaderHeight } = useHeaderHeightDetailed();
+  // The header's search field; results replace this page's content (desktop).
+  const search = useDesktopSearch();
+  const hasSearchResults = isDesktop && search.isActive;
+  const searchResultCount = hasSearchResults && search.phase.kind === 'results' ? search.filteredItems.length : null;
   const { isRecentlyAddedTVShowsEnabled, isRecentlyAddedEnabled, isContinueWatchingEnabled, isRequestStatsEnabled, loading: settingsLoading } = useSettings();
   const { sectionConfig, loading: sectionConfigLoading, getSectionOrder, isSectionEnabled, getSectionTitle } = useSectionConfig();
 
@@ -324,95 +312,12 @@ export const RequestPage: React.FC = () => {
   }, []);
 
 
-  const handleSearchStateChange = useCallback((hasResults: boolean) => {
-    setHasSearchResults(hasResults);
-  }, []);
-
-  const handleSearchResults = useCallback((results: SearchResultsData) => {
-    setSearchResults(results);
-  }, []);
-
-  const handleSearchStateExpose = useCallback((state: ExposedSearchState | null) => {
-    setExposedSearchState(state);
-  }, []);
-
-  // Scroll detection with fade effect for inline search controls
-  useEffect(() => {
-    const fadeZone = 60; // px before threshold where fade begins
-
-    const handleStickyScroll = () => {
-      if (!searchContainerRef.current) return;
-      const rect = searchContainerRef.current.getBoundingClientRect();
-      const shouldBeSticky = rect.top <= baseHeaderHeight;
-      setIsSearchSticky(shouldBeSticky);
-
-      // Fade inline search controls as they pass behind the header
-      if (window.scrollY < 10) {
-        setInlineSearchOpacity(1);
-      } else {
-        const distancePastHeader = baseHeaderHeight - rect.top;
-        if (distancePastHeader <= 0) {
-          setInlineSearchOpacity(1);
-        } else if (distancePastHeader < fadeZone) {
-          setInlineSearchOpacity(1 - distancePastHeader / fadeZone);
-        } else {
-          setInlineSearchOpacity(0);
-        }
-      }
-    };
-
-    let ticking = false;
-    const throttledStickyScroll = () => {
-      if (!ticking) {
-        requestAnimationFrame(() => {
-          handleStickyScroll();
-          ticking = false;
-        });
-        ticking = true;
-      }
-    };
-
-    window.addEventListener('scroll', throttledStickyScroll, { passive: true });
-    handleStickyScroll();
-
-    return () => {
-      window.removeEventListener('scroll', throttledStickyScroll);
-    };
-  }, [baseHeaderHeight]);
-
-  // Inject compact search controls into header when scrolled past
-  useEffect(() => {
-    if (!isDesktop) {
-      setSearchInHeader(false);
-      setHeaderSearchContent(null);
-      return;
-    }
-
-    if (isSearchSticky && exposedSearchState) {
-      setSearchInHeader(true);
-      setHeaderSearchContent(
-        <CompactHeaderSearch state={exposedSearchState} />
-      );
-    } else {
-      setSearchInHeader(false);
-    }
-  }, [isSearchSticky, isDesktop, exposedSearchState, setSearchInHeader, setHeaderSearchContent]);
-
-  // Clean up header content on unmount
-  useEffect(() => {
-    return () => {
-      setSearchInHeader(false);
-      setHeaderSearchContent(null);
-    };
-  }, [setSearchInHeader, setHeaderSearchContent]);
-
   return (
     <StickyHeaderProvider>
       <div className="min-h-screen pb-32 sm:pb-24">
         {/* Centralized Sticky Headers */}
         <CentralizedStickyHeaders
-          searchResults={searchResults}
-          hasSearchResults={hasSearchResults}
+          searchResultCount={searchResultCount}
           onRefreshRecentlyAddedMovies={handleRefreshRecentlyAddedMovies}
           onRefreshRecentlyAddedTV={handleRefreshRecentlyAddedTV}
           onRefreshContinueWatching={handleRefreshContinueWatching}
@@ -424,30 +329,13 @@ export const RequestPage: React.FC = () => {
         {/* Top spacer for fixed header */}
         <div className="w-full" style={{ paddingTop: 'calc(var(--app-header-offset) + 1rem)' }} />
 
-        {/* Search Container Reference Point */}
-        <div ref={searchContainerRef} className="relative">
-          {/* Inline Search Container - hidden on mobile/tablet where search is in drawer */}
-          <div
-            className="hidden lg:block relative bg-transparent"
-            style={{ opacity: inlineSearchOpacity, transition: 'opacity 150ms ease-out' }}
-          >
-            <div className="w-full px-4 sm:px-6 lg:px-8 pt-4 pb-2">
-              <MovieSearch
-                renderSearchOnly={true}
-                onSearchStateChange={handleSearchStateChange}
-                onSearchResults={handleSearchResults}
-                onClearSearchRef={clearSearchRef}
-                onSearchStateExpose={handleSearchStateExpose}
-              />
-            </div>
-          </div>
-
+        <div className="relative">
           {/* Content Section */}
           <div className={`w-full pl-4 sm:pl-6 lg:pl-8 ${hasSearchResults ? 'pr-4 sm:pr-6 lg:pr-8' : ''} lg:pt-6 min-h-screen`}>
             {/* Search Results - rendered outside fixed container */}
-            {hasSearchResults && searchResults && (
+            {hasSearchResults && (
               <div className="relative z-0">
-                <SearchResultsRenderer searchResults={searchResults} />
+                <PageSearchResults search={search} />
               </div>
             )}
             

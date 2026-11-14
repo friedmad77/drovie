@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
+import { useOpenSearch } from '../../search/unified/DesktopSearchContext';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '../../../shared/components/ui/Button';
 import { SkeletonLoader } from '../../../shared/components/ui/SkeletonLoader';
@@ -15,7 +16,6 @@ import { PlexPlayerModal, useStreamingEnabled } from '../../streaming';
 import { useRequests } from '../../../shared/contexts/RequestContext';
 import { useAuth } from '../../authentication/AuthContext';
 import { useSettings } from '../../../shared/contexts/SettingsContext';
-import { useUI } from '../../../shared/contexts/UIContext';
 import { useViewportDetection } from '../../../shared/hooks/useViewportDetection';
 import { api } from '../../../shared/utils/api';
 import apiClient from '../../../shared/utils/apiClient';
@@ -108,7 +108,6 @@ export const MovieDetailsContent: React.FC<MovieDetailsContentProps> = ({
   const { updateRequestStatus, fetchRequests } = useRequests();
   const { user } = useAuth();
   const { isRelatedMoviesEnabled, isTorrentSearchEnabled } = useSettings();
-  const { modals: { openSearchDrawer } } = useUI();
   const { navigateToPerson } = useDetailsNavigation();
   const { isOnWatchlist, addToWatchlist, removeFromWatchlist } = useWatchlist();
   const [isTogglingWatchlist, setIsTogglingWatchlist] = useState(false);
@@ -395,47 +394,12 @@ export const MovieDetailsContent: React.FC<MovieDetailsContentProps> = ({
     }
   };
 
-  const handlePersonSearch = (personName: string) => {
-    const searchState = {
-      query: personName,
-      searchField: 'person',
-      selectedGenres: [],
-      selectedJob: null,
-      selectedCompany: null,
-      selectedYear: '',
-      selectedRating: ''
-    };
+  // Director link: open search on the name; the People row leads with them.
+  const openSearch = useOpenSearch();
+  const handlePersonSearch = (personName: string) => openSearch({ query: personName });
 
-    try {
-      sessionStorage.setItem('movie-search-state', JSON.stringify(searchState));
-      sessionStorage.setItem('movie-search-type', 'person');
-    } catch (error) {
-      console.error('Failed to save search state:', error);
-    }
-
-    openSearchDrawer();
-  };
-
-  const handleCompanySearch = (companyName: string) => {
-    const searchState = {
-      query: companyName,
-      searchField: 'company',
-      selectedGenres: [],
-      selectedJob: null,
-      selectedCompany: null,
-      selectedYear: '',
-      selectedRating: ''
-    };
-
-    try {
-      sessionStorage.setItem('movie-search-state', JSON.stringify(searchState));
-      sessionStorage.setItem('movie-search-type', 'company');
-    } catch (error) {
-      console.error('Failed to save search state:', error);
-    }
-
-    openSearchDrawer();
-  };
+  // Studio link: open search scoped to that studio's movies.
+  const handleCompanySearch = (companyName: string) => openSearch({ studio: companyName });
 
   const handlePersonClick = useCallback((personId: number, personName: string) => {
     navigateToPerson({
