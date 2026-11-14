@@ -14,7 +14,7 @@ import { GraphQLContext } from '../context';
 import { pool } from '../../database/db';
 import { createServiceLogger } from '../../../utils/logger';
 import { sseManager } from '../../services/sseManager';
-import { releaseInFlightTransfers } from '../../../features/external-services/services/putioTransferRelease';
+import { releaseDeletedRequests } from '../../../features/acquisition';
 import { TMDB_GENRES } from '../../utils/tmdbGenres';
 
 const logger = createServiceLogger('GraphQL:Request');
@@ -1279,7 +1279,7 @@ export const requestMutationResolvers = {
       });
     }
 
-    await releaseInFlightTransfers(result.rows);
+    await releaseDeletedRequests(result.rows);
 
     logger.info(`Movie request ${requestId} deleted by admin ${context.user.username}`);
 
@@ -1593,7 +1593,7 @@ export const requestMutationResolvers = {
        RETURNING id, status, putio_transfer_id`,
       [showId, userId]
     );
-    await releaseInFlightTransfers(result.rows);
+    await releaseDeletedRequests(result.rows);
 
     logger.info(`TV show request ${args.id} deleted (${result.rowCount} episodes)`);
 
@@ -1643,7 +1643,7 @@ export const requestMutationResolvers = {
       'DELETE FROM requests WHERE id = $1 RETURNING status, putio_transfer_id',
       [requestId]
     );
-    await releaseInFlightTransfers(deleted.rows);
+    await releaseDeletedRequests(deleted.rows);
 
     logger.info(`TV episode request ${requestId} deleted`);
 

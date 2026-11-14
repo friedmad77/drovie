@@ -1,15 +1,12 @@
 import { Router, Request } from 'express';
 import { pool } from '../../../shared/database/db';
 import { authenticateToken, requireAdmin } from '../../../shared/middleware/auth';
-import settingsService from '../../admin/services/settingsService';
 import { getAvailabilityService } from '../../requests/services/availabilityService';
 import emailService from '../../admin/services/emailService';
 import pushNotificationService from '../../external-services/services/pushNotificationService';
 import { groupEpisodesBySeasonNumber } from '../../../shared/utils/tvShowTransformers';
 import { stampAvailableAtWhen } from '../../../shared/utils/requestSql';
-import { normalizeProgress } from '../../../shared/utils/progressNormalization';
-import putioService, { PutioTransferAlreadyExistsError } from '../../external-services/services/putioService';
-import { releaseInFlightTransfers } from '../../external-services/services/putioTransferRelease';
+import { getAcquisitionProvider, releaseDeletedRequests } from '../../acquisition';
 import { plexMissingSql } from '../../external-services/services/plexMissing';
 import { sseManager } from '../../../shared/services/sseManager';
 import { transferStateTracker } from '../../external-services/services/transferStateTracker';
@@ -1065,7 +1062,7 @@ router.delete('/episodes/:requestId', authenticateToken, async (req, res) => {
       WHERE id = $1
       RETURNING status, putio_transfer_id
     `, [requestId]);
-    await releaseInFlightTransfers(deleted.rows);
+    await releaseDeletedRequests(deleted.rows);
 
     res.json({
       message: 'Episode request deleted successfully',
@@ -1106,7 +1103,7 @@ router.delete('/:id', authenticateToken, async (req, res) => {
       WHERE show_id = $1 AND content_type = 'episode' AND user_id = $2
       RETURNING status, putio_transfer_id
     `, [id, user.id]);
-    await releaseInFlightTransfers(deleted.rows);
+    await releaseDeletedRequests(deleted.rows);
 
     res.json({
       message: 'TV show request deleted successfully',
@@ -1146,203 +1143,32 @@ router.post('/episodes/:requestId/download', authenticateToken, requireAdmin, as
     }
 
     try {
-      const transferUrl = magnetUri;
+      const provider = await getAcquisitionProvider('episode');
+      const started = await provider.startDownload({
+        requestId,
+        contentType: 'episode',
+        release: { url: magnetUri },
+      });
 
-      // Check if this is a Jackett URL and handle it specially
-      const jackettConfig = await settingsService.getJackettConfig();
-      const isJackettUrl = jackettConfig.url && magnetUri.startsWith(jackettConfig.url);
+      if (started.outcome === 'started') {
+        logger.info(`Started download for episode request ${requestId}: "${request.title}" (Transfer ID: ${started.transfer.id})`);
+      }
 
-      if (isJackettUrl) {
-        logger.info('Detected Jackett URL for episode, downloading torrent file first...');
-
-        // Download the torrent file from Jackett
-        const torrentResponse = await fetch(magnetUri, {
-          signal: AbortSignal.timeout(30000) // 30 second timeout
-        });
-
-        if (!torrentResponse.ok) {
-          throw new Error(`Failed to download torrent from Jackett: ${torrentResponse.status}`);
-        }
-
-        const torrentBuffer = Buffer.from(await torrentResponse.arrayBuffer());
-
-        // Use Put.io's file upload method instead of URL method
-        const transfer = await putioService.addTransferFromBuffer(torrentBuffer, `episode-${requestId}.torrent`);
-
-        // Update request status to 'acquiring' and save transfer info
-        // Guard against persisting a name that isn't a real string (this code
-        // path always has a real transfer object from addTransferFromBuffer).
-        const bufferTransferName = typeof transfer.name === 'string' && transfer.name.trim().length > 0
-          ? transfer.name
-          : null;
-        await pool.query(`
-          UPDATE requests
-          SET
-            status = 'acquiring',
-            putio_transfer_id = $2,
-            putio_transfer_status = $3,
-            putio_transfer_progress = $4,
-            putio_transfer_name = COALESCE($5, putio_transfer_name),
-            putio_transfer_added_at = CURRENT_TIMESTAMP
-          WHERE id = $1
-        `, [requestId, transfer.id, transfer.status, normalizeProgress(transfer.percent_done) || 0, bufferTransferName]);
-
-        logger.info(`Started download for episode request ${requestId}: "${request.title}" (Transfer ID: ${transfer.id})`);
-
-        // Broadcast SSE event for immediate UI update
+      // Broadcast SSE event for immediate UI update
+      if (started.progress) {
         sseManager.broadcast('transfer:progress', {
           requestId: requestId,
           title: request.title,
-          transferId: transfer.id,
-          status: transfer.status,
-          progress: normalizeProgress(transfer.percent_done) || 0,
-          completionProgress: null,
-          speed: transfer.down_speed || 0,
-          eta: null,
+          ...started.progress,
           timestamp: Date.now()
         });
-
-        return res.json({
-          message: 'Download started successfully',
-          transfer: {
-            id: transfer.id,
-            status: transfer.status,
-            progress: normalizeProgress(transfer.percent_done) || 0
-          }
-        });
       }
 
-      // For magnet links or other direct URLs, use the normal method
-      const transfer = await putioService.addTransfer(transferUrl);
-
-      // Update request status to 'acquiring' and save transfer info
-      const magnetTransferName = typeof transfer.name === 'string' && transfer.name.trim().length > 0
-        ? transfer.name
-        : null;
-      await pool.query(`
-        UPDATE requests
-        SET
-          status = 'acquiring',
-          putio_transfer_id = $2,
-          putio_transfer_status = $3,
-          putio_transfer_progress = $4,
-          putio_transfer_name = COALESCE($5, putio_transfer_name),
-          putio_transfer_added_at = CURRENT_TIMESTAMP
-        WHERE id = $1
-      `, [requestId, transfer.id, transfer.status, normalizeProgress(transfer.percent_done) || 0, magnetTransferName]);
-
-      logger.info(`Started download for episode request ${requestId}: "${request.title}" (Transfer ID: ${transfer.id})`);
-
-      // Broadcast SSE event for immediate UI update
-      sseManager.broadcast('transfer:progress', {
-        requestId: requestId,
-        title: request.title,
-        transferId: transfer.id,
-        status: transfer.status,
-        progress: normalizeProgress(transfer.percent_done) || 0,
-        completionProgress: null,
-        speed: transfer.down_speed || 0,
-        eta: null,
-        timestamp: Date.now()
-      });
-
-      res.json({
-        message: 'Download started successfully',
-        transfer: {
-          id: transfer.id,
-          status: transfer.status,
-          progress: normalizeProgress(transfer.percent_done) || 0
-        }
+      return res.json({
+        message: started.outcome === 'started' ? 'Download started successfully' : 'Download already in progress',
+        transfer: started.transfer
       });
     } catch (putioError) {
-      // Handle the case where transfer already exists
-      if (putioError instanceof PutioTransferAlreadyExistsError) {
-        logger.info(`Transfer already exists for episode request ${requestId}: "${request.title}" (Existing Transfer ID: ${putioError.existingTransferId})`);
-
-        // Get the existing transfer info
-        try {
-          const existingTransfer = await putioService.getTransfer(putioError.existingTransferId);
-          if (existingTransfer) {
-            // Update request status to 'acquiring' and save existing transfer info
-            const existingTransferName = typeof existingTransfer.name === 'string' && existingTransfer.name.trim().length > 0
-              ? existingTransfer.name
-              : null;
-            await pool.query(`
-              UPDATE requests
-              SET
-                status = 'acquiring',
-                putio_transfer_id = $2,
-                putio_transfer_status = $3,
-                putio_transfer_progress = $4,
-                putio_transfer_name = COALESCE($5, putio_transfer_name),
-                putio_transfer_added_at = CURRENT_TIMESTAMP
-              WHERE id = $1
-            `, [requestId, existingTransfer.id, existingTransfer.status, normalizeProgress(existingTransfer.percent_done) || 0, existingTransferName]);
-
-            // Broadcast SSE event for immediate UI update
-            sseManager.broadcast('transfer:progress', {
-              requestId: requestId,
-              title: request.title,
-              transferId: existingTransfer.id,
-              status: existingTransfer.status,
-              progress: normalizeProgress(existingTransfer.percent_done) || 0,
-              completionProgress: existingTransfer.completion_percent == null
-                ? null
-                : normalizeProgress(existingTransfer.completion_percent),
-              speed: existingTransfer.down_speed || 0,
-              eta: null,
-              timestamp: Date.now()
-            });
-
-            return res.json({
-              message: 'Download already in progress',
-              transfer: {
-                id: existingTransfer.id,
-                status: existingTransfer.status,
-                progress: normalizeProgress(existingTransfer.percent_done) || 0
-              }
-            });
-          }
-        } catch (transferError) {
-          logger.error('Error fetching existing transfer:', transferError);
-        }
-
-        // If we can't get the existing transfer, just mark as acquiring with the known ID.
-        // No transfer object is in scope here (getTransfer failed above), so there is no
-        // name to persist — pass null; COALESCE leaves any existing name untouched.
-        //
-        // putio_transfer_status MUST be reset here. A request that was available
-        // once and moved back to 'wanted' keeps putio_transfer_status = 'COMPLETED'
-        // (only the admin cancel route clears it), so without this the row lands as
-        // 'acquiring' + 'COMPLETED' — arm 2 of IN_FLIGHT_TRANSFER_PREDICATE selects
-        // it, the poller treats it as already-done, and the uncorrelated degraded arm
-        // of shouldFlipToAvailable flips it to 'available' on the very next tick while
-        // put.io is still at 3%.
-        //
-        // 'DOWNLOADING', not NULL: `putio_transfer_status NOT IN ('COMPLETED', ...)`
-        // evaluates to NULL for a NULL column, so a NULL here fails BOTH predicate
-        // arms and the row becomes invisible to the poller forever.
-        await pool.query(`
-          UPDATE requests
-          SET
-            status = 'acquiring',
-            putio_transfer_id = $2,
-            putio_transfer_status = 'DOWNLOADING',
-            putio_transfer_name = COALESCE($3, putio_transfer_name),
-            putio_transfer_added_at = CURRENT_TIMESTAMP
-          WHERE id = $1
-        `, [requestId, putioError.existingTransferId, null]);
-
-        return res.json({
-          message: 'Download already in progress',
-          transfer: {
-            id: putioError.existingTransferId,
-            status: 'DOWNLOADING',
-            progress: 0
-          }
-        });
-      }
-
       logger.error('Error starting put.io transfer for episode:', putioError);
       return res.status(500).json({
         error: 'Failed to start download',

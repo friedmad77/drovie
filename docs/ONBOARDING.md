@@ -2,7 +2,7 @@
 
 ## Overview
 
-This checklist ensures new developers can successfully set up and contribute to the Plex Request application. Follow each step sequentially for a smooth onboarding experience.
+This checklist ensures new developers can successfully set up and contribute to Drovie. Follow each step sequentially for a smooth onboarding experience.
 
 ## Prerequisites Checklist
 
@@ -32,7 +32,7 @@ This checklist ensures new developers can successfully set up and contribute to 
 ```bash
 # Clone repository
 git clone <repository-url>
-cd plex-request
+cd drovie
 
 # Verify project structure
 ls -la
@@ -103,7 +103,7 @@ npm run dev
 # Terminal 2: Frontend Development Server
 npm run dev
 # Should start on http://localhost:3000
-# Wait for "Local: http://localhost:3000/plex/" message
+# Wait for "Local: http://localhost:3000/" message
 ```
 
 ### 7. Verify Setup
@@ -344,4 +344,4 @@ docker-compose -f deployment/docker/docker-compose.local.yml up -d
 
 ---
 
-**Welcome to the Plex Request team! This checklist ensures you have everything needed to contribute effectively. Take your time with each step and don't hesitate to ask questions.**
+**Welcome to Drovie! This checklist ensures you have everything needed to contribute effectively. Take your time with each step and don't hesitate to ask questions.**

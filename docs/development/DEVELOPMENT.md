@@ -25,7 +25,7 @@ npm run dev             # Terminal 3: Start frontend
 ```
 
 ### 3. Access Your Application
-- **Frontend**: http://localhost:3000/plex/
+- **Frontend**: http://localhost:3000/
 - **Backend API**: http://localhost:3001
 - **Database**: localhost:5432
 
@@ -39,8 +39,8 @@ npm run dev             # Terminal 3: Start frontend
 ### Testing Changes
 1. Make your code changes
 2. Save files (auto-reload triggers)
-3. Test in browser at http://localhost:3000/plex/
-4. When ready, deploy with `./deploy-prod.sh`
+3. Test in browser at http://localhost:3000/
+4. To contribute the change, run the tests and open a pull request (see [CONTRIBUTING.md](../../CONTRIBUTING.md)). Running Drovie for real uses the published image, not a source build: see [Upgrading](../self-hosting/upgrading.md).
 
 ### Stopping Development
 ```bash

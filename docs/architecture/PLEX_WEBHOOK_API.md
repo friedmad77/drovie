@@ -28,7 +28,7 @@ x-webhook-key: your-api-key-here
 
 ### Getting Your API Key
 
-1. Log in to the Plex Request application as an admin
+1. Log in to Drovie as an admin
 2. Navigate to **Settings** → **Plex Server**
 3. Scroll to the **Webhook Configuration** section
 4. Click **Generate New API Key**

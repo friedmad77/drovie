@@ -2,7 +2,7 @@
 
 ## Overview
 
-The EventBus provides a centralized, type-safe event system for cross-component communication throughout the Plex Request application. It consolidates four previously separate event patterns into a single, consistent API.
+The EventBus provides a centralized, type-safe event system for cross-component communication throughout Drovie. It consolidates four previously separate event patterns into a single, consistent API.
 
 ## Architecture
 

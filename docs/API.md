@@ -1,4 +1,4 @@
-# plex-request API (client contract)
+# Drovie API (client contract)
 
 This document describes the REST API surface used by the web app and the PlexDrop tvOS client. The backend is the **source of truth**; when you change routes or response shapes, update this doc in the same PR.
 

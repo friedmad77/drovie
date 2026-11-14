@@ -13,13 +13,13 @@ Phase 3 of the Plex Sync optimization (PLX-116) adds real-time webhook support, 
 ## Prerequisites
 
 1. Plex Media Server with Plex Pass (webhooks require Plex Pass)
-2. Webhook feature enabled in your Plex Request application settings
+2. Webhook feature enabled in your Drovie settings
 3. Webhook API key configured
 4. Network access from Plex server to your application
 
 ## Setup Instructions
 
-### Step 1: Enable Webhooks in Plex Request App
+### Step 1: Enable Webhooks in Drovie
 
 1. Navigate to **Admin Settings → Plex Configuration**
 2. Scroll to **Webhook Settings** section

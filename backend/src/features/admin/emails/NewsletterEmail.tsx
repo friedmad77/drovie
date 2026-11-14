@@ -366,7 +366,7 @@ export function NewsletterEmail({
                           {/* @ts-expect-error bgcolor is a legacy HTML attribute for email compatibility */}
                           <td bgcolor={DARK_BG} style={{ padding: '40px 24px', textAlign: 'center', backgroundColor: DARK_BG }}>
                             <Img
-                              src={joinUrl(appUrl, 'static/images/logos/daves-plex-banner.png')}
+                              src={joinUrl(appUrl, 'static/images/logos/email-banner.png')}
                               alt="Plex Server"
                               style={{ maxHeight: '40px', margin: '0 auto 16px auto', display: 'block' }}
                             />
@@ -565,7 +565,7 @@ export function NewsletterEmail({
                           <td bgcolor={DARKER_BG} style={{ padding: '24px', textAlign: 'center', backgroundColor: DARKER_BG }}>
                             <Link href={appUrl}>
                               <Img
-                                src={joinUrl(appUrl, 'static/images/logos/daves-plex-banner.png')}
+                                src={joinUrl(appUrl, 'static/images/logos/email-banner.png')}
                                 alt="Plex Server"
                                 style={{ ...styles.footerLogo, opacity: 0.7 }}
                               />

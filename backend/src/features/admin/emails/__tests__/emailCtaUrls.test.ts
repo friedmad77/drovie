@@ -21,7 +21,7 @@ import { NewsletterEmail } from '../NewsletterEmail';
 import { joinUrl } from '../urls';
 
 const BASE = 'http://example.com/plex';
-const BANNER = `${BASE}/static/images/logos/daves-plex-banner.png`;
+const BANNER = `${BASE}/static/images/logos/email-banner.png`;
 
 type AnyProps = Record<string, unknown>;
 
@@ -49,7 +49,7 @@ describe('joinUrl', () => {
     expect(joinUrl(BASE, 'tv', 123)).toBe('http://example.com/plex/tv/123');
     expect(joinUrl(`${BASE}/`, 'tv', 123)).toBe('http://example.com/plex/tv/123');
     expect(joinUrl(`${BASE}//`, '/tv/', 123)).toBe('http://example.com/plex/tv/123');
-    expect(joinUrl(BASE, 'static/images/logos/daves-plex-banner.png')).toBe(BANNER);
+    expect(joinUrl(BASE, 'static/images/logos/email-banner.png')).toBe(BANNER);
   });
 
   it('returns the bare base when there is no path', () => {

@@ -237,7 +237,7 @@ export function RequestAckEmail({
               </Text>
               <Link href={appUrl}>
                 <Img
-                  src={joinUrl(appUrl, 'static/images/logos/daves-plex-banner.png')}
+                  src={joinUrl(appUrl, 'static/images/logos/email-banner.png')}
                   alt="Plex Server"
                   style={styles.footerLogo}
                 />
