@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useCallback, useMemo } from 'react';
 import { FeaturedMovies, FeaturedMoviesRef } from '../../movies/components/FeaturedMovies';
 import { FeaturedTVShows, FeaturedTVShowsRef } from '../../tv-shows/components/FeaturedTVShows';
 import { InTheatersMovies, InTheatersMoviesRef } from '../../movies/components/InTheatersMovies';
@@ -8,21 +8,16 @@ import { CuratedListsPromo } from '../../search/components/CuratedListsPromo';
 import { PinnedListSection, PinnedListSectionRef } from '../components/PinnedListSection';
 import { PopularPeopleSection, PopularPeopleSectionRef } from '../components/PopularPeopleSection';
 import { ForYouShelves } from '../../personalization/components/ForYouShelves';
-import { MovieSearch } from '../../movies/components/MovieSearch';
-import { SearchResultsRenderer, SearchResultsData } from '../../search/components/SearchResultsRenderer';
+import { PageSearchResults } from '../../search/unified/PageSearch';
+import { useDesktopSearch } from '../../search/unified/DesktopSearchContext';
 import { useSettings } from '../../../shared/contexts/SettingsContext';
 import { useSectionConfig } from '../../settings/hooks/useSectionConfig';
-import { useSearch } from '../../../shared/contexts/SearchContext';
-import { useHeaderSearch } from '../../../shared/contexts/HeaderSearchContext';
-import { useHeaderHeightDetailed } from '../../../shared/hooks/useHeaderHeight';
 import { StickyHeaderProvider, useStickyHeaderContext } from '../../../shared/contexts/StickyHeaderContext';
 import { StickyHeader } from '../../../shared/components/ui/StickyHeader';
 import { Film, LocalActivity, TvGen, List, Search, Pin, Users } from '../../../shared/components/ui/icons';
 import { ChartBarIcon as BarChart3 } from '@heroicons/react/24/outline';
 import { useViewportDetection } from '../../../shared/hooks/useViewportDetection';
 import { useUI } from '../../../shared/contexts/UIContext';
-import { CompactHeaderSearch as DiscoverCompactHeaderSearch } from '../../search/components/CompactHeaderSearch';
-import type { ExposedSearchState } from '../../search/components/MovieSearchContainer';
 
 /**
  * Discover Page - Shows discovery sections for browsing movies and TV shows
@@ -206,16 +201,10 @@ export const DiscoverPage: React.FC = () => {
   } = useSectionConfig();
 
   // Search state
-  const [hasSearchResults, setHasSearchResults] = useState(false);
-  const [isSearchSticky, setIsSearchSticky] = useState(false);
-  const [inlineSearchOpacity, setInlineSearchOpacity] = useState(1);
-  const [searchResults, setSearchResults] = useState<SearchResultsData | null>(null);
-  const [exposedSearchState, setExposedSearchState] = useState<ExposedSearchState | null>(null);
-  const searchContainerRef = useRef<HTMLDivElement>(null);
-  const { clearSearchRef } = useSearch();
-  const { setHeaderSearchContent, setSearchInHeader } = useHeaderSearch();
   const { isDesktop } = useViewportDetection();
-  const { baseHeaderHeight } = useHeaderHeightDetailed();
+  // The header's search field; results replace this page's content (desktop).
+  const search = useDesktopSearch();
+  const hasSearchResults = isDesktop && search.isActive;
 
   // Refs for component refresh methods
   const featuredMoviesRef = useRef<FeaturedMoviesRef>(null);
@@ -334,89 +323,6 @@ export const DiscoverPage: React.FC = () => {
     }
   }, []);
 
-  // Search handlers
-  const handleSearchStateChange = useCallback((hasResults: boolean) => {
-    setHasSearchResults(hasResults);
-  }, []);
-
-  const handleSearchResults = useCallback((results: SearchResultsData) => {
-    setSearchResults(results);
-  }, []);
-
-  const handleSearchStateExpose = useCallback((state: ExposedSearchState | null) => {
-    setExposedSearchState(state);
-  }, []);
-
-  // Scroll detection with fade effect for inline search controls
-  useEffect(() => {
-    const fadeZone = 60; // px before threshold where fade begins
-
-    const handleStickyScroll = () => {
-      if (!searchContainerRef.current) return;
-      const rect = searchContainerRef.current.getBoundingClientRect();
-      const isBehind = rect.top <= baseHeaderHeight;
-      setIsSearchSticky(isBehind);
-
-      // Fade inline search controls as they pass behind the header
-      if (window.scrollY < 10) {
-        setInlineSearchOpacity(1);
-      } else {
-        const distancePastHeader = baseHeaderHeight - rect.top;
-        if (distancePastHeader <= 0) {
-          setInlineSearchOpacity(1);
-        } else if (distancePastHeader < fadeZone) {
-          setInlineSearchOpacity(1 - distancePastHeader / fadeZone);
-        } else {
-          setInlineSearchOpacity(0);
-        }
-      }
-    };
-
-    let ticking = false;
-    const throttledStickyScroll = () => {
-      if (!ticking) {
-        requestAnimationFrame(() => {
-          handleStickyScroll();
-          ticking = false;
-        });
-        ticking = true;
-      }
-    };
-
-    window.addEventListener('scroll', throttledStickyScroll, { passive: true });
-    handleStickyScroll();
-
-    return () => {
-      window.removeEventListener('scroll', throttledStickyScroll);
-    };
-  }, [baseHeaderHeight]);
-
-  // Inject compact search controls into header when scrolled past
-  useEffect(() => {
-    if (!isDesktop) {
-      setSearchInHeader(false);
-      setHeaderSearchContent(null);
-      return;
-    }
-
-    if (isSearchSticky && exposedSearchState) {
-      setSearchInHeader(true);
-      setHeaderSearchContent(
-        <DiscoverCompactHeaderSearch state={exposedSearchState} />
-      );
-    } else {
-      setSearchInHeader(false);
-    }
-  }, [isSearchSticky, isDesktop, exposedSearchState, setSearchInHeader, setHeaderSearchContent]);
-
-  // Clean up header content on unmount
-  useEffect(() => {
-    return () => {
-      setSearchInHeader(false);
-      setHeaderSearchContent(null);
-    };
-  }, [setSearchInHeader, setHeaderSearchContent]);
-
   // Define base discover page sections (non-pinned)
   const baseDiscoverSections = useMemo(
     () => ['for-you', 'featured-movies', 'featured-tv', 'popular-people', 'in-theaters', 'streaming-movies', 'streaming-tv', 'curated-lists-promo'],
@@ -479,30 +385,13 @@ export const DiscoverPage: React.FC = () => {
         {/* Top spacer for fixed header */}
         <div className="w-full" style={{ paddingTop: 'calc(var(--app-header-offset) + 1rem)' }} />
 
-        {/* Search Container Reference Point */}
-        <div ref={searchContainerRef} className="relative">
-          {/* Inline Search Container - hidden on mobile/tablet where search is in drawer */}
-          <div
-            className="hidden lg:block relative bg-transparent"
-            style={{ opacity: inlineSearchOpacity, transition: 'opacity 150ms ease-out' }}
-          >
-            <div className="w-full px-4 sm:px-6 lg:px-8 pt-4 pb-2">
-              <MovieSearch
-                renderSearchOnly={true}
-                onSearchStateChange={handleSearchStateChange}
-                onSearchResults={handleSearchResults}
-                onClearSearchRef={clearSearchRef}
-                onSearchStateExpose={handleSearchStateExpose}
-              />
-            </div>
-          </div>
-
+        <div className="relative">
           {/* Content Section */}
           <div className={`w-full pl-4 sm:pl-6 lg:pl-8 ${hasSearchResults ? 'pr-4 sm:pr-6 lg:pr-8' : ''} lg:pt-6 min-h-screen`}>
             {/* Search Results */}
-            {hasSearchResults && searchResults && (
+            {hasSearchResults && (
               <div className="relative z-0">
-                <SearchResultsRenderer searchResults={searchResults} />
+                <PageSearchResults search={search} />
               </div>
             )}
 

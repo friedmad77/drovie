@@ -7,48 +7,24 @@ import { useBreadcrumbs } from '../../contexts/BreadcrumbContext';
 import { useViewportDetection } from '../../hooks/useViewportDetection';
 import { useSafeAreaInsets } from '../../hooks/useSafeAreaInsets';
 import { useDetailsDrawer, createEntryId, DrawerNavigationEntry } from '../../contexts/DetailsDrawerContext';
-import { MovieSearchContainer, ExposedSearchState } from '../../../features/search/components/MovieSearchContainer';
-import { CompactHeaderSearch } from '../../../features/search/components/CompactHeaderSearch';
-import { MobileMovieCard } from '../ui/MobileMovieCard';
-import { TVShowCard } from '../../../features/tv-shows/components/TVShowCard';
-import { PersonSearchCard } from '../../../features/search/components/PersonSearchCard';
-import { PlexPlayerModal } from '../../../features/streaming/components/PlexPlayerModal';
 import { DrawerNavigationStack } from './DrawerNavigationStack';
-import { useRequests } from '../../contexts/RequestContext';
 import { Movie, TVShow, PersonSearchResult } from '../../types';
+import { useUnifiedSearch, takeSearchHandoff } from '../../../features/search/unified/useUnifiedSearch';
+import { UnifiedSearchInput } from '../../../features/search/unified/UnifiedSearchInput';
+import { UnifiedSearchResults } from '../../../features/search/unified/UnifiedSearchResults';
+import { personSlug } from '../../../features/search/unified/mapping';
 
 type SearchDrawerMode = 'search' | 'details';
-
-interface SearchResultsData {
-  movies: Movie[];
-  tvShows: TVShow[];
-  people: PersonSearchResult[];
-  loading: boolean;
-  error: string | null;
-  loadingMore: boolean;
-  totalResults: number;
-  hasSearched: boolean;
-  searchQuery?: string;
-  searchField: 'movie' | 'person' | 'company' | 'tv';
-  handleCardClick: (movie: Movie) => void;
-  handleTVShowClick: (tvShow: TVShow) => void;
-  handlePersonClick: (person: PersonSearchResult) => void;
-}
 
 export const SearchDrawer: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { state, modals: { closeSearchDrawer } } = useUI();
-  const { requests, addRequestWithAvailability, deleteRequest } = useRequests();
-  const { modals: { openProcessingModal, updateProcessingModal } } = useUI();
   const { addBreadcrumb } = useBreadcrumbs();
 
   const [isDrawerAnimating, setIsDrawerAnimating] = useState(false);
-  const [searchResults, setSearchResults] = useState<SearchResultsData | null>(null);
-  const [exposedSearchState, setExposedSearchState] = useState<ExposedSearchState | null>(null);
-  const [playerTVShow, setPlayerTVShow] = useState<TVShow | null>(null);
-  const clearSearchRef = useRef<() => void>(() => {});
-  const focusSearchRef = useRef<() => void>(() => {});
+  const search = useUnifiedSearch();
+  const { setQuery: setSearchQuery, searchStudio, clear: clearSearch } = search;
   const compactInputRef = useRef<HTMLInputElement>(null);
   const drawerPanelRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -101,12 +77,7 @@ export const SearchDrawer: React.FC = () => {
   }, []);
 
   const tryFocusSearch = useCallback(() => {
-    // Focus the compact header search input (preferred) or fallback to MovieSearchContainer's input
-    if (compactInputRef.current) {
-      compactInputRef.current.focus({ preventScroll: true });
-    } else {
-      focusSearchRef.current?.();
-    }
+    compactInputRef.current?.focus({ preventScroll: true });
   }, []);
 
   // Handle drawer open animation and check if we should clear results
@@ -123,12 +94,14 @@ export const SearchDrawer: React.FC = () => {
       const shouldClear = sessionStorage.getItem('clear-search-drawer');
       if (shouldClear === 'true') {
         sessionStorage.removeItem('clear-search-drawer');
-        setSearchResults(null);
-        // Clear the search input via ref
-        if (clearSearchRef.current) {
-          clearSearchRef.current();
-        }
+        clearSearch();
       }
+
+      // A detail page can open search on a name (director, creator) or on a
+      // studio's movies.
+      const handoff = takeSearchHandoff();
+      if (handoff && 'studio' in handoff) searchStudio(handoff.studio);
+      else if (handoff) setSearchQuery(handoff.query);
 
       // Trigger animation after mount (non-iOS). On iOS, we flip visible immediately
       // so focus can happen as part of the same user gesture that opened the drawer.
@@ -140,7 +113,7 @@ export const SearchDrawer: React.FC = () => {
         });
       }
     }
-  }, [isIOS, isOpen]);
+  }, [isIOS, isOpen, clearSearch, searchStudio, setSearchQuery]);
 
   // iOS Safari: focus must be extremely "close" to the user tap.
   // We also skip the initial slide animation to make the input visible immediately.
@@ -157,16 +130,7 @@ export const SearchDrawer: React.FC = () => {
     // Scroll lock cleanup happens in useLayoutEffect when isOpen changes
     setTimeout(() => {
       // Clear search state so drawer is fresh when reopened
-      setSearchResults(null);
-      clearSearchRef.current?.();
-      // Also clear sessionStorage directly - the component may unmount before its
-      // state persistence effect can save the cleared state
-      try {
-        sessionStorage.removeItem('movie-search-state');
-        sessionStorage.removeItem('movie-search-type');
-      } catch {
-        // Ignore sessionStorage errors
-      }
+      clearSearch();
       // Reset to search mode if in details mode
       if (mode === 'details') {
         // Save origin path before closing context (which clears it)
@@ -180,7 +144,7 @@ export const SearchDrawer: React.FC = () => {
       }
       closeSearchDrawer();
     }, 300);
-  }, [closeSearchDrawer, mode, closeDetailsContext, navigate, detailsState.originPath]);
+  }, [closeSearchDrawer, mode, closeDetailsContext, navigate, detailsState.originPath, clearSearch]);
 
   const getBackdropOpacity = () => {
     if (!isDrawerAnimating) return 0;
@@ -389,11 +353,6 @@ export const SearchDrawer: React.FC = () => {
     }
   }, [mode]);
 
-  // Handle search results
-  const handleSearchResults = useCallback((results: SearchResultsData) => {
-    setSearchResults(results);
-  }, []);
-
   // Handle movie click - on mobile/tablet show inline, on desktop navigate
   const handleMovieClick = useCallback((movie: Movie) => {
     // Blur active element to dismiss iOS keyboard
@@ -509,11 +468,7 @@ export const SearchDrawer: React.FC = () => {
     // Blur active element to dismiss iOS keyboard
     (document.activeElement as HTMLElement)?.blur?.();
 
-    // Generate slug for URL
-    const slug = person.name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)/g, '');
+    const slug = personSlug(person.name);
 
     if (!isDesktop) {
       // Mobile/tablet: Show details inline with slide animation
@@ -583,152 +538,6 @@ export const SearchDrawer: React.FC = () => {
       navigateBack();
     }
   }, [isDetailsAtRoot, closeDetailsContext, navigateBack, navigate, location.pathname]);
-
-  // Handle request movie
-  const handleRequestMovie = useCallback(async (movie: Movie) => {
-    openProcessingModal(
-      movie.title,
-      movie.poster_path && movie.poster_path !== 'undefined' ? movie.poster_path : undefined
-    );
-    updateProcessingModal({
-      steps: [
-        { id: 'create', label: 'Creating request...', status: 'pending' },
-        { id: 'availability', label: 'Checking torrent availability...', status: 'pending' }
-      ],
-      torrentAvailability: undefined,
-      isComplete: false
-    });
-
-    try {
-      await addRequestWithAvailability(
-        movie,
-        undefined,
-        (step: string, data?: unknown) => {
-          if (step === 'creating') {
-            updateProcessingModal({
-              steps: [
-                { id: 'create', label: 'Creating request...', status: 'processing' },
-                { id: 'availability', label: 'Checking torrent availability...', status: 'pending' }
-              ]
-            });
-          } else if (step === 'checking-availability') {
-            updateProcessingModal({
-              steps: [
-                { id: 'create', label: 'Creating request...', status: 'completed' },
-                { id: 'availability', label: 'Checking torrent availability...', status: 'processing' }
-              ]
-            });
-          } else if (step === 'completed') {
-            const result = data as { count?: number; healthScore?: number; bestQuality?: string | null; bestSeeders?: number };
-            const torrentResult = result ? {
-              count: result.count || 0,
-              healthScore: result.healthScore || 0,
-              bestQuality: result.bestQuality || null,
-              bestSeeders: result.bestSeeders || 0
-            } : undefined;
-
-            updateProcessingModal({
-              steps: [
-                { id: 'create', label: 'Creating request...', status: 'completed' },
-                { id: 'availability', label: 'Checking torrent availability...', status: 'completed' }
-              ],
-              torrentAvailability: torrentResult,
-              isComplete: true
-            });
-          }
-        }
-      );
-    } catch (error) {
-      console.error('Failed to request movie:', error);
-      updateProcessingModal({
-        steps: [
-          { id: 'create', label: 'Creating request...', status: 'error', errorMessage: 'Request failed' },
-          { id: 'availability', label: 'Checking torrent availability...', status: 'pending' }
-        ],
-        isComplete: true
-      });
-    }
-  }, [addRequestWithAvailability, openProcessingModal, updateProcessingModal]);
-
-  // Handle cancel request
-  const handleCancelRequest = useCallback(async (movie: Movie) => {
-    try {
-      const movieRequest = requests.find(request =>
-        request.movie.id === movie.id && request.status !== 'rejected'
-      );
-      if (movieRequest) {
-        await deleteRequest(movieRequest.id);
-      }
-    } catch (error) {
-      console.error('Failed to cancel request:', error);
-    }
-  }, [deleteRequest, requests]);
-
-  const handlePlayClick = useCallback((tvShow: TVShow) => {
-    if (tvShow.plexRatingKey) {
-      setPlayerTVShow(tvShow);
-    }
-  }, []);
-
-  const handlePlayerClose = useCallback(() => {
-    setPlayerTVShow(null);
-  }, []);
-
-  // Sort movies based on MovieSearchContainer's exposed sort state
-  const sortedMovies = useMemo(() => {
-    if (!searchResults?.movies) return [];
-    const movies = [...searchResults.movies];
-    const sortBy = exposedSearchState?.sortBy || 'popularity';
-    const sortOrder = exposedSearchState?.sortOrder || 'desc';
-    const dir = sortOrder === 'asc' ? 1 : -1;
-
-    return movies.sort((a, b) => {
-      switch (sortBy) {
-        case 'popularity':
-          return dir * ((a.popularity || 0) - (b.popularity || 0));
-        case 'vote_average':
-          return dir * ((a.vote_average || 0) - (b.vote_average || 0));
-        case 'release_date': {
-          const dateA = a.release_date ? new Date(a.release_date).getTime() : 0;
-          const dateB = b.release_date ? new Date(b.release_date).getTime() : 0;
-          return dir * (dateA - dateB);
-        }
-        case 'rotten_tomatoes':
-          return dir * ((a.rotten_tomatoes?.critics_score ?? -1) - (b.rotten_tomatoes?.critics_score ?? -1));
-        case 'title':
-          return dir * (a.title || '').localeCompare(b.title || '');
-        default:
-          return 0;
-      }
-    });
-  }, [searchResults?.movies, exposedSearchState?.sortBy, exposedSearchState?.sortOrder]);
-
-  // Sort TV shows based on MovieSearchContainer's exposed sort state
-  const sortedTVShows = useMemo(() => {
-    if (!searchResults?.tvShows) return [];
-    const shows = [...searchResults.tvShows];
-    const sortBy = exposedSearchState?.sortBy || 'popularity';
-    const sortOrder = exposedSearchState?.sortOrder || 'desc';
-    const dir = sortOrder === 'asc' ? 1 : -1;
-
-    return shows.sort((a, b) => {
-      switch (sortBy) {
-        case 'popularity':
-          return dir * ((a.popularity || 0) - (b.popularity || 0));
-        case 'vote_average':
-          return dir * ((a.vote_average || 0) - (b.vote_average || 0));
-        case 'release_date': {
-          const dateA = a.first_air_date ? new Date(a.first_air_date).getTime() : 0;
-          const dateB = b.first_air_date ? new Date(b.first_air_date).getTime() : 0;
-          return dir * (dateA - dateB);
-        }
-        case 'title':
-          return dir * (a.name || '').localeCompare(b.name || '');
-        default:
-          return 0;
-      }
-    });
-  }, [searchResults?.tvShows, exposedSearchState?.sortBy, exposedSearchState?.sortOrder]);
 
   if (!isOpen) {
     return null;
@@ -866,136 +675,27 @@ export const SearchDrawer: React.FC = () => {
               mode === 'details' ? '-translate-x-full' : 'translate-x-0'
             }`}
           >
-            {/* Hidden MovieSearchContainer - runs search logic/hooks only */}
-            <div className="hidden">
-              <MovieSearchContainer
-                renderSearchOnly={true}
-                hideFilters={true}
-                onSearchResults={handleSearchResults}
-                onClearSearchRef={clearSearchRef}
-                onFocusSearchRef={focusSearchRef}
-                onSearchStateExpose={setExposedSearchState}
-              />
+            <div className="px-4 pt-3 pb-2">
+              <UnifiedSearchInput search={search} inputRef={compactInputRef} />
             </div>
-
-            {/* Compact search controls */}
-            {exposedSearchState && (
-              <div className="px-4 pt-3 pb-2">
-                <CompactHeaderSearch
-                  state={exposedSearchState}
-                  inputRef={compactInputRef}
-                  hideSortAndFilters
-                  useDrawerForMore
-                />
-              </div>
-            )}
 
             {/* Search Results */}
             <div
               ref={scrollContainerRef}
-              className="flex-1 overflow-y-auto px-4 py-4"
+              className="flex-1 overflow-y-auto py-3"
               style={{
                 // iOS Safari: Enable momentum scrolling
                 WebkitOverflowScrolling: 'touch',
               }}
             >
-              {searchResults?.loading && (
-                <div className="flex items-center justify-center py-12">
-                  <div className="text-center">
-                    <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-plex-orange mx-auto mb-3"></div>
-                    <p className="text-gray-400 text-sm">Searching...</p>
-                  </div>
-                </div>
-              )}
-
-              {searchResults?.error && !searchResults.loading && (
-                <div className="text-center py-8">
-                  <div className="bg-red-900/50 border border-red-600 rounded-lg p-4">
-                    <p className="text-red-300 font-medium">Search Error</p>
-                    <p className="text-red-200 text-sm mt-1">{searchResults.error}</p>
-                  </div>
-                </div>
-              )}
-
-              {!searchResults?.loading && !searchResults?.error && searchResults?.hasSearched &&
-               searchResults.movies.length === 0 && searchResults.tvShows.length === 0 && searchResults.people.length === 0 && (
-                <div className="text-center py-12">
-                  <p className="text-gray-300">No results found</p>
-                  <p className="text-gray-400 text-sm mt-1">Try a different search term</p>
-                </div>
-              )}
-
-              {/* Movie Results */}
-              {!searchResults?.loading && !searchResults?.error && searchResults && sortedMovies.length > 0 && (
-                <div className="space-y-3">
-                  <div className="flex items-center space-x-2">
-                    <h3 className="text-sm font-medium text-gray-400 uppercase tracking-wider">Movies</h3>
-                    <span className="text-xs text-gray-500">{sortedMovies.length}</span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-3">
-                    {sortedMovies.map((movie) => (
-                      <MobileMovieCard
-                        key={movie.id}
-                        movie={movie}
-                        onClick={() => handleMovieClick(movie)}
-                        onRequestMovie={() => handleRequestMovie(movie)}
-                        onCancelRequest={() => handleCancelRequest(movie)}
-                        hideRequestButton={true}
-                      />
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* TV Show Results */}
-              {!searchResults?.loading && !searchResults?.error && searchResults && sortedTVShows.length > 0 && (
-                <div className={`space-y-3 ${sortedMovies.length > 0 ? 'mt-6' : ''}`}>
-                  <div className="flex items-center space-x-2">
-                    <h3 className="text-sm font-medium text-gray-400 uppercase tracking-wider">TV Shows</h3>
-                    <span className="text-xs text-gray-500">{sortedTVShows.length}</span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-3">
-                    {sortedTVShows.map((tvShow) => (
-                      <TVShowCard
-                        key={tvShow.id}
-                        tvShow={tvShow}
-                        onClick={() => handleTVShowClick(tvShow)}
-                        showStatusBadgeOnPoster={true}
-                        hideCardActionsMenu={true}
-                        showPlayButton={true}
-                        onPlayClick={handlePlayClick}
-                      />
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* People Results */}
-              {!searchResults?.loading && !searchResults?.error && searchResults && searchResults.people.length > 0 && (
-                <div className={`space-y-3 ${sortedMovies.length > 0 || sortedTVShows.length > 0 ? 'mt-6' : ''}`}>
-                  <div className="flex items-center space-x-2">
-                    <h3 className="text-sm font-medium text-gray-400 uppercase tracking-wider">People</h3>
-                    <span className="text-xs text-gray-500">{searchResults.people.length}</span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-3">
-                    {searchResults.people.map((person) => (
-                      <PersonSearchCard
-                        key={person.id}
-                        person={person}
-                        onClick={() => handlePersonClick(person)}
-                      />
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Initial state - no search yet */}
-              {!searchResults?.hasSearched && !searchResults?.loading && (
-                <div className="text-center py-12">
-                  <p className="text-gray-400">Search for movies, TV shows, and people</p>
-                  <p className="text-gray-500 text-sm mt-1">Type in the search box above to find content</p>
-                </div>
-              )}
+              <UnifiedSearchResults
+                search={search}
+                layout="list"
+                gutterClass="px-4"
+                onSelectMovie={handleMovieClick}
+                onSelectShow={handleTVShowClick}
+                onSelectPerson={handlePersonClick}
+              />
             </div>
           </div>
 
@@ -1022,17 +722,6 @@ export const SearchDrawer: React.FC = () => {
         {/* Bottom safe area - only in search mode; details mode handled by DrawerNavigationStack */}
         {mode === 'search' && <div style={bottomHeightStyle} />}
       </div>
-
-      {/* Plex Player Modal for TV Shows */}
-      {playerTVShow && playerTVShow.plexRatingKey && (
-        <PlexPlayerModal
-          isOpen={true}
-          onClose={handlePlayerClose}
-          ratingKey={playerTVShow.plexRatingKey}
-          title={playerTVShow.name}
-          year={playerTVShow.first_air_date ? new Date(playerTVShow.first_air_date).getFullYear() : undefined}
-        />
-      )}
 
     </div>,
     document.body
