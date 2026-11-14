@@ -1,6 +1,6 @@
-# Plex Request
+# Drovie
 
-Plex Request is a full-stack movie and TV request platform that combines a modern React UI with an Express + PostgreSQL backend. It helps users discover content, submit requests, and track availability on a Plex server, while giving admins the tools to manage requests, automate updates, and monitor the system.
+Drovie is a full-stack movie and TV request platform that combines a modern React UI with an Express + PostgreSQL backend. It helps users discover content, submit requests, and track availability on a Plex server, while giving admins the tools to manage requests, automate updates, and monitor the system.
 
 The web app is served at `/` by default; set `VITE_BASE_PATH` at build time for a sub-path.
 
