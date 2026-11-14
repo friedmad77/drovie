@@ -8,12 +8,28 @@ import { navItems, getActiveTab } from '../../config/navigation';
 import { useReadyForDownloadBadgeCount } from '../../hooks/useReadyForDownloadBadgeCount';
 import { useSetupReminders } from '../../hooks/useSetupReminders';
 import { ReminderDot } from '../ui/ReminderDot';
+import {
+  SIDEBAR_WIDTH_DEFAULT,
+  SIDEBAR_WIDTH_MAX,
+  SIDEBAR_WIDTH_MIN,
+  SIDEBAR_WIDTH_STEP,
+  sidebarDragResult,
+} from '../../utils/sidebarWidth';
 
 export const SideNavigation: React.FC = React.memo(() => {
   const location = useLocation();
   const { isDesktop } = useViewportDetection();
   const { isCuratedListsEnabled } = useSettings();
-  const { isExpanded, isHoverExpanded, setIsHoverExpanded } = useSideNavigation();
+  const {
+    isExpanded,
+    setIsExpanded,
+    isHoverExpanded,
+    setIsHoverExpanded,
+    expandedWidth,
+    setExpandedWidth,
+    isResizing,
+    setIsResizing,
+  } = useSideNavigation();
   const { user } = useAuth();
   const isAdmin = user?.isAdmin ?? false;
   const readyForDownloadCount = useReadyForDownloadBadgeCount();
@@ -80,15 +96,88 @@ export const SideNavigation: React.FC = React.memo(() => {
     setIsHoverExpanded(false);
   };
 
+  // Drag the right edge to resize. Pointer capture keeps the drag on the handle even when the
+  // pointer leaves it, so the nav's hover handlers don't fire mid-drag. Dragged well past the
+  // minimum, the sidebar collapses to icons and keeps its width for when it reopens.
+  const handleResizeStart = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const handle = event.currentTarget;
+    handle.setPointerCapture(event.pointerId);
+    setIsResizing(true);
+    // A resize cursor everywhere and no text selection while dragging, and no width
+    // transitions anywhere, so the page follows the pointer exactly.
+    document.body.classList.add('sidebar-resizing');
+    let collapse = false;
+    const startWidth = expandedWidth;
+
+    const onMove = (e: PointerEvent) => {
+      const result = sidebarDragResult(e.clientX);
+      collapse = result.collapse;
+      if (!result.collapse) setExpandedWidth(result.width);
+    };
+    const onUp = () => {
+      handle.removeEventListener('pointermove', onMove);
+      handle.removeEventListener('pointerup', onUp);
+      handle.removeEventListener('pointercancel', onUp);
+      document.body.classList.remove('sidebar-resizing');
+      setIsResizing(false);
+      if (collapse) {
+        // Reopening brings back the width it had before this drag, not the minimum it passed.
+        setExpandedWidth(startWidth);
+        setIsExpanded(false);
+      }
+    };
+    handle.addEventListener('pointermove', onMove);
+    handle.addEventListener('pointerup', onUp);
+    handle.addEventListener('pointercancel', onUp);
+  };
+
+  const handleResizeKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const delta =
+      event.key === 'ArrowLeft' ? -SIDEBAR_WIDTH_STEP : event.key === 'ArrowRight' ? SIDEBAR_WIDTH_STEP : 0;
+    if (delta === 0) return;
+    event.preventDefault();
+    setExpandedWidth(expandedWidth + delta);
+  };
+
   return (
     <nav
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
-      className={`fixed left-0 top-0 h-full z-[150] transition-all duration-300 ease-in-out bg-plex-dark/80 supports-[backdrop-filter]:bg-plex-dark/60 backdrop-blur-xl border-r border-white/10 shadow-lg shadow-black/20 flex flex-col ${
-        isActuallyExpanded ? 'w-64' : 'w-[72px]'
-      }`}
-      style={{ paddingTop: 'var(--app-header-offset)' }} // banner+header chrome
+      className={`fixed left-0 top-0 h-full z-[150] ${
+        isResizing ? '' : 'transition-all duration-300 ease-in-out'
+      } bg-plex-dark/80 supports-[backdrop-filter]:bg-plex-dark/60 backdrop-blur-xl border-r border-white/10 shadow-lg shadow-black/20 flex flex-col`}
+      style={{
+        paddingTop: 'var(--app-header-offset)', // banner+header chrome
+        width: isActuallyExpanded ? expandedWidth : 72,
+      }}
     >
+      {/* The right border is a resize handle while the sidebar is pinned open: drag it, or focus
+          it and use the arrow keys. Double-click resets the default width. */}
+      {isExpanded && (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize sidebar"
+          aria-valuemin={SIDEBAR_WIDTH_MIN}
+          aria-valuemax={SIDEBAR_WIDTH_MAX}
+          aria-valuenow={expandedWidth}
+          tabIndex={0}
+          title="Drag to resize. Double-click to reset."
+          onPointerDown={handleResizeStart}
+          onKeyDown={handleResizeKey}
+          onDoubleClick={() => setExpandedWidth(SIDEBAR_WIDTH_DEFAULT)}
+          className="group absolute inset-y-0 -right-1.5 z-20 w-3 cursor-col-resize touch-none outline-none"
+        >
+          <div
+            aria-hidden
+            className={`absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-plex-orange/70 transition-opacity duration-150 ${
+              isResizing ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
+            }`}
+          />
+        </div>
+      )}
       {/* Navigation Items - Always visible at top */}
       <div className="flex-shrink-0 pt-4 relative z-10">
         {visibleNavItems.map((item) => {
@@ -137,7 +226,7 @@ export const SideNavigation: React.FC = React.memo(() => {
                 isActuallyExpanded ? 'opacity-100' : 'opacity-0 pointer-events-none'
               }`}>
                 <span
-                  className={`ml-3 font-medium relative z-10 whitespace-nowrap ${
+                  className={`ml-3 text-sm font-medium relative z-10 whitespace-nowrap ${
                     isActive
                       ? 'text-plex-orange'
                       : ''

@@ -658,3 +658,12 @@ body.login-page-active {
     gap: 0.5rem;
   }
 }
+
+/* While the desktop sidebar's edge is dragged (SideNavigation.tsx): a resize cursor everywhere,
+   no text selection, and no transitions, so the sidebar and the page follow the pointer exactly. */
+body.sidebar-resizing,
+body.sidebar-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+  transition: none !important;
+}
