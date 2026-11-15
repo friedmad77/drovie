@@ -16,7 +16,7 @@ interface Props {
   data: TasteProfileResponse | null;
   loading: boolean;
   error: string | null;
-  /** Heading shown above the page (e.g. "Your Taste Profile" or admin variant). */
+  /** Heading shown above the page (e.g. "Your Taste Profile" or admin variant). Empty hides it (the page supplies its own). */
   title: string;
   /** Optional subheading (e.g. "Built from N signals over X months"). */
   subtitle?: string;
@@ -164,13 +164,17 @@ const Header: React.FC<{ title: string; subtitle?: string; action?: React.ReactN
   action,
 }) => (
   <div className="space-y-1">
-    <div className="flex items-center justify-between gap-3 flex-wrap">
-      <div className="flex items-center gap-3">
-        <Sparkles className="h-6 w-6 text-plex-orange" />
-        <h1 className="text-2xl font-bold text-white">{title}</h1>
+    {(title || action) && (
+      <div className={`flex items-center gap-3 flex-wrap ${title ? 'justify-between' : 'justify-end'}`}>
+        {title && (
+          <div className="flex items-center gap-3">
+            <Sparkles className="h-6 w-6 text-plex-orange" />
+            <h1 className="text-2xl font-bold text-white">{title}</h1>
+          </div>
+        )}
+        {action}
       </div>
-      {action}
-    </div>
+    )}
     {subtitle && <p className="text-gray-400 text-sm">{subtitle}</p>}
   </div>
 );

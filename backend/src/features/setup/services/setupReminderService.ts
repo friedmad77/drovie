@@ -9,12 +9,12 @@ const logger = createServiceLogger('SetupReminders');
  * up or the admin dismisses it.
  *
  * Two kinds:
- *  - skipped wizard steps (appUrl, email, integrations), stored when skipped;
+ *  - skipped wizard steps (appUrl, email, downloads, integrations), stored when skipped;
  *  - integrations that always want setting up until done (jackett), shown
  *    whenever they aren't configured. These need no stored entry, so they also
  *    reach installs that finished setup before the reminder existed.
  */
-export const REMINDER_ITEMS = ['appUrl', 'email', 'integrations', 'jackett'] as const;
+export const REMINDER_ITEMS = ['appUrl', 'email', 'downloads', 'integrations', 'jackett'] as const;
 export type ReminderItem = typeof REMINDER_ITEMS[number];
 
 /** Reminders shown whenever their integration isn't set up, unless dismissed. */
@@ -76,16 +76,23 @@ export async function getActiveReminders(): Promise<ReminderItem[]> {
   const standing = STANDING_ITEMS.filter(item => !dismissed.includes(item));
   const skipped = stored.filter(item => !STANDING_ITEMS.includes(item));
   if (skipped.length === 0 && standing.length === 0) return [];
-  const [caps, appUrl] = await Promise.all([
+  const [caps, appUrl, providers] = await Promise.all([
     getCapabilities(),
     pool.query('SELECT value FROM settings WHERE key = $1', ['email_app_url']),
+    pool.query(
+      "SELECT value FROM settings WHERE key IN ('download_provider_movies', 'download_provider_tv')"
+    ),
   ]);
   const appUrlSet = !!process.env.APP_URL || !!String(appUrl.rows[0]?.value ?? '').trim();
+  // Downloads: done once either media type has a "Download with" other than Off.
+  const downloadClientChosen = (providers.rows as Array<{ value: string | null }>)
+    .some(row => !!row.value && row.value !== 'none');
   const anyIntegration = caps.torrentSearch || caps.downloads || caps.ratings
     || caps.artwork || caps.trakt || caps.aiSummaries;
   const active = skipped.filter(item => {
     if (item === 'email') return !caps.email;
     if (item === 'appUrl') return !appUrlSet;
+    if (item === 'downloads') return !downloadClientChosen;
     return !anyIntegration;
   });
   // Jackett: torrent search needs its address, its key, and the switch on.

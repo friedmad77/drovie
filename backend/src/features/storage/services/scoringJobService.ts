@@ -6,6 +6,26 @@ import { pool } from '../../../shared/database/db';
 
 const logger = createServiceLogger('ScoringJob');
 
+/**
+ * Bump this when a code change alters how scores are calculated
+ * (deletionScoringService, mediaDataAggregationService). The next start then
+ * rescores the library once even if the last run was recent. Weight changes
+ * made in Settings force a rescore on their own (`restart({ force: true })`),
+ * and admins can always run one from the Storage page.
+ */
+export const SCORING_RULES_VERSION = '1';
+
+const LAST_COMPLETED_KEY = 'deletion_scoring_last_completed_at';
+const RULES_VERSION_KEY = 'deletion_scoring_rules_version';
+const HOUR_MS = 60 * 60 * 1000;
+
+interface StartupPlan {
+  /** Run a full recalculation as part of startup. */
+  runNow: boolean;
+  /** Delay until the first scheduled run; the interval repeats from there. */
+  delayMs: number;
+}
+
 export interface RecalculationProgress {
   isCalculating: boolean;
   phase: 'movies' | 'tv' | 'complete' | 'idle';
@@ -20,6 +40,7 @@ export interface RecalculationProgress {
 export class ScoringJobService {
   private static instance: ScoringJobService;
   private intervalId: NodeJS.Timeout | null = null;
+  private firstRunTimeoutId: NodeJS.Timeout | null = null;
   private isRunning: boolean = false;
   private isCalculating: boolean = false;
   private shouldCancel: boolean = false;
@@ -46,7 +67,7 @@ export class ScoringJobService {
   /**
    * Start periodic score recalculation if enabled
    */
-  public async start(): Promise<void> {
+  public async start(options: { force?: boolean } = {}): Promise<void> {
     try {
       const isEnabled = await this.isScoringEnabled();
       if (!isEnabled) {
@@ -60,99 +81,109 @@ export class ScoringJobService {
       }
 
       const intervalHours = await this.getScoringInterval();
-      await this.startWithSettings(true, intervalHours);
+      await this.startWithSettings(true, intervalHours, options.force ?? false);
     } catch (error) {
       logger.error('Failed to start scoring job:', error);
     }
   }
 
   /**
-   * Get the timestamp of the most recent full score calculation
-   * Uses MIN(last_calculated) to detect if a full recalculation completed.
-   * If MIN is recent, all items were recalculated. If only MAX is recent,
-   * it indicates a partial/cancelled recalculation.
+   * Decide whether the startup pass should run now, and if not, how long until
+   * the next one is due.
+   *
+   * The last run is read from `deletion_scoring_last_completed_at`, stamped only
+   * when a full recalculation finishes. It used to be inferred from
+   * `media_deletion_scores` (MIN vs MAX of `last_calculated`, "partial" if more
+   * than an hour apart), but rows a run never rewrites (titles that left the
+   * library, titles with no aggregated data) keep their old timestamps, so that
+   * gap was permanent and every restart, i.e. every deploy, rescored the whole
+   * library.
    */
-  private async getLastCalculationTime(): Promise<Date | null> {
-    try {
-      const result = await pool.query(`
-        SELECT 
-          MIN(last_calculated) as oldest_calculated,
-          MAX(last_calculated) as newest_calculated,
-          COUNT(*) as total_items
-        FROM media_deletion_scores
-      `);
-      
-      if (!result.rows[0] || result.rows[0].total_items === '0' || parseInt(result.rows[0].total_items, 10) === 0) {
-        return null;
-      }
+  private async getStartupPlan(intervalHours: number): Promise<StartupPlan> {
+    const intervalMs = intervalHours * HOUR_MS;
 
-      const oldestCalculated = result.rows[0].oldest_calculated;
-      const newestCalculated = result.rows[0].newest_calculated;
-
-      // If no items exist, no calculation has been done
-      if (!oldestCalculated) {
-        return null;
-      }
-
-      // Check if MIN and MAX are close together (within 1 hour)
-      // This indicates a full recalculation completed
-      const oldestTime = new Date(oldestCalculated).getTime();
-      const newestTime = new Date(newestCalculated).getTime();
-      const timeDiffHours = (newestTime - oldestTime) / (1000 * 60 * 60);
-
-      // If the oldest and newest calculations are within 1 hour, it's likely a full recalculation
-      // Use the oldest (minimum) timestamp as the completion time
-      if (timeDiffHours <= 1) {
-        return new Date(oldestCalculated);
-      }
-
-      // If there's a large gap, it means only some items were recalculated recently
-      // (partial/cancelled recalculation). Return null to trigger a full recalculation.
-      logger.warn(
-        `Detected partial recalculation: oldest=${oldestCalculated}, newest=${newestCalculated}, ` +
-        `gap=${timeDiffHours.toFixed(1)} hours. Will trigger full recalculation.`
+    const rulesVersion = await this.readSetting(RULES_VERSION_KEY);
+    // An empty value means no run has been stamped yet (first start after
+    // migration 216); only a different recorded version forces a run.
+    if (rulesVersion && rulesVersion !== SCORING_RULES_VERSION) {
+      logger.info(
+        `Scoring rules changed (${rulesVersion} -> ${SCORING_RULES_VERSION}), will rescore on startup`
       );
-      return null;
+      return { runNow: true, delayMs: intervalMs };
+    }
+
+    const lastCompleted = await this.getLastCompletedRun();
+    if (!lastCompleted) {
+      logger.info('No completed score calculation recorded, will run on startup');
+      return { runNow: true, delayMs: intervalMs };
+    }
+
+    const elapsedMs = Date.now() - lastCompleted.getTime();
+    const hoursAgo = (elapsedMs / HOUR_MS).toFixed(1);
+    if (elapsedMs >= intervalMs) {
+      logger.info(
+        `Last calculation finished ${hoursAgo} hours ago (interval: ${intervalHours} hours), will run on startup`
+      );
+      return { runNow: true, delayMs: intervalMs };
+    }
+
+    const delayMs = intervalMs - elapsedMs;
+    logger.info(
+      `Last calculation finished ${hoursAgo} hours ago (interval: ${intervalHours} hours), ` +
+      `skipping startup run; next run in ${(delayMs / HOUR_MS).toFixed(1)} hours`
+    );
+    return { runNow: false, delayMs };
+  }
+
+  /**
+   * When the last full recalculation finished. Falls back to the newest score
+   * row only until the first stamped run (databases scored before migration
+   * 216), so the first deploy with this change doesn't rescore either.
+   */
+  private async getLastCompletedRun(): Promise<Date | null> {
+    const stamped = await this.readSetting(LAST_COMPLETED_KEY);
+    if (stamped) {
+      const parsed = new Date(stamped);
+      if (!Number.isNaN(parsed.getTime())) return parsed;
+      logger.warn(`Ignoring unparseable ${LAST_COMPLETED_KEY} value: ${stamped}`);
+    }
+
+    try {
+      const result = await pool.query('SELECT MAX(last_calculated) AS newest FROM media_deletion_scores');
+      const newest = result.rows[0]?.newest;
+      return newest ? new Date(newest) : null;
     } catch (error) {
-      logger.warn('Failed to get last calculation time:', error);
+      logger.warn('Failed to read last score calculation time:', error);
       return null;
     }
   }
 
-  /**
-   * Check if enough time has passed since the last calculation
-   */
-  private async shouldRunOnStartup(intervalHours: number): Promise<boolean> {
-    const lastCalculation = await this.getLastCalculationTime();
-    
-    if (!lastCalculation) {
-      // No previous calculation, should run
-      logger.info('No previous score calculation found, will run on startup');
-      return true;
+  private async readSetting(key: string): Promise<string | null> {
+    try {
+      const setting = await settingsService.getSetting(key);
+      return setting ? setting.value ?? '' : null;
+    } catch (error) {
+      logger.warn(`Failed to read ${key}:`, error);
+      return null;
     }
+  }
 
-    const now = new Date();
-    const hoursSinceLastCalculation = (now.getTime() - lastCalculation.getTime()) / (1000 * 60 * 60);
-    
-    if (hoursSinceLastCalculation >= intervalHours) {
-      logger.info(
-        `Last calculation was ${hoursSinceLastCalculation.toFixed(1)} hours ago ` +
-        `(threshold: ${intervalHours} hours), will run on startup`
-      );
-      return true;
-    } else {
-      logger.info(
-        `Last calculation was ${hoursSinceLastCalculation.toFixed(1)} hours ago ` +
-        `(threshold: ${intervalHours} hours), skipping startup run`
-      );
-      return false;
+  /** Record a finished full run so the next restart can skip it. */
+  private async recordCompletedRun(): Promise<void> {
+    const completedAt = new Date().toISOString();
+    for (const [key, value] of [[LAST_COMPLETED_KEY, completedAt], [RULES_VERSION_KEY, SCORING_RULES_VERSION]]) {
+      try {
+        await settingsService.updateSetting(key, value);
+      } catch (error) {
+        logger.warn(`Could not record ${key} (continuing):`, error);
+      }
     }
   }
 
   /**
    * Start with explicit settings (bypasses database checks)
    */
-  public async startWithSettings(enabled: boolean, intervalHours: number): Promise<void> {
+  public async startWithSettings(enabled: boolean, intervalHours: number, force: boolean = false): Promise<void> {
     try {
       if (!enabled) {
         logger.info('Scoring job is disabled (explicit setting)');
@@ -164,37 +195,35 @@ export class ScoringJobService {
         return;
       }
 
-      const intervalMs = intervalHours * 60 * 60 * 1000;
+      const intervalMs = intervalHours * HOUR_MS;
 
       logger.info(`Starting deletion scoring job - recalculating every ${intervalHours} hours`);
 
-      // Check if we should run on startup based on last calculation time
-      const shouldRun = await this.shouldRunOnStartup(intervalHours);
+      const plan = force
+        ? { runNow: true, delayMs: intervalMs }
+        : await this.getStartupPlan(intervalHours);
+      if (force) logger.info('Forced score recalculation on start');
 
-      // Arm the interval BEFORE kicking off the startup pass. The original code
-      // awaited the startup recalculation here, with the comment "Await to
-      // prevent race condition with interval setup" — ordering the setup first
-      // addresses that concern without making the caller wait.
+      // Arm the schedule BEFORE kicking off the startup pass, and never await
+      // the pass. `index.ts` does `await scoringJobService.start()` partway
+      // through boot, so awaiting a full-library walk here (measured: 4m44s
+      // for 1727 movies + 89 shows) held back `pushNotificationService` and
+      // `apnsService` initialization while the availability scheduler was
+      // already sending notifications. Never re-await this.
       //
-      // Waiting mattered because `index.ts` does `await scoringJobService.start()`
-      // partway through boot, so this await serialized the whole remaining
-      // startup behind a full-library walk (measured: 4m44s for 1727 movies + 89
-      // shows). Boot therefore never reached `pushNotificationService.initialize()`
-      // or `apnsService.initialize()` for nearly five minutes — while the
-      // availability scheduler, started earlier, was already emitting
-      // notifications that silently lost both push channels. Never re-await this.
-      this.intervalId = setInterval(() => {
-        this.recalculateAllScores();
-      }, intervalMs);
+      // When the startup pass is skipped, the first run is due when the last
+      // one plus the interval says so, not a full interval after boot: deploys
+      // more often than the interval would otherwise push it back forever.
+      this.firstRunTimeoutId = setTimeout(() => {
+        this.firstRunTimeoutId = null;
+        this.runInBackground('Scheduled');
+        this.intervalId = setInterval(() => this.runInBackground('Scheduled'), intervalMs);
+      }, plan.delayMs);
 
       this.isRunning = true;
 
-      if (shouldRun) {
-        // Detached on purpose: it reports progress via `getProgress()` and logs
-        // its own failures, and nothing in boot depends on its result.
-        void this.recalculateAllScores().catch((error) => {
-          logger.error('Startup score recalculation failed:', error);
-        });
+      if (plan.runNow) {
+        this.runInBackground('Startup');
       }
     } catch (error) {
       logger.error('Failed to start scoring job with explicit settings:', error);
@@ -205,6 +234,10 @@ export class ScoringJobService {
    * Stop the scoring job
    */
   public stop(): void {
+    if (this.firstRunTimeoutId) {
+      clearTimeout(this.firstRunTimeoutId);
+      this.firstRunTimeoutId = null;
+    }
     if (this.intervalId) {
       clearInterval(this.intervalId);
       this.intervalId = null;
@@ -214,11 +247,20 @@ export class ScoringJobService {
   }
 
   /**
-   * Restart the scoring job (useful when settings change)
+   * Restart the scoring job (useful when settings change). Pass `force` when
+   * the change alters scores (e.g. new weights), so they are recalculated now
+   * instead of at the next scheduled run.
    */
-  public async restart(): Promise<void> {
+  public async restart(options: { force?: boolean } = {}): Promise<void> {
     this.stop();
-    await this.start();
+    await this.start(options);
+  }
+
+  /** Detached run: progress is reported via `getProgress()`, failures are logged. */
+  private runInBackground(label: string): void {
+    void this.recalculateAllScores().catch((error) => {
+      logger.error(`${label} score recalculation failed:`, error);
+    });
   }
 
   /**
@@ -395,6 +437,7 @@ export class ScoringJobService {
       // Mark as complete (unless cancelled)
       if (!this.shouldCancel) {
         this.progress.phase = 'complete';
+        await this.recordCompletedRun();
       }
       this.progress.isCalculating = false;
       this.shouldCancel = false; // Reset cancel flag

@@ -15,6 +15,12 @@ export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
+      // The phone/desktop layout switch. `lg` is where the sidebar replaces the bottom bar,
+      // and it must match LAYOUT_BREAKPOINT in src/shared/hooks/useViewportDetection.ts.
+      // It was Tailwind's default 1024px; tablets and narrow windows now get the desktop layout.
+      screens: {
+        lg: '768px',
+      },
       colors: {
         plex: {
           black: '#000000',

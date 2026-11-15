@@ -67,21 +67,6 @@ async function invalidateForeignFilteredCaches(): Promise<void> {
   }
 }
 
-// Get public UI settings (no authentication required)
-// Used by login page and other unauthenticated pages
-router.get('/public-ui', async (_req, res: Response) => {
-  try {
-    const loginDesignSetting = await settingsService.getSetting('login_page_design');
-
-    res.json({
-      login_page_design: loginDesignSetting?.value || 'default'
-    });
-  } catch (error) {
-    logger.error('Error fetching public UI settings:', error);
-    res.status(500).json({ error: 'Failed to fetch settings' });
-  }
-});
-
 // Get Sentry configuration for frontend (no authentication required)
 // Returns only non-sensitive configuration needed for frontend Sentry initialization
 router.get('/sentry/frontend', async (_req, res: Response) => {
@@ -398,6 +383,8 @@ router.put('/:key', authenticateToken, requireAdmin, async (req: AuthenticatedRe
     logger.error('Error updating setting:', error);
     if (error instanceof Error && error.message.includes('not found')) {
       res.status(404).json({ error: error.message });
+    } else if (error instanceof Error && error.message.startsWith('Invalid value for')) {
+      res.status(400).json({ error: error.message });
     } else {
       res.status(500).json({ error: 'Failed to update setting' });
     }
@@ -470,6 +457,9 @@ router.put('/', authenticateToken, requireAdmin, async (req: AuthenticatedReques
     res.json(maskedSettings);
   } catch (error) {
     logger.error('Error updating settings:', error);
+    if (error instanceof Error && error.message.startsWith('Invalid value for')) {
+      return res.status(400).json({ error: error.message });
+    }
     res.status(500).json({ error: 'Failed to update settings' });
   }
 });
@@ -602,7 +592,7 @@ router.get('/sections', authenticateToken, requireAdmin, async (_req: Authentica
       'ready-for-download': 'homepage',
       'user-requests': 'homepage',
       'request-stats': 'homepage',
-      'for-you': 'discover',
+      'for-you': 'homepage',
       'featured-movies': 'discover',
       'featured-tv': 'discover',
       'in-theaters': 'discover',

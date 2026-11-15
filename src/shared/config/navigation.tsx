@@ -1,5 +1,5 @@
 import React from 'react';
-import { Home, Settings } from '../components/ui/icons';
+import { Home, Settings, Users, HardDrive, History } from '../components/ui/icons';
 
 // Collections Bookmark icon for Lists tab
 export const CollectionsBookmark: React.FC<{ className?: string }> = ({ className }) => (
@@ -22,32 +22,72 @@ export const Compass: React.FC<{ className?: string }> = ({ className }) => (
   </svg>
 );
 
+export type NavItemId =
+  | 'home'
+  | 'discover'
+  | 'requests'
+  | 'watchlist'
+  | 'lists'
+  | 'users'
+  | 'storage'
+  | 'settings';
+
+/**
+ * `main` items are everyone's destinations: the desktop sidebar's top block and the
+ * phone/tablet bottom bar. `manage` items are admin tools: a labelled group in the
+ * sidebar, and the profile drawer on phone/tablet (a rare destination doesn't earn a tab).
+ */
+export type NavGroup = 'main' | 'manage';
+
 export interface NavItem {
-  id: 'home' | 'discover' | 'lists' | 'watchlist' | 'settings';
+  id: NavItemId;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   path: string;
+  group: NavGroup;
   adminOnly?: boolean;
   requiresPlexToken?: boolean;
 }
 
+export const NAV_GROUP_LABELS: Record<NavGroup, string | null> = {
+  main: null,
+  manage: 'Manage',
+};
+
 export const navItems: NavItem[] = [
-  { id: 'home', label: 'Home', icon: Home, path: '/' },
-  { id: 'discover', label: 'Discover', icon: Compass, path: '/discover' },
-  { id: 'lists', label: 'Collections', icon: CollectionsBookmark, path: '/list' },
-  { id: 'watchlist', label: 'Watchlist', icon: Bookmarks, path: '/watchlist', requiresPlexToken: true },
-  { id: 'settings', label: 'Settings', icon: Settings, path: '/settings', adminOnly: true },
+  { id: 'home', label: 'Home', icon: Home, path: '/', group: 'main' },
+  { id: 'discover', label: 'Discover', icon: Compass, path: '/discover', group: 'main' },
+  { id: 'requests', label: 'Requests', icon: History, path: '/requests', group: 'main' },
+  { id: 'watchlist', label: 'Watchlist', icon: Bookmarks, path: '/watchlist', group: 'main', requiresPlexToken: true },
+  { id: 'lists', label: 'Collections', icon: CollectionsBookmark, path: '/list', group: 'main' },
+  { id: 'users', label: 'Users', icon: Users, path: '/user-admin', group: 'manage', adminOnly: true },
+  { id: 'storage', label: 'Storage', icon: HardDrive, path: '/storage', group: 'manage', adminOnly: true },
+  { id: 'settings', label: 'Settings', icon: Settings, path: '/settings', group: 'manage', adminOnly: true },
 ];
+
+/** The items a user may see, before any group filtering. */
+export const filterNavItems = (
+  items: NavItem[],
+  opts: { isAdmin: boolean; hasPlexToken: boolean; curatedListsEnabled: boolean },
+): NavItem[] =>
+  items.filter(item => {
+    if (item.id === 'lists' && !opts.curatedListsEnabled) return false;
+    if (item.adminOnly && !opts.isAdmin) return false;
+    if (item.requiresPlexToken && !opts.hasPlexToken) return false;
+    return true;
+  });
 
 /**
  * Determines the active navigation tab based on the current pathname
  */
-export const getActiveTab = (pathname: string): NavItem['id'] => {
+export const getActiveTab = (pathname: string): NavItemId | null => {
   if (pathname === '/') return 'home';
   if (pathname.startsWith('/discover')) return 'discover';
+  if (pathname.startsWith('/requests') || pathname.startsWith('/request-history') || pathname.startsWith('/bulk-search')) return 'requests';
   if (pathname.startsWith('/list')) return 'lists';
   if (pathname.startsWith('/watchlist')) return 'watchlist';
+  if (pathname.startsWith('/user-admin') || pathname.startsWith('/admin/users')) return 'users';
+  if (pathname.startsWith('/storage') || pathname.startsWith('/nas-storage')) return 'storage';
   if (pathname.startsWith('/settings')) return 'settings';
-  return 'home';
+  return null;
 };
-

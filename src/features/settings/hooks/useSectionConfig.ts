@@ -277,7 +277,7 @@ export const useSectionConfig = () => {
     const order = sectionConfig?.sectionOrder || [];
     // If sectionOrder is empty, return default order
     if (order.length === 0) {
-      return ['ready-for-download', 'pending-approvals', 'user-requests', 'continue-watching', 'featured-movies', 'featured-tv', 'in-theaters', 'streaming-movies', 'streaming-tv', 'recently-added-tv', 'recently-added-movies', 'request-stats'];
+      return ['ready-for-download', 'pending-approvals', 'user-requests', 'continue-watching', 'for-you', 'featured-movies', 'featured-tv', 'in-theaters', 'streaming-movies', 'streaming-tv', 'recently-added-tv', 'recently-added-movies', 'request-stats'];
     }
     return order;
   };

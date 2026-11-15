@@ -89,3 +89,15 @@ describe('getTransferStageCaption — plexMissing', () => {
     expect(getTransferStageCaption(undefined, { plexMissing: false })).toBeNull();
   });
 });
+
+describe('getTransferStageCaption — Radarr/Sonarr stages', () => {
+  it('captions queued, importing and waiting for Plex', () => {
+    expect(getTransferStageCaption('arr_queued')).toBe('Queued');
+    expect(getTransferStageCaption('arr_importing')).toBe('Importing to library');
+    expect(getTransferStageCaption('arr_plex')).toBe('Waiting for Plex');
+  });
+
+  it('leaves a plain download uncaptioned, like put.io', () => {
+    expect(getTransferStageCaption('arr_downloading')).toBeNull();
+  });
+});

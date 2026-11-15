@@ -127,7 +127,8 @@ export const MovieCard: React.FC<MovieCardProps> = ({
     user.isAdmin || movieRequest.requestedBy === user.username
   ) && !['available', 'downloaded'].includes(movieRequest.status));
 
-  const canCancelDownload = !!(user?.isAdmin && isDownloading && (!isPutioComplete || plexMissing) && downloadingMovie);
+  // Cancel goes through put.io; a Radarr download is stopped by deleting the request.
+  const canCancelDownload = !!(user?.isAdmin && isDownloading && (!isPutioComplete || plexMissing) && downloadingMovie && downloadingMovie.provider !== 'radarr');
 
   const handleCancelDownload = useCallback(async () => {
     if (!user?.isAdmin || !downloadingMovie || isCancelingDownload) return;

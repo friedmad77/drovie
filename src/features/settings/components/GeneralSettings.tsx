@@ -1,6 +1,5 @@
 import React from 'react';
 import { SettingField } from './SettingField';
-import { LoginSecuritySettings } from './LoginSecuritySettings';
 import { Setting } from '../../../shared/types/settings';
 
 interface FieldCardProps {
@@ -51,7 +50,7 @@ interface GeneralPageProps {
   loading?: boolean;
 }
 
-/** General › Server: the name people see, where links point, and the login page. */
+/** General › Server: the name people see and where links point. */
 export const ServerSettings: React.FC<GeneralPageProps> = ({ settings, formData, onSettingChange, loading }) => (
   <div className="space-y-6">
     <FieldCard
@@ -63,7 +62,6 @@ export const ServerSettings: React.FC<GeneralPageProps> = ({ settings, formData,
       onSettingChange={onSettingChange}
       loading={loading}
     />
-    <LoginSecuritySettings settings={settings} onSettingChange={onSettingChange} formData={formData} />
   </div>
 );
 

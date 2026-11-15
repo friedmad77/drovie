@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Clock, Download, Check, X, LayoutGrid, LayoutList, History, Film, Drama as Tv, ChevronDown } from '../../../shared/components/ui/icons';
 import { Movie, TVShow, MovieRequest, TVShowRequest } from '../../../shared/types';
 import { useAuth } from '../../authentication/AuthContext';
@@ -50,8 +51,9 @@ const getStatusColor = (status: string) => {
 
 const getStatusText = (status: string) => {
   switch (status) {
-    case 'wanted':
     case 'pending':
+      return 'Awaiting approval';
+    case 'wanted':
       return 'Wanted';
     case 'acquiring':
       return 'Downloading';
@@ -66,11 +68,50 @@ const getStatusText = (status: string) => {
   }
 };
 
+const STATUS_FILTERS: StatusFilter[] = ['pending', 'wanted', 'acquiring', 'available', 'downloaded', 'rejected', 'archived'];
+
+const parseStatusParam = (value: string | null): StatusFilter[] =>
+  (value ?? '').split(',').map(s => s.trim()).filter((s): s is StatusFilter => (STATUS_FILTERS as string[]).includes(s));
+
+interface MinePrefs {
+  statuses?: StatusFilter[];
+  contentType?: ContentType;
+  sortField?: SortField;
+  sortDirection?: SortDirection;
+  viewMode?: ViewMode;
+}
+
+/** Per-browser convenience only: storage can be blocked or cleared, so failures fall back to defaults. */
+function loadMinePrefs(key: string): MinePrefs {
+  try {
+    const raw = localStorage.getItem(key);
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (!parsed || typeof parsed !== 'object') return {};
+    return {
+      statuses: Array.isArray(parsed.statuses) ? parseStatusParam(parsed.statuses.join(',')) : undefined,
+      contentType: ['all', 'movies', 'tv-shows'].includes(parsed.contentType) ? parsed.contentType : undefined,
+      sortField: ['title', 'status', 'availability', 'requested'].includes(parsed.sortField) ? parsed.sortField : undefined,
+      sortDirection: ['asc', 'desc'].includes(parsed.sortDirection) ? parsed.sortDirection : undefined,
+      viewMode: ['grid', 'list'].includes(parsed.viewMode) ? parsed.viewMode : undefined,
+    };
+  } catch {
+    return {};
+  }
+}
+
+function saveMinePrefs(key: string, prefs: MinePrefs) {
+  try {
+    localStorage.setItem(key, JSON.stringify(prefs));
+  } catch {
+    // Storage unavailable (private window, blocked site data): keep working without it.
+  }
+}
+
 type SortField = 'title' | 'status' | 'availability' | 'requested';
 type SortDirection = 'asc' | 'desc';
 type ViewMode = 'grid' | 'list';
 type ContentType = 'all' | 'movies' | 'tv-shows';
-type StatusFilter = 'wanted' | 'acquiring' | 'available' | 'downloaded' | 'rejected' | 'archived';
+type StatusFilter = 'pending' | 'wanted' | 'acquiring' | 'available' | 'downloaded' | 'rejected' | 'archived';
 
 // Unified request type for display
 type UnifiedRequest = {
@@ -87,7 +128,7 @@ type UnifiedRequest = {
   isAvailableOnPlex?: boolean;
   isManualOverride?: boolean;
   requestedAt: Date;
-  status: 'wanted' | 'acquiring' | 'available' | 'downloaded' | 'rejected';
+  status: 'pending' | 'wanted' | 'acquiring' | 'available' | 'downloaded' | 'rejected';
   notes?: string;
   archivedAt?: Date | null;
   availableAt?: Date | null;
@@ -173,11 +214,18 @@ export const UserRequestHistoryContent: React.FC = () => {
   const { isMobile, isTablet } = useViewportDetection();
   const { modals: { closeRequestHistoryDrawer }, state: { modals } } = useUI();
   const isMobileView = isMobile || isTablet;
-  const [selectedStatuses, setSelectedStatuses] = useState<StatusFilter[]>([]);
-  const [contentType, setContentType] = useState<ContentType>('all');
-  const [sortField, setSortField] = useState<SortField>('requested');
-  const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
-  const [viewMode, setViewMode] = useState<ViewMode>('grid');
+  // Filters, sort and view are remembered per user in this browser. A `?status=` link
+  // (e.g. "wanted" from the Home shelf, comma-separated for several) overrides the saved statuses.
+  const prefsKey = `requests-mine-prefs:${user?.username ?? 'anonymous'}`;
+  const [savedPrefs] = useState(() => loadMinePrefs(prefsKey));
+  const [searchParams] = useSearchParams();
+  const [selectedStatuses, setSelectedStatuses] = useState<StatusFilter[]>(() =>
+    searchParams.has('status') ? parseStatusParam(searchParams.get('status')) : savedPrefs.statuses ?? []
+  );
+  const [contentType, setContentType] = useState<ContentType>(savedPrefs.contentType ?? 'all');
+  const [sortField, setSortField] = useState<SortField>(savedPrefs.sortField ?? 'requested');
+  const [sortDirection, setSortDirection] = useState<SortDirection>(savedPrefs.sortDirection ?? 'desc');
+  const [viewMode, setViewMode] = useState<ViewMode>(savedPrefs.viewMode ?? 'grid');
   const [isStatusDrawerOpen, setIsStatusDrawerOpen] = useState(false);
   const [isStatusDropdownOpen, setIsStatusDropdownOpen] = useState(false);
   const statusDropdownRef = useRef<HTMLDivElement>(null);
@@ -194,6 +242,18 @@ export const UserRequestHistoryContent: React.FC = () => {
       setViewMode('list');
     }
   }, [isMobileView]);
+
+  // Remember the choices. The phone's forced list view is not saved over the desktop choice.
+  useEffect(() => {
+    const previous = loadMinePrefs(prefsKey);
+    saveMinePrefs(prefsKey, {
+      statuses: selectedStatuses,
+      contentType,
+      sortField,
+      sortDirection,
+      viewMode: isMobileView ? previous.viewMode : viewMode,
+    });
+  }, [prefsKey, selectedStatuses, contentType, sortField, sortDirection, viewMode, isMobileView]);
 
   // Convert requests to unified format
   const unifiedRequests = useMemo<UnifiedRequest[]>(() => {
@@ -271,6 +331,7 @@ export const UserRequestHistoryContent: React.FC = () => {
           break;
         case 'status': {
           const statusOrder: Record<string, number> = {
+            'pending': 0.5,
             'wanted': 1,
             'acquiring': 2,
             'available': 3,
@@ -352,21 +413,28 @@ export const UserRequestHistoryContent: React.FC = () => {
 
   // Get count for each status
   const getStatusCounts = () => {
+    const pending = unifiedRequests.filter(req => req.status === 'pending').length;
     const wanted = unifiedRequests.filter(req => req.status === 'wanted').length;
     const acquiring = unifiedRequests.filter(req => req.status === 'acquiring').length;
     const available = unifiedRequests.filter(req => req.status === 'available').length;
+    const rejected = unifiedRequests.filter(req => req.status === 'rejected').length;
     const archived = unifiedRequests.filter(req => req.archivedAt !== null && req.archivedAt !== undefined).length;
 
-    return { wanted, acquiring, available, archived };
+    return { pending, wanted, acquiring, available, rejected, archived };
   };
 
   const statusCounts = getStatusCounts();
 
   // Status filter options
+  // "Awaiting approval" only exists while movies go through Radarr, so it is hidden when empty.
   const statusOptions: Array<{ value: StatusFilter; label: string; icon: React.ReactNode; count: number }> = [
+    ...(statusCounts.pending > 0
+      ? [{ value: 'pending' as const, label: 'Awaiting approval', icon: <Clock className="w-4 h-4" />, count: statusCounts.pending }]
+      : []),
     { value: 'wanted', label: 'Wanted', icon: <Clock className="w-4 h-4" />, count: statusCounts.wanted },
     { value: 'acquiring', label: 'Downloading', icon: <Download className="w-4 h-4" />, count: statusCounts.acquiring },
     { value: 'available', label: 'Available', icon: <Check className="w-4 h-4" />, count: statusCounts.available },
+    { value: 'rejected', label: 'Rejected', icon: <X className="w-4 h-4" />, count: statusCounts.rejected },
     { value: 'archived', label: 'Archived', icon: <History className="w-4 h-4" />, count: statusCounts.archived },
   ];
 
@@ -671,7 +739,7 @@ export const UserRequestHistoryContent: React.FC = () => {
 
         {/* Grid View */}
         {!loading && filteredAndSortedRequests.length > 0 && viewMode === 'grid' && (
-          <div className="grid grid-cols-3 gap-3 sm:gap-4">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-3 sm:gap-4">
             {filteredAndSortedRequests.map((request) => (
               <div
                 key={request.id}
@@ -711,9 +779,6 @@ export const UserRequestHistoryContent: React.FC = () => {
                   {/* Request info hover overlay */}
                   <div className="absolute left-2 right-2 bottom-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
                     <div className="text-white text-xs space-y-1">
-                      <div className="text-gray-300">
-                        Requested: {formatDate(request.requestedAt)}
-                      </div>
                       {request.type === 'tv-show' && formatSeasonEpisodeInfo(request) && (
                         <div className="text-plex-orange/90 text-xs">
                           {formatSeasonEpisodeInfo(request)}
@@ -741,11 +806,12 @@ export const UserRequestHistoryContent: React.FC = () => {
                     )}
                   </div>
                   <div className="flex flex-col space-y-0.5 text-xs text-gray-400">
-                    {(request.release_date || request.first_air_date) && (
-                      <span className="text-[10px] sm:text-xs">
-                        {extractYear(request.release_date || request.first_air_date || '')}
-                      </span>
-                    )}
+                    <span className="text-[10px] sm:text-xs">
+                      {(request.release_date || request.first_air_date) && (
+                        <>{extractYear(request.release_date || request.first_air_date || '')} · </>
+                      )}
+                      Requested {formatDate(request.requestedAt)}
+                    </span>
                     {request.type === 'tv-show' && formatSeasonEpisodeInfo(request) && (
                       <span className="text-[10px] sm:text-xs text-plex-orange/80">
                         {formatSeasonEpisodeInfo(request)}

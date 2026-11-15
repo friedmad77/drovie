@@ -6,6 +6,20 @@ import { logBatchedErrors } from '../../../utils/sentryLogger';
 import { sseManager } from '../../../shared/services/sseManager';
 import torrentSearchService, { RequestItem, TorrentResult } from '../../torrents/services/torrentSearchService';
 import settingsService from '../../admin/services/settingsService';
+import { autoPickRelease, isAutoPickEnabled } from '../../acquisition/putioAutoPick';
+
+/**
+ * Torrent searches are for releases an admin picks by hand. Radarr and Sonarr
+ * search for themselves, so skip requests they own, every movie while
+ * "Download with" for movies is Radarr (PLX-220), and every episode while it
+ * is Sonarr for TV (PLX-221).
+ */
+const NOT_HANDLED_BY_ARR = `r.acquisition_provider IS DISTINCT FROM 'radarr'
+          AND r.acquisition_provider IS DISTINCT FROM 'sonarr'
+          AND NOT (COALESCE(r.content_type, 'movie') = 'movie'
+                   AND EXISTS (SELECT 1 FROM settings WHERE key = 'download_provider_movies' AND value = 'radarr'))
+          AND NOT (r.content_type = 'episode'
+                   AND EXISTS (SELECT 1 FROM settings WHERE key = 'download_provider_tv' AND value = 'sonarr'))`;
 
 const logger = createServiceLogger('Availability');
 
@@ -120,6 +134,7 @@ class AvailabilityService {
           FROM requests r
           LEFT JOIN tv_shows ts ON r.show_id = ts.id
           WHERE r.status IN ('wanted', 'pending')
+          AND ${NOT_HANDLED_BY_ARR}
           ORDER BY r.title
         `;
         queryParams = [];
@@ -133,6 +148,7 @@ class AvailabilityService {
           FROM requests r
           LEFT JOIN tv_shows ts ON r.show_id = ts.id
           WHERE r.status IN ('wanted', 'pending')
+          AND ${NOT_HANDLED_BY_ARR}
           AND (r.torrent_last_checked IS NULL OR r.torrent_last_checked < $1)
           ORDER BY r.torrent_last_checked ASC NULLS FIRST
           LIMIT $2
@@ -148,6 +164,7 @@ class AvailabilityService {
       }
 
       logger.info(`Checking availability for ${result.rows.length} requests`);
+      const autoPickOn = await isAutoPickEnabled();
 
       // Check each request's availability
       // Collect errors for batched reporting to avoid N+1 Sentry API calls
@@ -183,6 +200,12 @@ class AvailabilityService {
 
           // Log the check
           await this.logAvailabilityCheck(row.id, availability);
+
+          // put.io auto-pick: a request that had nothing good enough last time
+          // gets another try whenever this check finds releases.
+          if (availability.torrentCount > 0 && autoPickOn) {
+            await autoPickRelease(row.id, { source: 'SourceCheck' });
+          }
 
           // Rate limiting - wait between checks to avoid overwhelming Jackett
           await this.sleep(500); // 500ms delay between checks (reduced from 2s for faster batch operations)
@@ -733,6 +756,7 @@ class AvailabilityService {
       FROM requests r
       JOIN users u ON r.user_id = u.id
       WHERE r.status IN ('wanted', 'pending')
+          AND ${NOT_HANDLED_BY_ARR}
       ORDER BY r.title
     `;
     
@@ -782,6 +806,7 @@ class AvailabilityService {
       FROM requests r
       LEFT JOIN tv_shows ts ON r.show_id = ts.id
       WHERE r.status IN ('wanted', 'pending')
+          AND ${NOT_HANDLED_BY_ARR}
       ORDER BY r.title
     `;
     

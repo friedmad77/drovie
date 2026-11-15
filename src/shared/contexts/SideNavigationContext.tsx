@@ -45,11 +45,16 @@ interface SideNavigationProviderProps {
   children: ReactNode;
 }
 
+/** Below this width the sidebar starts collapsed to icons unless the user has chosen otherwise. */
+const EXPANDED_BY_DEFAULT_MIN_WIDTH = 1024;
+
 export const SideNavigationProvider: React.FC<SideNavigationProviderProps> = ({ children }) => {
-  // Load initial state from localStorage, default to expanded
+  // Load initial state from localStorage. With no saved choice, start expanded on wide screens
+  // and as icons on tablet-sized ones, where a 240px sidebar would squeeze the content.
   const [isExpanded, setIsExpanded] = useState<boolean>(() => {
     const stored = readStorage(STORAGE_KEY);
-    return stored !== null ? stored === 'true' : true;
+    if (stored !== null) return stored === 'true';
+    return typeof window === 'undefined' || window.innerWidth >= EXPANDED_BY_DEFAULT_MIN_WIDTH;
   });
   const [expandedWidth, setExpandedWidthState] = useState<number>(() =>
     parseSidebarWidth(readStorage(WIDTH_STORAGE_KEY)),

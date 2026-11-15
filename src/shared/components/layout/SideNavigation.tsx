@@ -4,10 +4,12 @@ import { useViewportDetection } from '../../hooks/useViewportDetection';
 import { useSettings } from '../../contexts/SettingsContext';
 import { useSideNavigation } from '../../contexts/SideNavigationContext';
 import { useAuth } from '../../../features/authentication/AuthContext';
-import { navItems, getActiveTab } from '../../config/navigation';
-import { useReadyForDownloadBadgeCount } from '../../hooks/useReadyForDownloadBadgeCount';
+import { navItems, getActiveTab, filterNavItems, NAV_GROUP_LABELS, NavItem } from '../../config/navigation';
+import { useRequestsBadgeCount } from '../../hooks/useRequestsBadgeCount';
 import { useSetupReminders } from '../../hooks/useSetupReminders';
 import { ReminderDot } from '../ui/ReminderDot';
+import { Server } from '../ui/icons';
+import { usePlexServerName } from '../../hooks/usePlexServerName';
 import {
   SIDEBAR_WIDTH_DEFAULT,
   SIDEBAR_WIDTH_MAX,
@@ -15,6 +17,16 @@ import {
   SIDEBAR_WIDTH_STEP,
   sidebarDragResult,
 } from '../../utils/sidebarWidth';
+
+/**
+ * The heading to draw above `items[index]`: undefined when it continues the previous item's
+ * group, otherwise that group's label (null for an unlabelled group, drawn as a hairline).
+ * The first group gets no heading at all.
+ */
+const groupHeadingFor = (items: NavItem[], index: number): string | null | undefined => {
+  if (index === 0 || items[index - 1].group === items[index].group) return undefined;
+  return NAV_GROUP_LABELS[items[index].group];
+};
 
 export const SideNavigation: React.FC = React.memo(() => {
   const location = useLocation();
@@ -32,8 +44,9 @@ export const SideNavigation: React.FC = React.memo(() => {
   } = useSideNavigation();
   const { user } = useAuth();
   const isAdmin = user?.isAdmin ?? false;
-  const readyForDownloadCount = useReadyForDownloadBadgeCount();
+  const requestsBadgeCount = useRequestsBadgeCount();
   const { reminders } = useSetupReminders(isAdmin);
+  const plexServerName = usePlexServerName();
   const hoverTimeoutRef = useRef<number | null>(null);
 
   // Cleanup timeout on unmount
@@ -49,19 +62,16 @@ export const SideNavigation: React.FC = React.memo(() => {
   const activeTab = useMemo(() => getActiveTab(location.pathname), [location.pathname]);
 
   // Memoize filtered navItems based on settings and permissions (must be before early return)
-  const visibleNavItems = useMemo(() => {
-    return navItems.filter(item => {
-      // Hide curated lists if disabled
-      if (item.id === 'lists' && !isCuratedListsEnabled) return false;
-      // Hide admin-only items for non-admin users
-      if (item.adminOnly && !isAdmin) return false;
-      // Hide items requiring Plex token when user doesn't have one
-      if (item.requiresPlexToken && !user?.hasPlexToken) return false;
-      return true;
-    });
-  }, [isCuratedListsEnabled, isAdmin, user?.hasPlexToken]);
+  const visibleNavItems = useMemo(
+    () => filterNavItems(navItems, {
+      isAdmin,
+      hasPlexToken: !!user?.hasPlexToken,
+      curatedListsEnabled: isCuratedListsEnabled,
+    }),
+    [isCuratedListsEnabled, isAdmin, user?.hasPlexToken]
+  );
 
-  // Only show on desktop (>= 1024px)
+  // Only show on desktop (>= LAYOUT_BREAKPOINT)
   if (!isDesktop) {
     return null;
   }
@@ -180,14 +190,25 @@ export const SideNavigation: React.FC = React.memo(() => {
       )}
       {/* Navigation Items - Always visible at top */}
       <div className="flex-shrink-0 pt-4 relative z-10">
-        {visibleNavItems.map((item) => {
+        {visibleNavItems.map((item, index) => {
           const Icon = item.icon;
+          const groupLabel = groupHeadingFor(visibleNavItems, index);
           const isActive = activeTab === item.id;
           const isSettingsItem = item.id === 'settings';
 
           return (
+            <React.Fragment key={item.id}>
+            {groupLabel !== undefined && (
+              // Collapsed to icons there's no room for the label: a hairline keeps the group visible.
+              <div className="mx-2 px-4 pt-4 pb-1" data-testid={`nav-group-${item.group}`}>
+                {isActuallyExpanded && groupLabel ? (
+                  <p className="text-[11px] uppercase tracking-wide text-gray-500 whitespace-nowrap">{groupLabel}</p>
+                ) : (
+                  <div aria-hidden className="h-px bg-white/10" />
+                )}
+              </div>
+            )}
             <Link
-              key={item.id}
               to={item.path}
               onClick={(e) => {
                 // Only reload if we're on the exact same page as the nav item links to
@@ -216,9 +237,9 @@ export const SideNavigation: React.FC = React.memo(() => {
                 {isSettingsItem && reminders.length > 0 && (
                   <ReminderDot label="Needs setup" className="absolute -top-0.5 -right-0.5 z-20" />
                 )}
-                {item.id === 'home' && readyForDownloadCount > 0 && (
+                {item.id === 'requests' && requestsBadgeCount > 0 && (
                   <span className="absolute -top-1.5 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-green-500 text-white text-[10px] font-bold flex items-center justify-center shadow-lg shadow-black/40 ring-1 ring-black/30">
-                    {readyForDownloadCount}
+                    {requestsBadgeCount}
                   </span>
                 )}
               </div>
@@ -236,10 +257,43 @@ export const SideNavigation: React.FC = React.memo(() => {
                 </span>
               </div>
             </Link>
+            </React.Fragment>
           );
         })}
       </div>
 
+      {/* The Plex server this app is connected to, pinned to the bottom. Collapsed to icons it
+          is just the server icon; the name is in its tooltip and accessible label. */}
+      {plexServerName && (
+        <div
+          className="mt-auto flex-shrink-0 border-t border-white/10 pt-3 pb-4 relative z-10"
+          title={isActuallyExpanded ? undefined : `Plex server: ${plexServerName}`}
+          data-testid="sidebar-plex-server"
+        >
+          <div className="flex items-center mx-2 px-4 text-gray-400">
+            <div className="relative flex-shrink-0">
+              <Server className="w-6 h-6" aria-hidden />
+              <span
+                aria-hidden
+                className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full bg-green-500 ring-2 ring-plex-dark"
+              />
+            </div>
+            <div
+              className={`ml-3 min-w-0 flex-1 transition-opacity duration-300 ${
+                isActuallyExpanded ? 'opacity-100' : 'opacity-0'
+              }`}
+            >
+              <p className="text-[11px] uppercase tracking-wide text-gray-500 leading-tight whitespace-nowrap">
+                Plex server
+              </p>
+              <p className="text-sm font-medium text-gray-200 truncate leading-tight" title={plexServerName}>
+                <span className="sr-only">Connected to Plex server </span>
+                {plexServerName}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
     </nav>
   );
 });

@@ -397,7 +397,9 @@ jobs:
     name: Docker Build Sanity
     runs-on: ubuntu-latest
     timeout-minutes: 35
-    needs: [frontend-test, backend-test]
+    # No `needs`: it starts with the unit tests instead of after them. It was the
+    # slowest PR job and gated nothing but Record Pass, so waiting only added
+    # ~2.5 min to every PR.
     # PR-only: on push to main the deploy job's own candidate-build-then-promote
     # is the real Dockerfile gate (and builds on the prod runner), so this would
     # just double-build. On PRs the deploy doesn't run, so this is the sole
@@ -423,6 +425,9 @@ jobs:
           build-args: |
             BUILD_DATE=1700000000
             GIT_COMMITS=ci-sanity-build
+          cache-from: |
+            type=gha,scope=ci-frontend
+          cache-to: type=gha,scope=ci-frontend,mode=max
 
       - name: Build backend image
         id: build_be
@@ -433,6 +438,9 @@ jobs:
           push: false
           load: true
           tags: plex-request-backend-prod:ci
+          cache-from: |
+            type=gha,scope=ci-backend
+          cache-to: type=gha,scope=ci-backend,mode=max
 
       # Self-hosted single image (PLX-213). Not deployed to production; built
       # here so the public install path can't silently rot.
@@ -447,6 +455,10 @@ jobs:
           tags: plex-request-app:ci
           build-args: |
             BUILD_DATE=1700000000
+          cache-from: |
+            type=gha,scope=ci-app
+            type=gha,scope=buildkit
+          cache-to: type=gha,scope=ci-app,mode=max
 
       # A fresh install, end to end: boot the image on an EMPTY Postgres 17
       # (prod's major version), run every migration, and check the web app and
@@ -502,6 +514,10 @@ jobs:
           build-args: |
             BUILD_DATE=1700000000
             VITE_BASE_PATH=/plex/
+          cache-from: |
+            type=gha,scope=ci-app-plex
+            type=gha,scope=ci-app
+          cache-to: type=gha,scope=ci-app-plex,mode=max
 
       - name: Smoke test single image under /plex
         id: smoke_app_plex

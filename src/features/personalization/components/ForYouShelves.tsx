@@ -1,4 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { MovieListSection } from '../../../shared/components/ui/MovieListSection';
 import { TVShowListSection } from '../../../shared/components/ui/TVShowListSection';
@@ -8,6 +9,7 @@ import type { PersonalizedSection } from '../types';
 import { useForYouShelves } from '../hooks/useForYouShelves';
 import { toTitleCase } from '../../../shared/utils/titleCase';
 import { ForYouShelfDrawer } from './ForYouShelfDrawer';
+import { PlexPlayerModal } from '../../streaming/components/PlexPlayerModal';
 import { StickyHeader } from '../../../shared/components/ui/StickyHeader';
 import { useSectionDetection } from '../../../shared/hooks/useSectionDetection';
 import { useOptionalStickyHeaderContext } from '../../../shared/contexts/StickyHeaderContext';
@@ -17,11 +19,21 @@ const SHELF_EMPTY_STATE = {
   secondary: 'Rate a few more titles to refine this shelf.',
 };
 
+/** What the Plex player needs; same shape for movies and shows. */
+interface PlayTarget {
+  ratingKey: string;
+  title: string;
+  year?: number;
+}
+
+const yearOf = (date?: string) => (date ? new Date(date).getFullYear() : undefined);
+
 interface ForYouShelfProps {
   shelf: PersonalizedSection;
   onOpenShelf: (id: string) => void;
   onRefresh: () => void;
   isRefreshing: boolean;
+  onPlay: (target: PlayTarget) => void;
 }
 
 /**
@@ -29,7 +41,7 @@ interface ForYouShelfProps {
  * sections each one registers itself for sticky-header detection and renders
  * its own (fixed-position) sticky header.
  */
-const ForYouShelf: React.FC<ForYouShelfProps> = ({ shelf, onOpenShelf, onRefresh, isRefreshing }) => {
+const ForYouShelf: React.FC<ForYouShelfProps> = ({ shelf, onOpenShelf, onRefresh, isRefreshing, onPlay }) => {
   const stickyId = `for-you:${shelf.id}`;
   const { sectionRef } = useSectionDetection(stickyId);
   const activeSection = useOptionalStickyHeaderContext()?.activeSection ?? null;
@@ -64,6 +76,10 @@ const ForYouShelf: React.FC<ForYouShelfProps> = ({ shelf, onOpenShelf, onRefresh
           onRefresh={onRefresh}
           isRefreshing={isRefreshing}
           emptyStateMessage={SHELF_EMPTY_STATE}
+          showPlayButton
+          onPlayClick={(show: TVShow) => {
+            if (show.plexRatingKey) onPlay({ ratingKey: show.plexRatingKey, title: show.name, year: yearOf(show.first_air_date) });
+          }}
         />
       ) : (
         <MovieListSection
@@ -80,6 +96,10 @@ const ForYouShelf: React.FC<ForYouShelfProps> = ({ shelf, onOpenShelf, onRefresh
           onRefresh={onRefresh}
           isRefreshing={isRefreshing}
           emptyStateMessage={SHELF_EMPTY_STATE}
+          showPlayButton
+          onPlayClick={(movie: Movie) => {
+            if (movie.plexRatingKey) onPlay({ ratingKey: movie.plexRatingKey, title: movie.title, year: yearOf(movie.release_date) });
+          }}
         />
       )}
     </>
@@ -95,6 +115,7 @@ interface ForYouShelvesProps {
 export const ForYouShelves: React.FC<ForYouShelvesProps> = ({ limit = 10 }) => {
   const { data, loading, error, refresh } = useForYouShelves(limit);
   const [openShelfId, setOpenShelfId] = useState<string | null>(null);
+  const [playing, setPlaying] = useState<PlayTarget | null>(null);
 
   const shelves = useMemo(() => {
     if (!data) return [];
@@ -197,6 +218,7 @@ export const ForYouShelves: React.FC<ForYouShelvesProps> = ({ limit = 10 }) => {
           onOpenShelf={setOpenShelfId}
           onRefresh={handleRefresh}
           isRefreshing={isRefreshing}
+          onPlay={setPlaying}
         />
       ))}
 
@@ -208,6 +230,17 @@ export const ForYouShelves: React.FC<ForYouShelvesProps> = ({ limit = 10 }) => {
         onRefresh={handleRefresh}
         isRefreshing={isRefreshing}
       />
+
+      {playing && createPortal(
+        <PlexPlayerModal
+          isOpen={true}
+          onClose={() => setPlaying(null)}
+          ratingKey={playing.ratingKey}
+          title={playing.title}
+          year={playing.year}
+        />,
+        document.body,
+      )}
     </>
   );
 };

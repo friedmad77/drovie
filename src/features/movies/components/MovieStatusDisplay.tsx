@@ -46,6 +46,13 @@ export const MovieStatusDisplay: React.FC<MovieStatusDisplayProps> = ({
     if (userRequest) {
       // User's own request - show specific status
       switch (userRequest.status) {
+        case 'pending':
+          return {
+            color: 'bg-gray-800/70 border border-gray-500',
+            icon: <Clock className="h-4 w-4 text-gray-300" />,
+            text: 'Awaiting approval',
+            textColor: 'text-gray-200'
+          };
         case 'wanted':
           return {
             color: 'bg-yellow-900/50 border border-yellow-600',
@@ -87,6 +94,13 @@ export const MovieStatusDisplay: React.FC<MovieStatusDisplayProps> = ({
     if (anyMovieRequest) {
       // Someone else requested it - show the actual status
       switch (anyMovieRequest.status) {
+        case 'pending':
+          return {
+            color: 'bg-gray-800/70 border border-gray-500',
+            icon: <Clock className="h-4 w-4 text-gray-300" />,
+            text: 'Awaiting approval',
+            textColor: 'text-gray-200'
+          };
         case 'wanted':
           return {
             color: 'bg-yellow-900/50 border border-yellow-600',

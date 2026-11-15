@@ -23,6 +23,10 @@ export const ENV_SEEDED_SETTINGS: ReadonlyArray<{ env: string; key: string }> = 
   { env: 'PLEX_TOKEN', key: 'plex_token' },
   { env: 'JACKETT_URL', key: 'jackett_url' },
   { env: 'JACKETT_API_KEY', key: 'jackett_api_key' },
+  { env: 'RADARR_URL', key: 'radarr_url' },
+  { env: 'RADARR_API_KEY', key: 'radarr_api_key' },
+  { env: 'SONARR_URL', key: 'sonarr_url' },
+  { env: 'SONARR_API_KEY', key: 'sonarr_api_key' },
   { env: 'APP_URL', key: 'email_app_url' },
 ];
 

@@ -2,7 +2,6 @@ import React, { useState, useCallback, useEffect } from 'react';
 import { Button } from '../../../shared/components/ui/Button';
 import { Input } from '../../../shared/components/ui/Input';
 import { useOAuthCallback } from '../hooks/useOAuthCallback';
-import { useLoginDesign } from '../hooks/useLoginDesign';
 import LoginPosters from './LoginPosters';
 import { appUrl } from '../../../shared/utils/basePath';
 
@@ -38,9 +37,6 @@ export const Login: React.FC<LoginProps> = ({ onLogin, onPlexOAuthLogin, onCompl
   const [isExiting, setIsExiting] = useState(false);
   const [postersOffScreen, setPostersOffScreen] = useState(false);
   const [pendingRedirectUrl, setPendingRedirectUrl] = useState<string | null>(null);
-
-  // Fetch login page design preference from server
-  const { loginDesign } = useLoginDesign();
 
   // Add class to body for iOS safe area handling on login page
   useEffect(() => {
@@ -149,41 +145,13 @@ export const Login: React.FC<LoginProps> = ({ onLogin, onPlexOAuthLogin, onCompl
     }
   }, [pendingRedirectUrl]);
 
-  // Fallback for video background (no poster animation to wait for)
-  // Use a shorter timeout since there's no slide-off animation
-  useEffect(() => {
-    if (isExiting && loginDesign !== 'posters' && pendingRedirectUrl) {
-      const timer = setTimeout(() => {
-        window.location.href = pendingRedirectUrl;
-      }, 600); // Match the modal exit animation
-      return () => clearTimeout(timer);
-    }
-  }, [isExiting, loginDesign, pendingRedirectUrl]);
-
   return (
     <div
       className="min-h-screen flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 relative login-page-fade-in"
       style={{ paddingTop: 'calc(3rem + var(--promo-banner-h, 0px))' }}
     >
-      {/* Conditional Background: Video (default) or Animated Posters */}
-      {loginDesign === 'posters' ? (
-        <LoginPosters isExiting={isExiting} onExitComplete={handlePosterExitComplete} onPostersOffScreen={handlePostersOffScreen} />
-      ) : (
-        /* Full bleed video background */
-        <video
-          className="fixed inset-0 w-full object-cover z-0"
-          style={{
-            transform: 'translateY(-30px)',
-            height: 'calc(100vh + 60px)'
-          }}
-          autoPlay
-          loop
-          muted
-          playsInline
-        >
-          <source src={appUrl('static/images/backgrounds/welcome_movie.mp4')} type="video/mp4" />
-        </video>
-      )}
+      {/* Animated poster background */}
+      <LoginPosters isExiting={isExiting} onExitComplete={handlePosterExitComplete} onPostersOffScreen={handlePostersOffScreen} />
 
       {/* Plex-matching background - revealed when posters slide off during exit */}
       <div

@@ -1,5 +1,6 @@
 import React from 'react';
-import { Setting, JackettStatus, PutioStatus, AvailabilityStatus } from '../../../shared/types/settings';
+import { Link } from 'react-router-dom';
+import { Setting, JackettStatus, AvailabilityStatus } from '../../../shared/types/settings';
 import { SectionId, getSectionById } from '../config/categories';
 
 // Import all settings components
@@ -16,8 +17,11 @@ import { JackettSettings } from './JackettSettings';
 import { StorageGuide } from './StorageGuide';
 import { TorrentScoringSettings } from './TorrentScoringSettings';
 import { DatabaseSettings } from './DatabaseSettings';
-import { PutioSettings } from './PutioSettings';
+import { DownloadClientsSettings } from './DownloadClientsSettings';
+import { DownloadProviderSettings } from './DownloadProviderSettings';
+import { DownloadProviders, readDownloadProviders } from '../utils/downloadProviders';
 import { ProcessorStatusPanel } from './ProcessorStatusPanel';
+import { PutioOnly } from './PutioOnly';
 import { NotificationEventsSettings } from './NotificationEventsSettings';
 import { PushNotificationSettings } from './PushNotificationSettings';
 import { NotificationTemplates } from './NotificationTemplates';
@@ -31,16 +35,15 @@ interface SettingsSectionRendererProps {
   onSettingChange: (key: string, value: string) => void;
   // Optional props for specific sections
   jackettStatus?: JackettStatus | null;
-  putioStatus?: PutioStatus | null;
   availabilityStatus?: AvailabilityStatus | null;
   onTestJackett?: () => Promise<void>;
-  onTestPutio?: () => Promise<void>;
+  /** "Download with" from all settings; `settings` holds only this section's. */
+  downloadProviders?: DownloadProviders;
   onTestPlex?: () => Promise<void>;
   onTestEmail?: (email: string) => Promise<void>;
   onTestSmtpEmail?: (email: string) => Promise<void>;
   onTestResendEmail?: (email: string, templates?: string[]) => Promise<void>;
   onClearCache?: () => Promise<void>;
-  onRefreshPutioStatus?: () => Promise<void>;
   // Mobile drawer navigation
   onNavigateToBlockedMovies?: () => void;
 }
@@ -54,16 +57,14 @@ export const SettingsSectionRenderer: React.FC<SettingsSectionRendererProps> = (
   formData,
   onSettingChange,
   jackettStatus,
-  putioStatus,
   availabilityStatus,
   onTestJackett,
-  onTestPutio,
+  downloadProviders,
   onTestPlex,
   onTestEmail,
   onTestSmtpEmail,
   onTestResendEmail,
   onClearCache,
-  onRefreshPutioStatus,
   onNavigateToBlockedMovies
 }) => {
   if ((!settings || settings.length === 0) && !getSectionById(sectionId)?.alwaysRender) {
@@ -115,44 +116,53 @@ export const SettingsSectionRenderer: React.FC<SettingsSectionRendererProps> = (
     // Downloads
     case 'indexer':
       return (
-        <JackettSettings
-          settings={settings}
-          onSettingChange={onSettingChange}
-          jackettStatus={jackettStatus || null}
-          onTestConnection={onTestJackett}
-          formData={formData}
-        />
+        <PutioOnly providers={downloadProviders ?? readDownloadProviders(settings, formData)}>
+          <JackettSettings
+            settings={settings}
+            onSettingChange={onSettingChange}
+            jackettStatus={jackettStatus || null}
+            onTestConnection={onTestJackett}
+            formData={formData}
+          />
+        </PutioOnly>
       );
 
     case 'release_rules':
       return (
-        <TorrentScoringSettings
-          settings={settings}
-          onSettingChange={onSettingChange}
-          formData={formData}
-        />
+        <PutioOnly providers={downloadProviders ?? readDownloadProviders(settings, formData)}>
+          <TorrentScoringSettings
+            settings={settings}
+            onSettingChange={onSettingChange}
+            formData={formData}
+          />
+        </PutioOnly>
       );
 
     case 'source_checks':
       return (
-        <DatabaseSettings
-          settings={settings}
-          onSettingChange={onSettingChange}
-          sectionType="movie_availability"
-          formData={formData}
-        />
+        <PutioOnly providers={downloadProviders ?? readDownloadProviders(settings, formData)}>
+          <DatabaseSettings
+            settings={settings}
+            onSettingChange={onSettingChange}
+            sectionType="movie_availability"
+            formData={formData}
+          />
+        </PutioOnly>
       );
 
     case 'download_client':
       return (
         <div className="space-y-6">
-          <PutioSettings
-            settings={settings}
+          <DownloadProviderSettings
+            settings={settings.filter(s => s.category === 'download_provider')}
             onSettingChange={onSettingChange}
-            putioStatus={putioStatus || null}
-            onTestConnection={onTestPutio}
-            onRefreshStatus={onRefreshPutioStatus}
             formData={formData}
+          />
+          <DownloadClientsSettings
+            settings={settings.filter(s => s.category === 'arr_config' || s.category === 'putio_config')}
+            onSettingChange={onSettingChange}
+            formData={formData}
+            providers={readDownloadProviders(settings, formData)}
           />
           <ProcessorStatusPanel />
         </div>
@@ -236,6 +246,13 @@ export const SettingsSectionRenderer: React.FC<SettingsSectionRendererProps> = (
     case 'storage':
       return (
         <div className="space-y-6">
+          <Link
+            to="/storage"
+            className="flex items-center justify-between gap-4 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 px-4 py-3 transition-colors"
+          >
+            <span className="text-sm text-gray-300">Library sizes, free space and deletion scores are on the Storage page.</span>
+            <span className="text-sm font-medium text-plex-orange shrink-0">Open Storage →</span>
+          </Link>
           <StorageGuide settings={settings} formData={formData} />
           <DatabaseSettings
             settings={settings.filter(s => s.category === 'nas_config')}

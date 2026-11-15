@@ -86,6 +86,9 @@ beforeEach(() => {
   email.isConfigured.mockResolvedValue(false);
   delete process.env.APP_URL;
   query.mockImplementation(async (sql: string, params: unknown[] = []) => {
+    if (sql.includes("key IN ('download_provider_movies', 'download_provider_tv')")) {
+      return { rows: ['download_provider_movies', 'download_provider_tv'].filter(k => k in settings).map(k => ({ value: settings[k] })) };
+    }
     if (sql.startsWith('SELECT value FROM settings')) {
       const key = params[0] as string;
       return { rows: key in settings ? [{ value: settings[key] }] : [] };
@@ -175,6 +178,15 @@ describe('setup reminders', () => {
     config.getOmdbApiKey.mockResolvedValue('omdb-key');
     const res = await list();
     expect(res.body).toEqual({ reminders: [] });
+  });
+
+  it('drops the downloads reminder once a download client is chosen', async () => {
+    settings.setup_reminders = JSON.stringify(['downloads']);
+    settings.download_provider_movies = 'none';
+    settings.download_provider_tv = 'none';
+    expect((await list()).body).toEqual({ reminders: ['downloads'] });
+    settings.download_provider_tv = 'sonarr';
+    expect((await list()).body).toEqual({ reminders: [] });
   });
 
   it('counts an APP_URL from the environment as an address', async () => {

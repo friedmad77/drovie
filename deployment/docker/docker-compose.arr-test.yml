@@ -1,0 +1,52 @@
+# Radarr and Sonarr for local testing of Drovie's Arr support (PLX-219..222).
+# Not part of any deployment, and not needed by anyone who already runs them.
+#
+#   docker compose -f deployment/docker/docker-compose.arr-test.yml up -d
+#   ./tools/development/arr-test-keys.sh      # prints both API keys
+#
+# Then in Settings > Downloads > Download client (backend running on the host):
+#   Radarr  http://localhost:7878   root folder /movies
+#   Sonarr  http://localhost:8989   root folder /tv
+#
+# The first start creates each API key and the /movies and /tv folders; the
+# helper script adds them as root folders so the pickers have something to
+# show. Nothing downloads: no indexers or download clients are configured.
+#
+# Stop with `down`; add `-v` to start over with fresh keys.
+
+name: drovie-arr-test
+
+services:
+  radarr:
+    image: linuxserver/radarr:latest
+    container_name: drovie-radarr-test
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=America/New_York
+    volumes:
+      - radarr_config:/config
+      - arr_movies:/movies
+    ports:
+      - "7878:7878"
+    restart: unless-stopped
+
+  sonarr:
+    image: linuxserver/sonarr:latest
+    container_name: drovie-sonarr-test
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=America/New_York
+    volumes:
+      - sonarr_config:/config
+      - arr_tv:/tv
+    ports:
+      - "8989:8989"
+    restart: unless-stopped
+
+volumes:
+  radarr_config:
+  sonarr_config:
+  arr_movies:
+  arr_tv:

@@ -15,10 +15,9 @@ export const BreakpointIndicator: React.FC = () => {
       return '2xl';
     } else if (w >= 1280) {
       return 'xl';
-    } else if (w >= 1024) {
-      return 'lg';
     } else if (w >= 768) {
-      return 'md';
+      // md and lg are both 768px: lg is the phone/desktop layout switch (tailwind.config.js).
+      return 'lg';
     } else if (w >= 640) {
       return 'sm';
     } else {

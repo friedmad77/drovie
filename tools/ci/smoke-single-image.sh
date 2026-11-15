@@ -99,6 +99,7 @@ expect "$BASE/movie/1"          200 '<div id="root">'
 expect "$BASE/version.json"     200 '"hash"'
 expect "/api/setup/status"      200 '"claimed":false'
 expect "$BASE/api/setup/status" 200 '"completed":false'
+expect "/api/version"           200 '"name":"Drovie"'
 expect "/api/does-not-exist"    404
 
 # The entry script's hashed asset must resolve under the base path.

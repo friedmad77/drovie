@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, Request, Response } from 'express';
 import { authenticateToken, requireAdmin } from '../../../shared/middleware/auth';
 import putioService, { PutioTransferAlreadyExistsError } from '../services/putioService';
 import { releaseTransferIfUnused } from '../services/putioTransferRelease';
@@ -26,42 +26,55 @@ const router = Router();
 router.use(authenticateToken);
 router.use(requireAdmin);
 
-// Test put.io connection
-router.get('/test', async (_req, res) => {
+/** What the settings page shows for a masked secret; never a real token. */
+const MASKED_VALUE = '••••••••';
+
+/**
+ * Test put.io connection. GET tests the saved token. POST may carry
+ * `{ oauthToken }` the admin typed but hasn't saved yet (the masked
+ * placeholder means "use the saved one"). Answers `{ success, username }`,
+ * or 400 with a message written for the admin.
+ */
+const testPutio = async (req: Request, res: Response) => {
   try {
-    const isConfigured = await putioService.isConfigured();
-    
-    if (!isConfigured) {
+    const typed = typeof req.body?.oauthToken === 'string' ? req.body.oauthToken.trim() : '';
+    const token = typed && typed !== MASKED_VALUE ? typed : undefined;
+
+    if (!token && !(await putioService.isConfigured())) {
       return res.status(400).json({
-        error: 'put.io not configured',
-        message: 'Please configure put.io OAuth token in settings'
+        success: false,
+        error: 'not_configured',
+        message: 'Add your put.io OAuth token first.'
       });
     }
 
-    const isConnected = await putioService.testConnection();
-    
-    if (isConnected) {
-      res.json({
+    const result = await putioService.testConnection(token);
+    if (result.success) {
+      return res.json({
+        success: true,
         status: 'success',
-        message: 'Successfully connected to put.io',
-        configured: true
-      });
-    } else {
-      res.status(500).json({
-        error: 'connection_failed',
-        message: 'Failed to connect to put.io API',
+        message: result.username ? `Connected as ${result.username}` : 'Connected to put.io',
+        username: result.username ?? null,
         configured: true
       });
     }
+    return res.status(400).json({
+      success: false,
+      error: 'connection_failed',
+      message: result.details && result.error ? `${result.error}: ${result.details}` : (result.error ?? 'Could not connect to put.io')
+    });
   } catch (error) {
-    // Log full error server-side for debugging, send generic message to client
     logger.error('put.io test error:', error);
     res.status(500).json({
+      success: false,
       error: 'test_failed',
       message: 'Failed to test put.io connection'
     });
   }
-});
+};
+
+router.get('/test', testPutio);
+router.post('/test', testPutio);
 
 // Get put.io configuration status
 router.get('/status', async (_req, res) => {

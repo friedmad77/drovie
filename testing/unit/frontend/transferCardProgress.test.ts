@@ -146,3 +146,43 @@ describe('deriveCardProgress — plexMissing', () => {
     expect(deriveCardProgress({ ...putioDone, stage: 'library_copy', localProgress: 63 }).plexMissing).toBe(false);
   });
 });
+
+describe('deriveCardProgress — Radarr/Sonarr stages', () => {
+  it('maps Radarr queue states to stages', async () => {
+    const { arrStageFromQueueState } = await import('../../../src/shared/utils/transferCardProgress');
+    expect(arrStageFromQueueState('queued')).toBe('arr_queued');
+    expect(arrStageFromQueueState('delay')).toBe('arr_queued');
+    expect(arrStageFromQueueState('downloading')).toBe('arr_downloading');
+    expect(arrStageFromQueueState('warning')).toBe('arr_downloading');
+    expect(arrStageFromQueueState('importPending')).toBe('arr_importing');
+    expect(arrStageFromQueueState('importing')).toBe('arr_importing');
+    expect(arrStageFromQueueState('imported')).toBe('arr_plex');
+    // A state this build has never heard of still shows its progress.
+    expect(arrStageFromQueueState('somethingNew')).toBe('arr_downloading');
+  });
+
+  it('spins without a number while queued', () => {
+    const r = deriveCardProgress({ status: 'queued', progress: 0, completionProgress: null, stage: 'arr_queued' });
+    expect(r).toEqual({ displayProgress: 0, indeterminate: true, isDownloaded: false, plexMissing: false });
+  });
+
+  it('shows Radarr\'s progress while downloading, and 100% is not done yet', () => {
+    expect(deriveCardProgress({ status: 'downloading', progress: 42, completionProgress: null, stage: 'arr_downloading' }).displayProgress).toBe(42);
+    const full = deriveCardProgress({ status: 'downloading', progress: 100, completionProgress: null, stage: 'arr_downloading' });
+    expect(full.isDownloaded).toBe(false);
+  });
+
+  it('does not claim the file is in the library while Radarr imports it', () => {
+    const r = deriveCardProgress({ status: 'importing', progress: 100, completionProgress: null, stage: 'arr_importing' });
+    expect(r.isDownloaded).toBe(false);
+    expect(r.indeterminate).toBe(true);
+  });
+
+  it('draws the checkmark once Radarr has imported it', () => {
+    expect(deriveCardProgress({ status: 'imported', progress: 100, completionProgress: null, stage: 'arr_plex' }).isDownloaded).toBe(true);
+  });
+
+  it('still lets plexMissing win', () => {
+    expect(deriveCardProgress({ status: 'imported', progress: 100, completionProgress: null, stage: 'arr_plex', plexMissing: true }).isDownloaded).toBe(false);
+  });
+});

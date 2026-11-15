@@ -3,7 +3,8 @@ FROM node:20-alpine
 # Install curl for health checks, python3 + yt-dlp for YouTube stream extraction
 RUN apk --no-cache upgrade && \
     apk --no-cache add curl python3 py3-pip && \
-    pip3 install --no-cache-dir --break-system-packages yt-dlp
+    pip3 install --no-cache-dir --break-system-packages yt-dlp && \
+    { [ -x /usr/local/bin/yt-dlp ] || ln -s "$(command -v yt-dlp)" /usr/local/bin/yt-dlp; }
 
 WORKDIR /app
 
@@ -11,7 +12,10 @@ WORKDIR /app
 COPY package*.json ./
 
 # Install dependencies once (production + dev for build)
-ENV YOUTUBE_DL_SKIP_PYTHON_CHECK=1
+# youtube-dl-exec would otherwise download its own yt-dlp binary from the GitHub
+# API on every build, unauthenticated, which fails whenever the runner's IP is
+# rate limited. Skip that and point it at the yt-dlp pip installed above.
+ENV YOUTUBE_DL_SKIP_PYTHON_CHECK=1 YOUTUBE_DL_SKIP_DOWNLOAD=1 YOUTUBE_DL_DIR=/usr/local/bin
 RUN npm ci && npm cache clean --force
 
 # Copy source code and migration files (excluding development-only files)

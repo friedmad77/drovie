@@ -14,7 +14,7 @@ import { GraphQLContext } from '../context';
 import { pool } from '../../database/db';
 import { createServiceLogger } from '../../../utils/logger';
 import { sseManager } from '../../services/sseManager';
-import { releaseDeletedRequests } from '../../../features/acquisition';
+import { approveEpisodeRequests, approveMovieRequest, autoPickNewRequests, episodeRequestAdmission, movieRequestAdmission, releaseDeletedRequests } from '../../../features/acquisition';
 import { TMDB_GENRES } from '../../utils/tmdbGenres';
 
 const logger = createServiceLogger('GraphQL:Request');
@@ -1069,6 +1069,9 @@ export const requestMutationResolvers = {
       }
     }
 
+    // Radarr mode: wait for an admin unless auto-approved (PLX-220).
+    const admission = await movieRequestAdmission(context.user.id);
+
     // Insert the request
     const result = await pool.query(
       `INSERT INTO requests (
@@ -1090,7 +1093,7 @@ export const requestMutationResolvers = {
         input.contentRating || null,
         input.imdbId || null,
         input.popularity || null,
-        'wanted',
+        admission.status,
         input.notes || null,
         'movie',
         context.user.email || null,
@@ -1098,6 +1101,17 @@ export const requestMutationResolvers = {
     );
 
     const row = result.rows[0];
+    if (admission.autoApprove) {
+      try {
+        const approved = await approveMovieRequest(row.id, { source: 'AutoApprove' });
+        row.status = approved.status;
+        row.acquisition_provider = 'radarr';
+      } catch (approvalError) {
+        logger.warn(`Auto-approve for "${input.title}" failed; left pending: ${(approvalError as Error).message}`);
+      }
+    } else if (admission.status === 'wanted') {
+      autoPickNewRequests([row.id]);
+    }
 
     // Get username for response
     const userResult = await pool.query('SELECT username FROM users WHERE id = $1', [context.user.id]);
@@ -1111,7 +1125,7 @@ export const requestMutationResolvers = {
       requestId: row.id,
       contentType: 'movie',
       title: input.title,
-      status: 'wanted',
+      status: row.status,
       timestamp: Date.now(),
     });
 
@@ -1269,7 +1283,7 @@ export const requestMutationResolvers = {
     const requestId = parseInt(args.id, 10);
 
     const result = await pool.query(
-      'DELETE FROM requests WHERE id = $1 RETURNING id, title, status, putio_transfer_id',
+      'DELETE FROM requests WHERE id = $1 RETURNING id, title, status, putio_transfer_id, acquisition_provider, provider_item_id',
       [requestId]
     );
 
@@ -1390,6 +1404,11 @@ export const requestMutationResolvers = {
       }
     }
 
+    // With Sonarr as "Download with", requests wait for an admin unless the
+    // requester is auto-approved (PLX-221).
+    const admission = await episodeRequestAdmission(context.user.id);
+    const insertedIds: number[] = [];
+
     // Insert episode requests
     let episodeCount = 0;
     for (const [seasonStr, episodes] of Object.entries(input.requestedEpisodes)) {
@@ -1406,11 +1425,12 @@ export const requestMutationResolvers = {
         );
 
         if (existing.rows.length === 0) {
-          await pool.query(
+          const inserted = await pool.query(
             `INSERT INTO requests (
               user_id, show_id, season_number, episode_number, episode_title,
-              episode_air_date, status, notes, content_type, requested_at, requestor_email
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'episode', NOW(), $9)`,
+              episode_air_date, status, notes, content_type, requested_at, requestor_email, tmdb_id
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'episode', NOW(), $9, $10)
+            RETURNING id`,
             [
               context.user.id,
               showId,
@@ -1418,17 +1438,31 @@ export const requestMutationResolvers = {
               episodeNumber,
               metadata.title || null,
               metadata.airDate || null,
-              'wanted',
+              admission.status,
               input.notes || null,
               context.user.email || null,
+              input.tmdbId,
             ]
           );
+          insertedIds.push(inserted.rows[0].id);
           episodeCount++;
         }
       }
     }
 
     logger.info(`TV show request created: ${input.showTitle} (${episodeCount} episodes) by ${context.user.username}`);
+
+    // Auto-approved: send to Sonarr now. A failure leaves them pending.
+    if (admission.autoApprove && insertedIds.length > 0) {
+      try {
+        const [result] = await approveEpisodeRequests(insertedIds, { source: 'AutoApprove' });
+        if (result?.error) logger.warn(`Auto-approve for "${input.showTitle}" failed; left pending: ${result.error}`);
+      } catch (approvalError) {
+        logger.warn(`Auto-approve for "${input.showTitle}" failed; left pending: ${(approvalError as Error).message}`);
+      }
+    } else if (admission.status === 'wanted') {
+      autoPickNewRequests(insertedIds);
+    }
 
     // Return the aggregated request
     const request = await requestQueryResolvers.tvShowRequest(
@@ -1590,7 +1624,7 @@ export const requestMutationResolvers = {
     const result = await pool.query(
       `DELETE FROM requests
        WHERE show_id = $1 AND user_id = $2 AND content_type = 'episode'
-       RETURNING id, status, putio_transfer_id`,
+       RETURNING id, status, putio_transfer_id, acquisition_provider, provider_item_id`,
       [showId, userId]
     );
     await releaseDeletedRequests(result.rows);
@@ -1640,7 +1674,7 @@ export const requestMutationResolvers = {
     }
 
     const deleted = await pool.query(
-      'DELETE FROM requests WHERE id = $1 RETURNING status, putio_transfer_id',
+      'DELETE FROM requests WHERE id = $1 RETURNING status, putio_transfer_id, acquisition_provider, provider_item_id',
       [requestId]
     );
     await releaseDeletedRequests(deleted.rows);

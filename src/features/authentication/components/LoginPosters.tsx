@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { useLoginPosters } from '../hooks/useLoginPosters';
 import LoginPosterRow from './LoginPosterRow';
 
@@ -9,11 +9,12 @@ interface LoginPostersProps {
   onPostersOffScreen?: () => void; // Called when all poster rows have slid off screen
 }
 
-// Number of poster rows
-const TOTAL_ROWS = 4;
+// How long to wait before redirecting when there are no posters to slide off.
+// Matches the modal exit animation.
+const NO_POSTER_EXIT_MS = 600;
 
 /**
- * Animated poster background for the "Posters" login design
+ * Animated poster background for the login page
  * Features:
  * - 4 rows of sliding movie/TV posters
  * - Diagonal cascade with CSS 3D perspective
@@ -29,14 +30,14 @@ export const LoginPosters: React.FC<LoginPostersProps> = ({ className = '', isEx
     completedRowsRef.current += 1;
 
     // Only trigger fade when ALL rows have finished sliding off
-    if (completedRowsRef.current >= TOTAL_ROWS) {
+    if (completedRowsRef.current >= posterRows.length) {
       // Notify parent that posters are off screen (for modal fade timing)
       if (onPostersOffScreen) {
         onPostersOffScreen();
       }
       setIsFading(true);
     }
-  }, [onPostersOffScreen]);
+  }, [onPostersOffScreen, posterRows.length]);
 
   // Called when the fade animation completes
   const handleFadeComplete = useCallback(() => {
@@ -44,6 +45,19 @@ export const LoginPosters: React.FC<LoginPostersProps> = ({ className = '', isEx
       onExitComplete();
     }
   }, [onExitComplete]);
+
+  // With no posters on screen (still loading, failed, or a new server with no
+  // requests yet) there is no slide-off animation to wait for, so finish the
+  // exit on a timer. Otherwise sign-in would never redirect.
+  const hasPosters = !loading && !error && posterRows.length > 0;
+  useEffect(() => {
+    if (!isExiting || hasPosters) return;
+    const timer = setTimeout(() => {
+      onPostersOffScreen?.();
+      onExitComplete?.();
+    }, NO_POSTER_EXIT_MS);
+    return () => clearTimeout(timer);
+  }, [isExiting, hasPosters, onPostersOffScreen, onExitComplete]);
 
   // Loading state - show dark background while fetching
   if (loading) {

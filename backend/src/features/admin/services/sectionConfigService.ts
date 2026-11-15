@@ -28,15 +28,12 @@ export async function buildSectionConfig(): Promise<SectionConfig> {
     }
   }
 
-  // Ensure for-you is in section order (prepend to the first Discover-page
-  // section so it renders at the top of the Discover feed).
+  // Ensure for-you is in section order. It renders on Home (web IA, Nov 2026), right after
+  // continue-watching. iOS ignores its position: it only acts on catalog ids and pinned lists.
   if (!sectionOrder.includes('for-you')) {
-    const firstDiscoverIdx = sectionOrder.findIndex((id: string) =>
-      ['featured-movies', 'featured-tv', 'popular-people', 'in-theaters',
-       'streaming-movies', 'streaming-tv', 'curated-lists-promo'].includes(id)
-    );
-    if (firstDiscoverIdx !== -1) {
-      sectionOrder.splice(firstDiscoverIdx, 0, 'for-you');
+    const anchor = sectionOrder.indexOf('continue-watching');
+    if (anchor !== -1) {
+      sectionOrder.splice(anchor + 1, 0, 'for-you');
     } else {
       sectionOrder.push('for-you');
     }

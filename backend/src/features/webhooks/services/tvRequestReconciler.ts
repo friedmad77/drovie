@@ -1,4 +1,5 @@
 import { createServiceLogger } from '../../../utils/logger';
+import { plexEpisodeMatchSql } from '../../plex/services/plexEpisodeSyncLookup';
 
 const logger = createServiceLogger('TVRequestReconciler');
 
@@ -98,7 +99,9 @@ export async function resolveShowTmdbIdFromRatingKey(
 
 /**
  * For a given show TMDB id, flip every matchable episode request whose
- * (season, episode) now exists active in `plex_tv_episodes` to 'available'.
+ * episode now exists active in `plex_tv_episodes` (same season and episode,
+ * or the only episode aired on the request's air date; see
+ * `plexEpisodeMatchSql`) to 'available'.
  *
  * Mirrors the movie webhook path but matches by id (show tmdb + s/e) rather
  * than title, so it is robust to Plex/TMDB title mismatches. Naturally covers
@@ -118,6 +121,12 @@ export async function reconcileEpisodeRequestsForShow(
     return 0;
   }
 
+  const match = plexEpisodeMatchSql({
+    showRatingKey: 'ps.plex_rating_key',
+    season: 'r.season_number',
+    episode: 'r.episode_number',
+    airDate: 'r.episode_air_date',
+  });
   const result = await pool.query(
     `SELECT DISTINCT ON (r.id)
             r.id, r.title, r.status, r.tmdb_id, r.content_type, r.user_id,
@@ -126,11 +135,13 @@ export async function reconcileEpisodeRequestsForShow(
      FROM requests r
      JOIN tv_shows tv ON r.show_id = tv.id
      JOIN plex_tv_shows ps ON ps.tmdb_id = tv.tmdb_id AND ps.is_active = true
-     JOIN plex_tv_episodes pe
-       ON pe.show_rating_key = ps.plex_rating_key
-      AND pe.season_number = r.season_number
-      AND pe.episode_number = r.episode_number
-      AND pe.is_active = true
+     JOIN LATERAL (
+       SELECT pe.plex_rating_key
+         FROM plex_tv_episodes pe
+        WHERE ${match.where}
+        ORDER BY ${match.rank}
+        LIMIT 1
+     ) pe ON true
      WHERE r.content_type = 'episode'
        AND (
          r.status = ANY($1)

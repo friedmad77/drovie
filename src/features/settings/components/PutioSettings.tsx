@@ -1,139 +1,110 @@
-import React from 'react';
-import { SettingsSection } from './SettingsSection';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import apiClient from '../../../shared/utils/apiClient';
 import { SettingFieldList } from './SettingFieldList';
-import { useSettingsToggle } from '../hooks/useSettingsToggle';
-import { SettingsSectionProps, PutioStatus } from '../../../shared/types/settings';
+import { Setting } from '../../../shared/types/settings';
+import { DownloadClientCard, ClientConnection } from './DownloadClientCard';
 
-interface PutioSettingsProps extends SettingsSectionProps {
-  putioStatus: PutioStatus | null;
-  onTestConnection?: () => Promise<void>;
-  onRefreshStatus?: () => Promise<void>;
+const TOKEN_KEY = 'putio_oauth_token';
+
+/** put.io's own options; the processor settings follow them. */
+const OPTION_ORDER = [
+  'putio_download_folder',
+  'putio_auto_delete_after_download',
+  'putio_timeout',
+  'processor_status_enabled',
+  'processor_landing_timeout_minutes',
+];
+
+interface PutioSettingsProps {
+  /** `putio_config` settings. `putio_enabled` is ignored: "Download with" decides. */
+  settings: Setting[];
   formData?: Record<string, string>;
+  onSettingChange: (key: string, value: string) => void;
+  loading?: boolean;
+  usedFor: string | null;
 }
 
+/**
+ * put.io as a download client, in the same card as Radarr and Sonarr: the
+ * OAuth token and a Test button, then put.io's options. Fields stay
+ * editable while put.io isn't used, so it can be set up before switching
+ * "Download with" to it. A saved token is tested quietly when the page opens.
+ */
 export const PutioSettings: React.FC<PutioSettingsProps> = ({
   settings,
+  formData = {},
   onSettingChange,
   loading,
-  error,
-  success,
-  putioStatus,
-  formData = {}
+  usedFor,
 }) => {
-  const { getToggleValue, getToggleProps } = useSettingsToggle({
-    settings,
-    formData,
-    onSettingChange,
-    loading
-  });
+  const [connection, setConnection] = useState<ClientConnection>({ status: 'idle' });
 
-  const isPutioEnabled = getToggleValue('putio_enabled');
-  const toggleProps = getToggleProps('putio_enabled');
+  const savedToken = settings.find(s => s.key === TOKEN_KEY)?.value?.trim() ?? '';
+  const typedToken = (formData[TOKEN_KEY] ?? savedToken).trim();
 
-  const actions = (
-    <div className="flex items-center space-x-3">
-      <span className="text-sm text-gray-300">Enabled:</span>
-      <button
-        type="button"
-        onClick={toggleProps.onChange}
-        disabled={toggleProps.disabled}
-        className={toggleProps.className}
-      >
-        <span
-          className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-            isPutioEnabled ? 'translate-x-6' : 'translate-x-1'
-          }`}
-        />
-      </button>
-    </div>
-  );
+  const test = useCallback(async (token?: string) => {
+    setConnection({ status: 'testing' });
+    try {
+      const result = await apiClient.testPutio(token ? { oauthToken: token } : undefined) as { username?: string | null };
+      setConnection({ status: 'connected', label: result?.username ? result.username : 'put.io' });
+    } catch (err) {
+      setConnection({ status: 'failed', message: err instanceof Error ? err.message : "Couldn't connect to put.io." });
+    }
+  }, []);
 
-  const icon = (
-    <div className="w-6 h-6 bg-orange-500 rounded-full flex items-center justify-center">
-      <span className="text-white text-xs font-bold">P</span>
-    </div>
-  );
+  const autoTested = useRef(false);
+  useEffect(() => {
+    if (autoTested.current || !savedToken) return;
+    autoTested.current = true;
+    void test();
+  }, [savedToken, test]);
+
+  const handleTest = () => {
+    if (!typedToken) {
+      setConnection({ status: 'failed', message: 'Add your put.io OAuth token first.' });
+      return;
+    }
+    // Send the token only when it differs from the saved one.
+    void test(typedToken !== savedToken ? typedToken : undefined);
+  };
+
+  const tokenSetting = settings.filter(s => s.key === TOKEN_KEY);
+  const options = settings
+    .filter(s => s.key !== TOKEN_KEY && s.key !== 'putio_enabled')
+    .sort((a, b) => {
+      const ia = OPTION_ORDER.indexOf(a.key);
+      const ib = OPTION_ORDER.indexOf(b.key);
+      return (ia === -1 ? OPTION_ORDER.length : ia) - (ib === -1 ? OPTION_ORDER.length : ib);
+    });
 
   return (
-    <SettingsSection
+    <DownloadClientCard
       id="putio"
-      title="put.io"
-      icon={icon}
-      description="Approved downloads are sent to put.io, then copied into your library."
-      actions={actions}
-      error={error}
-      success={success}
-      loading={loading}
+      name="put.io"
+      summary="Downloads movies or TV. An admin picks a release for each request, put.io downloads it, and it is copied into your library."
+      usedFor={usedFor}
+      connection={connection}
+      onTest={handleTest}
+      disabled={loading}
+      connectionFields={(
+        <SettingFieldList
+          settings={tokenSetting}
+          formData={formData}
+          onSettingChange={onSettingChange}
+          disabled={loading}
+        />
+      )}
     >
-      <div className="space-y-6">
-        {/* Put.io Status Display */}
-        {putioStatus && isPutioEnabled && (
-          <div className="p-4 bg-plex-gray/50 rounded-lg border border-plex-gray-light">
-            <div className="flex items-center justify-between mb-2">
-              <h4 className="text-sm font-medium text-white">Status</h4>
-              <div className={`px-2 py-1 rounded text-xs font-medium ${
-                putioStatus.configured 
-                  ? 'bg-green-900/50 text-green-300 border border-green-600/30' 
-                  : 'bg-red-900/50 text-red-300 border border-red-600/30'
-              }`}>
-                {putioStatus.configured ? 'Set up' : 'Not set up'}
-              </div>
-            </div>
-            
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-              <div>
-                <span className="text-gray-400">Service:</span>
-                <span className="text-white ml-2">
-                  {putioStatus.enabled ? 'Enabled' : 'Disabled'}
-                </span>
-              </div>
-              <div>
-                <span className="text-gray-400">Download folder:</span>
-                <span className="text-white ml-2">
-                  {putioStatus.downloadFolder || 'Default'}
-                </span>
-              </div>
-            </div>
-
-            <div className="mt-3">
-              <div className="flex items-center">
-                <span className="text-gray-400 text-xs">Delete from put.io after download:</span>
-                <span className={`ml-2 text-xs ${
-                  putioStatus.autoDeleteAfterDownload ? 'text-green-300' : 'text-red-300'
-                }`}>
-                  {putioStatus.autoDeleteAfterDownload ? 'Yes' : 'No'}
-                </span>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Put.io Settings Fields */}
-        {(() => {
-          // Hide settings container when Put.io is disabled
-          if (!isPutioEnabled) {
-            return (
-              <div className="p-4 bg-gray-900/50 rounded-lg border border-gray-700">
-                <p className="text-sm text-gray-400 text-center">
-                  Turn on put.io to change these settings.
-                </p>
-              </div>
-            );
-          }
-
-          // Show normal settings when enabled
-          return (
-            <SettingFieldList
-              // putio_enabled is the switch in the header
-              settings={settings.filter(setting => setting.key !== 'putio_enabled')}
-              formData={formData}
-              onSettingChange={onSettingChange}
-              disabled={loading}
-            />
-          );
-        })()}
-
-      </div>
-    </SettingsSection>
+      {options.length > 0 && (
+        <SettingFieldList
+          settings={options}
+          formData={formData}
+          onSettingChange={onSettingChange}
+          disabled={loading}
+        />
+      )}
+    </DownloadClientCard>
   );
 };
+
+PutioSettings.displayName = 'PutioSettings';

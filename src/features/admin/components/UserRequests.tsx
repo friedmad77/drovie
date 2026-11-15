@@ -27,7 +27,6 @@ import { CardActionsMenu } from '../../../shared/components/ui/CardActionsMenu';
 import { EarmarkWanted } from '../../../shared/components/ui/PlexAvailabilityBadge';
 import { ConfirmationModal } from '../../../shared/components/modals/ConfirmationModal';
 import { useUI } from '../../../shared/contexts/UIContext';
-import { useViewportDetection } from '../../../shared/hooks/useViewportDetection';
 import { apiClient } from '../../../shared/utils/apiClient';
 import { formatEpisodeLabel } from '../../../shared/utils/tvShowTransformers';
 import { transferBadgeClasses, transferBadgeText } from '../../../shared/utils/transferBadge';
@@ -172,7 +171,7 @@ const getStatusText = (status: string) => {
     case 'wanted':
       return 'Wanted';
     case 'pending':
-      return 'Wanted';  // Treat pending as wanted for display purposes
+      return 'Awaiting approval';  // Radarr mode: waits for an admin
     case 'acquiring':
       return 'Downloading';
     case 'downloaded':
@@ -1122,8 +1121,7 @@ export const UserRequests: React.FC<UserRequestsProps> = ({ title = 'Your Reques
   } | null>(null);
   const [isCancelingDownload, setIsCancelingDownload] = useState(false);
   const { subscribe } = useServerEvents();
-  const { modals: { openRequestHistoryDrawer }, toast } = useUI();
-  const { isMobile, isTablet } = useViewportDetection();
+  const { toast } = useUI();
   const {
     trackedMovies,
     trackedShows,
@@ -1135,7 +1133,6 @@ export const UserRequests: React.FC<UserRequestsProps> = ({ title = 'Your Reques
     optimisticReinsertShow,
     registerPendingUntrack,
   } = useFollows();
-  const useBottomDrawer = isMobile || isTablet;
 
   // Shared Untrack-with-Undo handler. The card row paths (movie + show) only differ in
   // the contentType literal, which optimistic mutators to call, and how to access the title;
@@ -1414,13 +1411,6 @@ export const UserRequests: React.FC<UserRequestsProps> = ({ title = 'Your Reques
     }
   };
 
-  const handleRequestHistoryClick = useCallback((event: React.MouseEvent) => {
-    if (!useBottomDrawer) {
-      return;
-    }
-    event.preventDefault();
-    openRequestHistoryDrawer();
-  }, [openRequestHistoryDrawer, useBottomDrawer]);
 
 
 
@@ -1548,8 +1538,7 @@ export const UserRequests: React.FC<UserRequestsProps> = ({ title = 'Your Reques
           <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0">
             <List className="h-5 w-5 sm:h-6 sm:w-6 text-plex-orange flex-shrink-0" />
             <Link
-              to="/request-history"
-              onClick={handleRequestHistoryClick}
+              to="/requests?status=wanted"
               className="group min-w-0 inline-flex items-center"
             >
               <h2 className="text-base sm:text-2xl font-bold text-white truncate group-hover:underline decoration-2 underline-offset-4 transition-all">
@@ -1589,8 +1578,7 @@ export const UserRequests: React.FC<UserRequestsProps> = ({ title = 'Your Reques
         <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0">
             <PersonRaisedHand className="h-5 w-5 sm:h-6 sm:w-6 text-plex-orange flex-shrink-0" />
             <Link
-              to="/request-history"
-              onClick={handleRequestHistoryClick}
+              to="/requests?status=wanted"
               className="group min-w-0 inline-flex items-center"
             >
               <h2 className="text-base sm:text-2xl font-bold text-white truncate group-hover:underline decoration-2 underline-offset-4 transition-all">

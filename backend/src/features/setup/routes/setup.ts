@@ -196,7 +196,7 @@ router.post('/email/test', ...ownerOnly, async (_req: AuthenticatedRequest, res:
 router.post('/skip', ...ownerOnly, async (req: AuthenticatedRequest, res: Response) => {
   const { step } = req.body ?? {};
   if (!isSkippableStep(step)) {
-    return res.status(400).json({ error: 'step must be appUrl, email or integrations' });
+    return res.status(400).json({ error: 'step must be appUrl, email, downloads or integrations' });
   }
   try {
     await addReminder(step);

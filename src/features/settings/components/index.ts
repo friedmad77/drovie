@@ -9,6 +9,7 @@ export { UISettings } from './UISettings';
 export { DatabaseSettings } from './DatabaseSettings';
 export { ExternalServiceSettings } from './ExternalServiceSettings';
 export { PutioSettings } from './PutioSettings';
+export { DownloadClientsSettings } from './DownloadClientsSettings';
 export { ProcessorStatusPanel } from './ProcessorStatusPanel';
 export { SectionManagementSettings } from './SectionManagementSettings';
 export { WebhookSettings } from './WebhookSettings';

@@ -13,7 +13,7 @@ This document describes the REST API surface used by the web app and the PlexDro
 | Method | Path | Description | Used by |
 |--------|------|-------------|---------|
 | GET | `/health` | Server health. Returns `{ status: "ok", timestamp }`. No `/api` prefix. | TV (server validation) |
-| GET | `/api/settings/public-ui` | Login-page UI config (e.g. login design). Returns `{ login_page_design? }`. | Web |
+| GET | `/api/version` | Which server this is and what its code supports: `{ name: "Drovie", version, commit, apiVersion, features }`. `version` is the release (`"0.2.0"`), `"edge"` for an image built from main, or `"dev"`; `commit` is the git SHA or `null`. `apiVersion` (currently `1`) changes only for a breaking change to this contract. `features` is a list of strings, only ever added to: `download-providers` (per-type "Download with" and the `pending` approval queue), `radarr`, `sonarr`, `arr-progress` (`provider` and nullable `transferId` on `transfer:progress`, `providerProgress` on episodes), `processor-stages` (final-mile `stage` fields), `putio-auto-pick`, `capabilities` (`GET /api/capabilities`). Self-hosted servers update on their owner's schedule, so native clients should gate features on `features`, not on `version`; a server without this route (404) predates all of them. It describes the build, not what the owner set up: that's `/api/capabilities`. `Cache-Control: no-store`. | TV, Web |
 | GET | `/api/settings/sentry/frontend` | Sentry DSN for frontend (if any). | Web |
 
 ### Capabilities (authenticated)
@@ -21,7 +21,7 @@ This document describes the REST API surface used by the web app and the PlexDro
 | Method | Path | Auth | Description | Used by |
 |--------|------|------|-------------|---------|
 | GET | `/api/capabilities` | Bearer (any user) | Which optional integrations are set up. Booleans only: `{ torrentSearch, downloads, ratings, artwork, trakt, aiSummaries, plexSync, email }` (Jackett, put.io, OMDb, Fanart.tv, Trakt, Anthropic, scheduled Plex sync, email provider). A check that fails reads as `false`. Clients show a "not set up" prompt for a feature whose flag is `false`, and keep normal behaviour while it's unknown. | Web |
-| GET | `/api/capabilities/reminders` | Admin | Things that still need setting up: `{ reminders: Array<'appUrl' \| 'email' \| 'integrations' \| 'jackett'> }`. The first three are wizard steps the owner skipped; each drops off by itself once set up (`appUrl`: an app URL is saved or `APP_URL` is set; `email`: an email provider is configured; `integrations`: any of Jackett, put.io, OMDb, Fanart.tv, Trakt or Anthropic is set up). `jackett` needs no skip: it is listed whenever torrent search isn't set up (`torrentSearch` false in `/api/capabilities`), unless dismissed. The web client shows these as dots in the Settings menu. | Web |
+| GET | `/api/capabilities/reminders` | Admin | Things that still need setting up: `{ reminders: Array<'appUrl' \| 'email' \| 'downloads' \| 'integrations' \| 'jackett'> }`. The first four are wizard steps the owner skipped; each drops off by itself once set up (`appUrl`: an app URL is saved or `APP_URL` is set; `email`: an email provider is configured; `downloads`: "Download with" is something other than Off for movies or TV; `integrations`: any of Jackett, put.io, OMDb, Fanart.tv, Trakt or Anthropic is set up). `jackett` needs no skip: it is listed whenever torrent search isn't set up (`torrentSearch` false in `/api/capabilities`), unless dismissed. The web client shows these as dots in the Settings menu. | Web |
 | POST | `/api/capabilities/reminders/:item/dismiss` | Admin | Stop reminding about one item (a dismissed `jackett` stays dismissed). 400 for an unknown item. Returns the same shape as GET. | Web |
 
 ---
@@ -66,7 +66,7 @@ Base path: **`/api/setup`**. Everything but `/status` needs an admin session and
 | GET | `/email` | Admin | `{ provider: 'smtp' \| 'resend', configured, smtp: { host, port, secure, username, passwordSet, fromAddress, fromName }, resend: { fromEmail, fromName, apiKeySet } }`. `configured` means email is switched on and the chosen provider has what it needs. The password and API key are never returned. | Web |
 | POST | `/email` | Admin | SMTP: `{ provider: 'smtp', smtpHost, smtpPort (1–65535), smtpSecure? (boolean; defaults to true on port 465), smtpUsername?, smtpPassword?, fromAddress, fromName? }`. Resend: `{ provider: 'resend', resendApiKey?, resendFromEmail, resendFromName? }`. A blank password or key keeps the stored one (Resend needs a key the first time). Everything is checked before anything is written; saving switches email notifications on. Returns the same shape as GET. | Web |
 | POST | `/email/test` | Admin | Checks the saved settings with the provider. Sends nothing. Returns `{ success, message }`, including when the provider can't be built from the settings. | Web |
-| POST | `/skip` | Admin | `{ step: 'appUrl' \| 'email' \| 'integrations' }`. Records an optional step the owner skipped, so Settings can remind them (see `/api/capabilities/reminders`). 400 for any other step. | Web |
+| POST | `/skip` | Admin | `{ step: 'appUrl' \| 'email' \| 'downloads' \| 'integrations' }`. Records an optional step the owner skipped, so Settings can remind them (see `/api/capabilities/reminders`). 400 for any other step. | Web |
 | POST | `/complete` | Admin | Marks setup complete. 400 until a Plex server and TMDB key are configured. | Web |
 
 ---
@@ -88,12 +88,17 @@ Base path: **`/api/movie-requests`**
 | GET | `/` | Bearer | List **all** requests from **all** users. Not admin-gated and not scoped to the caller — every authenticated client sees every user's requests (this is what powers "requested by someone else" badges). Query: `status`, etc. Returns `{ requests: MovieRequest[] }` or array. | Web, TV |
 | GET | `/user/:username` | Bearer | List requests for a user. Scoped: **403** unless the caller is `:username` or an admin. Returns array of `MovieRequest`. | Web, TV |
 | POST | `/` | Bearer | Create request. Body: `{ tmdbId, title, year?, ... }`. Returns `MovieRequest`. With `checkAvailability: true` the response carries `torrentAvailability`; it is `null` when torrent search (Jackett) isn't set up, because nothing was searched. | Web, TV |
+| POST | `/:id/approve` | Bearer (admin) | Approve a movie request that is `pending` because movies download with Radarr (see below). Drovie adds the movie to Radarr (monitored, searching; an existing Radarr movie is re-monitored and searched), then sets `status: "wanted"`. Returns `{ requestId, title, status: "wanted", radarrMovieId, alreadyInRadarr }`. If Radarr refuses, the request stays `pending` and the answer is **502** `{ error, code: "radarr_failed", kind }` with Radarr's reason. **409** `code: "not_pending"` or `"not_radarr"`; **404** for an unknown request. Decline with `PATCH /:id/status` `{ status: "rejected", rejectionReason }`. | Web (admin) |
 | POST | `/:id/check-availability` | Bearer | Re-run the torrent availability check. Admin only. Returns `{ torrentAvailability }`. **409** `{ error, code: "torrent_search_not_configured" }` when Jackett isn't set up (the row is left unchecked, `torrent_last_checked` stays `null`). | TV (admin) |
 | PATCH | `/:id/status` | Bearer | Update status. Body: `{ status }` (e.g. approved, rejected, available). Admin only for approve/reject. | Web, TV (admin) |
 | PATCH | `/:id/screener` | Bearer | Set the screener quality flag. Body: `{ isScreener: boolean }`. Admin only. Returns `{ message, isScreener }`. **400** if `isScreener` is not a boolean. | Web (admin) |
-| POST | `/:id/download` | Bearer | Start a Put.io download. Body: `{ magnetUri, torrentTitle? }`. When `torrentTitle` indicates a screener (e.g. contains `SCREENER`/`DVDSCR`), the request's `isScreener` flag is set automatically. Admin only. | Web (admin) |
-| DELETE | `/:id` | Bearer | Delete request. Admin only. | Web, TV (admin) |
-| GET | `/downloading` | Bearer | List requests currently downloading. | Web, TV |
+| POST | `/:id/download` | Bearer | Start a Put.io download. Body: `{ magnetUri, torrentTitle? }`. When `torrentTitle` indicates a screener (e.g. contains `SCREENER`/`DVDSCR`), the request's `isScreener` flag is set automatically. Admin only. **409** `{ error, code: "manual_download_unavailable" }` while movies download with Radarr. | Web (admin) |
+| DELETE | `/:id` | Bearer | Delete request. Admins can delete any; a requester can cancel their own while it is `pending` or `wanted`. A Radarr-owned movie is unmonitored in Radarr (files are never deleted). | Web, TV (admin) |
+| GET | `/downloading` | Bearer | List requests currently downloading (`status: "acquiring"`). Each item has `provider` (`"putio"` \| `"radarr"`, absent on older servers) and its progress in `putioTransfer` (named before Radarr). For a Radarr download `putioTransfer.id` is `null`, `status` is Radarr's queue state (`downloading`, `queued`, `paused`, `warning`, `importPending`, `importing`, `failedPending`, …), `speed` is measured between polls, and it adds `sizeBytes` / `sizeLeftBytes`. | Web, TV |
+
+**Radarr mode.** The setting `download_provider_movies` (`radarr` \| `putio` \| `none`, Settings › Download client › Download with) decides what handles movie requests; `download_provider_tv` (`sonarr` \| `putio` \| `none`) does the same for TV (see **Sonarr mode** under [TV requests](#tv-requests)). With Radarr, `POST /` creates the request as **`pending`** and it waits for an admin, unless the requester is an admin or has auto-approve for movies (`PATCH /api/users/:userId/auto-approve`), in which case it is sent to Radarr at once and comes back `wanted` (or stays `pending` if Radarr refused). Clients should show `pending` as "waiting for approval". In put.io mode requests start `wanted`; an admin picks a release, or, with auto-pick on (`torrent_auto_pick_movies` / `torrent_auto_pick_tv`: `off` \| `auto_approved` \| `everyone`, Settings › Release rules), the server sends the top-scoring release to put.io itself and the request moves to `acquiring` as if an admin had picked it. With `none`, requests are kept as `wanted` and nothing downloads.
+
+**Radarr progress (PLX-222).** Drovie polls Radarr's queue (every 10 s while something downloads, every minute otherwise). A `wanted` request whose movie appears in the queue becomes `acquiring` and its progress goes out as `transfer:progress` with `provider: "radarr"`. When Radarr has the file, the request becomes `available` (acquired; `plex_available` still waits for Plex) and Drovie checks Plex at once. An `acquiring` request whose download leaves the queue without a file goes back to `wanted`; Radarr keeps searching. Deleting a Radarr request also removes its download from Radarr's queue (never blocklists, never deletes imported files).
 
 **MovieRequest** (typical fields): `id`, `tmdbId`, `title`, `year`, `status`, `requestedBy`, `createdAt`, `updatedAt`, `notes?`, `plexRatingKey?` (if available), `isScreener` (boolean — the acquired copy is a lower-quality screener; admin-set or auto-detected from the torrent title).
 
@@ -110,6 +115,17 @@ Base path: **`/api/putio`**. All endpoints require Bearer auth and admin.
 | POST | `/requests/:requestId/add` | Bearer (admin) | Add a torrent/magnet to Put.io and link it to a movie request (status → `acquiring`). Body: `{ url, torrentTitle? }`. `torrentTitle` is **optional**; when provided it drives screener auto-detection. When omitted, the server falls back to Put.io's resolved transfer name. Either way the request's `isScreener` flag is set/cleared two-way (a no-op when no usable title is available, preserving a manual admin flag). | Web (admin), PlexDrop (url-only) |
 
 PlexDrop currently posts only `{ url }`; the transfer-name fallback means downloads from the native client still auto-flag screeners without a client change. Passing `torrentTitle` makes detection more reliable.
+
+---
+
+## Radarr and Sonarr (admin)
+
+Base path: **`/api/arr`**. Admin only. Web settings page only; PlexDrop does not call it.
+
+| Method | Path | Auth | Description | Used by |
+|--------|------|------|-------------|---------|
+| POST | `/:app/webhook` | That app's API key | Optional, `radarr` or `sonarr`. Point Radarr or Sonarr › Settings › Connect › Webhook here (On Grab, On Import, On Upgrade) so Drovie checks the queue right away instead of on its next poll. The app proves itself with its API key saved in Drovie, as an `X-Api-Key` header, an `apikey` query parameter (`/api/arr/sonarr/webhook?apikey=…`), or the webhook password. Answers `{ ok: true }`, **401** for a missing or wrong key, **404** for any other app. | Radarr, Sonarr |
+| POST | `/:app/test` | Bearer (admin) | `:app` is `radarr` or `sonarr` (404 otherwise). Body: `{ url?, apiKey? }`; anything missing, or the masked `••••••••`, falls back to the saved setting. Checks `/api/v3/system/status` (right app, Radarr 5+ / Sonarr 4+) and returns `{ success: true, app, url, appName, version, qualityProfiles: [{ id, name }], rootFolders: [{ id, path, freeSpace?, accessible? }], tags: [{ id, label }] }`. A problem with the admin's server answers **400** `{ success: false, error, kind }`, where `error` is written for the admin and `kind` is one of `not_configured`, `invalid_url`, `unreachable`, `timeout`, `unauthorized`, `not_found`, `wrong_app`, `unsupported_version`, `bad_response`. | Web (admin) |
 
 ---
 
@@ -151,6 +167,13 @@ Users can follow another user's active request to express interest without creat
 - `followerCount: number` — total number of users following this title.
 
 `GET /api/movie-requests/newly-available` now also surfaces followed titles that became available (i.e. `available_notified_at` is set on the follow row) and that the caller has not yet acknowledged. `POST /api/movie-requests/newly-available/ack` stamps `acknowledged_at` on those follow rows so they do not resurface on the next call.
+
+Requests badge (non-admins). These use their own watermark, `users.last_requests_seen_at`, separate from the "now available" modal's `last_availability_seen_at`, so acking one never clears the other.
+
+| Method | Path | Auth | Description | Used by |
+|--------|------|------|-------------|---------|
+| GET | `/api/movie-requests/unseen-available-count` | Bearer | The caller's requests with `status = 'available'` and `plex_available = true` whose `available_at` is after their last Requests visit (new users: after `created_at`). A show counts once however many episodes arrived. Returns `{ count }`. | Web |
+| POST | `/api/movie-requests/seen` | Bearer | The caller opened their Requests page; sets the watermark to now. Returns `{ success, lastRequestsSeenAt }`. | Web |
 
 ---
 
@@ -203,6 +226,7 @@ Base path: **`/api/plex`**
 | GET | `/tvshow-url` | Bearer | Query: `title`, `year?`. Returns `{ url }` for a TV show. | Web, TV |
 | GET | `/tvseason-url` | Bearer | Query: `title`, `year?`, `season`. Returns `{ url }`. | Web, TV |
 | GET | `/status` | Bearer | Plex server connection status. | Web, TV |
+| GET | `/server-info` | Bearer | The Plex server this backend talks to: `{ machineIdentifier, name }`. `name` is the server's Plex friendly name (may be `null`). 503 when the server can't be reached. Cached server-side for an hour. | Web (sidebar / account drawer), iOS, TV |
 
 ### In-app streaming
 
@@ -236,8 +260,9 @@ broadcast verbatim, with no snake_case conversion.
 |---|---|---|
 | `requestId` | string | |
 | `title` | string | |
-| `transferId` | number | put.io transfer id |
-| `status` | string | Raw put.io status (`DOWNLOADING`, `COMPLETING`, `COMPLETED`, …) |
+| `transferId` | number \| null | put.io transfer id; `null` for Radarr and Sonarr |
+| `provider` | `"radarr"` \| `"sonarr"` \| absent | Added 2026-11-14 (PLX-221, PLX-222). Absent for put.io. |
+| `status` | string | Raw put.io status (`DOWNLOADING`, `COMPLETING`, `COMPLETED`, …), or Radarr's queue state (`downloading`, `queued`, `paused`, `warning`, `importPending`, `importing`, `failedPending`, …) |
 | `progress` | number | put.io download percent, 0-100 |
 | `completionProgress` | number \| null | put.io's post-download "Finishing" percent |
 | `speed` | number | put.io download speed, bytes/sec |
@@ -245,6 +270,21 @@ broadcast verbatim, with no snake_case conversion.
 | `isStalled` | boolean | |
 | `stalledSince` | number \| null | epoch ms |
 | `timestamp` | number | epoch ms |
+| `sizeBytes` | number \| absent | Radarr and Sonarr only: download size |
+| `sizeLeftBytes` | number \| absent | Radarr and Sonarr only |
+| `errorMessage` | string \| null \| absent | Radarr and Sonarr only: the queue item's warning or error text |
+
+#### Request status by download client
+
+The request `status` values are the same for every client. What moves a request between them differs:
+
+| `download_provider_*` | New request | `pending` → `wanted` | `wanted` → `acquiring` | `acquiring` → `available` |
+|---|---|---|---|---|
+| `radarr` / `sonarr` | `pending` (auto-approved users and admins skip to `wanted`) | Admin approves; sent to Radarr/Sonarr | The item appears in Radarr's/Sonarr's queue | Radarr/Sonarr has the file. A download that leaves the queue without one goes back to `wanted` |
+| `putio` | `wanted` | n/a | An admin picks a release, or auto-pick does | put.io finishes and, with the processor, the file lands (final-mile fields below) |
+| `none` | `wanted` | n/a | Never | n/a |
+
+`available` means acquired. Whether Plex has it yet is separate (`plex_available` server-side), and notifications wait for Plex. `rejected` can follow `pending` or `wanted`. Clients that render stages should take the stage set from `provider`: Radarr's/Sonarr's queue `status` strings for `radarr`/`sonarr`, and `stage` (when present) or put.io's `status` otherwise.
 
 #### Final-mile fields (added 2026-08)
 
@@ -479,7 +519,11 @@ Base path: **`/api/tv-requests`**
 | Method | Path | Auth | Description | Used by |
 |--------|------|------|-------------|---------|
 | GET | `/` | Bearer | List **all** TV requests from **all** users, grouped by show with an aggregated status. Not admin-gated and not scoped to the caller. | Web, TV |
-| GET | `/episodes` | Bearer | List **all** TV requests from **all** users as individual episode rows (for per-episode torrent availability). Not admin-gated and not scoped to the caller. | Web, TV |
+| GET | `/episodes` | Bearer | List **all** TV requests from **all** users as individual episode rows (for per-episode torrent availability). Not admin-gated and not scoped to the caller. Each row carries `acquisitionProvider` (`"sonarr"` once approved to Sonarr, else `"putio"` or null). | Web, TV |
+| POST | `/episodes/approve` | Bearer (admin) | Body `{ requestIds }`. Approve `pending` episode requests while TV downloads with Sonarr (see below). Requests are grouped by show; each show is added to Sonarr (or reused), just its requested episodes are monitored and searched, and its requests become `wanted`. Returns `{ shows: [{ showTitle, tmdbId, requestIds, error?, errorKind?, wholeSeasons? }] }`: a show Sonarr refused keeps its requests `pending` and carries `error`. **200** if any show went through, **502** (with a combined `error`) if none did. **409** `code: "not_pending"` or `"not_sonarr"`; **404** when none of the ids is an episode request. | Web (admin) |
+| POST | `/episodes/decline` | Bearer (admin) | Body `{ requestIds, reason? }`. Sets the still-`pending` ones to `rejected` with `rejectionReason`. Returns `{ declined: string[] }`. | Web (admin) |
+
+**Sonarr mode.** While `download_provider_tv` is `sonarr`, new episode requests (REST `POST /` and the GraphQL `createTVShowRequest`) start **`pending`** and wait for an admin, unless the requester is an admin or has auto-approve for TV, in which case they are sent to Sonarr at once. Episodes are matched to Sonarr's (TVDB-numbered) episodes by air date first, since TMDB and TVDB often number anime and renumbered shows differently, then by season and episode number (not for anime or specials). A requested episode with no safe match gets its whole season monitored instead (`wholeSeasons`). Deleting a request stops Sonarr looking for that episode and cancels its download, unless another request still wants it; files and the series are left alone. Pending episodes get no torrent checks. After approval, Sonarr-handled episodes move `wanted → acquiring → available` on their own from Sonarr's queue and files, like Radarr movies: `transfer:progress` carries `provider: "sonarr"` and `transferId: null`, and `GET /episodes` rows carry `providerProgress` (`{ status, progress, speed, eta, sizeBytes, sizeLeftBytes }`, null until Sonarr starts). Episodes covered by a whole-season fallback have no Sonarr episode id and become available through Plex detection only. put.io mode is unchanged.
 
 Neither listing returns `requestorEmail` — see the note under [Movie requests](#movie-requests). Use `requestedBy` (username).
 
@@ -653,6 +697,16 @@ Poster/backdrop URLs returned by the API may be:
 
 ## Changelog / versioning
 
+- **2026-11-14** — **Additive: `GET /api/version` (PLX-224).** Public; version, commit, `apiVersion: 1` and a `features` list to gate on. Also additive: `'downloads'` in `GET /api/capabilities/reminders` and `POST /api/setup/skip` (setup wizard Downloads step, PLX-257).
+
+- **2026-11-14** — **Additive + behavioural (Sonarr mode only): Sonarr download progress (PLX-221).** Sonarr-handled episode requests now move `wanted → acquiring → available` from Sonarr's queue and files. `transfer:progress` events for them carry `provider: "sonarr"` and `transferId: null`, plus `sizeBytes`, `sizeLeftBytes`, `errorMessage` (same shape as Radarr's). `GET /api/tv-requests/episodes` items gain `providerProgress` (null except for a Sonarr download in progress). `POST /api/arr/sonarr/webhook` now works (was 404). put.io mode is unchanged.
+
+- **2026-11-14** — **Behavioural (Sonarr mode only) + additive: Sonarr approval (PLX-221).** While TV downloads with Sonarr, new episode requests start `pending` unless the requester is auto-approved for TV. New admin routes `POST /api/tv-requests/episodes/approve` and `/episodes/decline`. `GET /api/tv-requests/episodes` and `GET /api/movie-requests` items gain `acquisitionProvider`. Download progress from Sonarr's queue comes in a later change. Servers on put.io see no change. PlexDrop already treats an episode's `pending` like `wanted`.
+
+- **2026-11-14** — **Additive + behavioural (Radarr mode only): Radarr download progress (PLX-222).** Radarr-handled requests now move `wanted → acquiring → available` on their own, from Radarr's queue and files (migration 211 adds `provider_*` progress columns). `transfer:progress` events for them carry `provider: "radarr"` and `transferId: null` (decoders that require a number must accept null; PlexDrop's is already `Int?`), plus `sizeBytes`, `sizeLeftBytes`, `errorMessage`. `GET /api/movie-requests/downloading` items gain `provider`, and Radarr rows have `putioTransfer.id: null` with `sizeBytes`/`sizeLeftBytes`. New optional `POST /api/arr/radarr/webhook`. Deleting a Radarr request also cancels its download in Radarr. put.io mode is unchanged.
+
+- **2026-11-14** — **Behavioural (Radarr mode only) + additive: approval queue (PLX-220).** New settings `download_provider_movies` / `download_provider_tv` (migration 208, seeded from `putio_enabled`, which now follows them). While movies download with Radarr, new movie requests start `pending` (not `wanted`) unless the requester is auto-approved; `POST /api/movie-requests/:id/approve` (admin) sends one to Radarr; `POST /api/movie-requests/:id/download` answers 409 `manual_download_unavailable`. New `PATCH /api/users/:userId/auto-approve` `{ movies?, tv? }` (admin); `GET /api/users` and `/api/users/plex-users` gain `auto_approve_movies`/`auto_approve_tv` (`autoApproveMovies`/`autoApproveTv`, `appUserId` on plex-users). Servers left on put.io see no change. PlexDrop already maps `pending` to its pending stage.
+- **2026-11-14** — **Additive: `POST /api/arr/:app/test` (admin).** Radarr / Sonarr connection test for Settings › Download client. New `arr_config` settings rows (migration 207). No existing route changed.
 - **2026-11-13** — **Additive: `jackett` reminder.** `GET /api/capabilities/reminders` may now include `'jackett'` whenever torrent search isn't set up, with no skipped step needed. Clients switching on the item should ignore values they don't know.
 - **2026-11-13** — **Additive: `POST /api/nas-storage/check-paths` (admin).** Settings › Storage checks that its folders exist in the container and are readable, after setup is complete.
 - **2026-11-12** — **Additive: `GET /api/push/apns/status` (admin).** Returns `{ ready, bundleId, sandbox, production, missing: string[], devices: { total, production, sandbox, active } }` for the Push settings page. `missing` lists env var names only, never values. The iOS test push title now reads "Drovie test".

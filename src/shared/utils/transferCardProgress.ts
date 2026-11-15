@@ -48,6 +48,40 @@ const FINAL_MILE_STAGES = new Set(['library_download', 'library_copy', 'plex_sca
  */
 const LANDED_STAGE = 'plex_scan';
 
+/**
+ * Radarr/Sonarr stages: queued → downloading → importing → waiting for Plex.
+ * The Arr queue has its own vocabulary, so these are separate from the put.io
+ * final-mile stages above. They are derived on the client from the queue
+ * state (`arrStageFromQueueState`); the backend sends only that state.
+ */
+export const ARR_STAGES = ['arr_queued', 'arr_downloading', 'arr_importing', 'arr_plex'] as const;
+export type ArrStage = typeof ARR_STAGES[number];
+const ARR_STAGE_SET = new Set<string>(ARR_STAGES);
+
+/**
+ * Map Radarr's (later Sonarr's) one-word queue state to a stage. The words are
+ * what `queueState()` in radarrQueueMonitor.ts emits: Radarr's
+ * `trackedDownloadState`, `status`, or 'warning'. Anything unknown counts as
+ * downloading, so a new Arr state still shows its progress.
+ */
+export function arrStageFromQueueState(state: string | null | undefined): ArrStage {
+  switch (state) {
+    case 'queued':
+    case 'delay':
+    case 'paused':
+    case 'downloadClientUnavailable':
+      return 'arr_queued';
+    case 'importPending':
+    case 'importing':
+    case 'importBlocked':
+      return 'arr_importing';
+    case 'imported':
+      return 'arr_plex';
+    default:
+      return 'arr_downloading';
+  }
+}
+
 export interface CardProgressInput {
   /** put.io transfer status (DOWNLOADING / COMPLETING / SEEDING / COMPLETED / ERROR). */
   status: string | null | undefined;
@@ -103,6 +137,24 @@ export function deriveCardProgress({
   // checkmark or "Downloaded" badge for a file that is not in the library.
   if (plexMissing) {
     return { displayProgress: 100, indeterminate: false, isDownloaded: false, plexMissing: true };
+  }
+
+  if (stage && ARR_STAGE_SET.has(stage)) {
+    switch (stage as ArrStage) {
+      case 'arr_queued':
+        // Nothing is moving yet: spin rather than print a 0% nobody measured.
+        return { displayProgress: 0, indeterminate: true, isDownloaded: false, plexMissing: false };
+      case 'arr_importing':
+        // Radarr is copying the file into the library; it reports no progress.
+        return { displayProgress: 100, indeterminate: true, isDownloaded: false, plexMissing: false };
+      case 'arr_plex':
+        return { displayProgress: 100, indeterminate: false, isDownloaded: true, plexMissing: false };
+      default: {
+        const p = typeof progress === 'number' && Number.isFinite(progress) ? clamp(progress) : 0;
+        // 100% downloaded is not done: Radarr still has to import it.
+        return { displayProgress: p, indeterminate: false, isDownloaded: false, plexMissing: false };
+      }
+    }
   }
 
   if (stage && FINAL_MILE_STAGES.has(stage)) {

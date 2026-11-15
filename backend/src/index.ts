@@ -44,6 +44,7 @@ import settingsRoutes from './features/admin/routes/settings';
 import torrentRoutes from './features/external-services/routes/torrents';
 import bulkSearchRoutes from './features/torrents/routes/bulkSearch';
 import putioRoutes from './features/external-services/routes/putio';
+import arrRoutes from './features/acquisition/routes/arr';
 import processorRoutes from './features/external-services/routes/processor';
 import tvRequestRoutes from './features/tv-shows/routes/tv-show-requests';
 import tvShowRoutes from './features/tv-shows/routes/index';
@@ -66,12 +67,15 @@ import deletionCandidatesRoutes from './features/storage/routes/deletionCandidat
 import loginRoutes from './features/login/routes/login';
 import setupRoutes from './features/setup/routes/setup';
 import capabilitiesRoutes from './features/setup/routes/capabilities';
+import versionRoutes from './features/setup/routes/version';
 import discoverBatchRoutes from './features/movies/routes/discoverBatch';
 import federatedSearchRoutes from './features/search/routes/search';
 import { authRouter } from './features/authentication/routes/auth';
 import { usersRouter } from './features/authentication/routes/users';
 import { pool, initializeDatabase } from './shared/database/db';
 import { SchedulerService } from './features/admin/services/schedulerService';
+import { radarrQueueMonitor } from './features/acquisition/radarrQueueMonitor';
+import { sonarrQueueMonitor } from './features/acquisition/sonarrQueueMonitor';
 import { initializeAvailabilityService, getAvailabilityService } from './features/requests/services/availabilityService';
 import { initLoginPosterService } from './features/login/services/loginPosterService';
 import { initializePlexAvailabilityService } from './features/plex/services/plexAvailabilityService';
@@ -249,6 +253,7 @@ app.use('/api/settings', settingsRoutes);
 app.use('/api/torrents', torrentRoutes);
 app.use('/api/torrents/bulk', bulkSearchRoutes);
 app.use('/api/putio', putioRoutes);
+app.use('/api/arr', arrRoutes);
 app.use('/api/processor', processorRoutes);
 app.use('/api/users', usersRouter);
 app.use('/api/user', userPreferencesRoutes);
@@ -272,6 +277,7 @@ app.use('/api/newsletter', newsletterRouter);
 app.use('/api/login', loginRoutes);
 app.use('/api/setup', setupRoutes);
 app.use('/api/capabilities', capabilitiesRoutes);
+app.use('/api/version', versionRoutes);
 
 // Single app image (PLX-213): serve the built web app when it ships beside the
 // backend. Production's backend image has no frontend build, so this is skipped.
@@ -454,6 +460,10 @@ if (process.env.NODE_ENV !== 'test') {
     logger.error('Failed to start scheduler:', errorMessage);
   }
 
+  // Follow Radarr and Sonarr downloads (idle when no request is handled by them)
+  radarrQueueMonitor.start();
+  sonarrQueueMonitor.start();
+
   // Initialize and start the scoring job service
   try {
     await scoringJobService.start();
@@ -510,6 +520,9 @@ process.on('SIGINT', async () => {
     const errorMessage = error instanceof Error ? error.message : 'Scheduler shutdown failed';
     logger.error('Error stopping scheduler:', errorMessage);
   }
+
+  radarrQueueMonitor.stop();
+  sonarrQueueMonitor.stop();
 
   // Stop the scoring job service
   try {

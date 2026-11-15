@@ -249,7 +249,8 @@ const EpisodeCard: React.FC<EpisodeCardProps> = ({
   // Only show cancel button for episode-level requests (new system)
   // Show-level requests can't have individual episodes cancelled
   const canCancelRequest = (userRequestedEpisodeFromEpisodeRequest && user) || !!adminEpisodeRequest;
-  const canCancelDownload = !!(user?.isAdmin && isDownloading && (!isPutioComplete || plexMissing) && downloadingEpisode);
+  // Cancel goes through put.io; a Sonarr download is stopped by deleting the request.
+  const canCancelDownload = !!(user?.isAdmin && isDownloading && (!isPutioComplete || plexMissing) && downloadingEpisode && downloadingEpisode.provider !== 'sonarr');
   
   // Find episode request with torrent availability data
   const episodeRequestWithTorrentData = episodeRequests.find(episodeRequest =>

@@ -50,6 +50,21 @@ Request progress and new-on-Plex updates arrive over a long-lived stream at
 buffering or cutting that stream. See [Reverse proxy and HTTPS](reverse-proxy.md):
 SSE must be unbuffered and uncached, and on Cloudflare HTTP/3 must be off.
 
+## Trailers don't play in the iOS or tvOS app
+
+The apps play YouTube trailers natively. The server gets the stream with
+[yt-dlp](https://github.com/yt-dlp/yt-dlp), which is bundled in the image, and
+a trailer that can't be fetched shows as "Video not available". Two usual causes:
+
+- **An older image.** YouTube changes often, and each image carries the yt-dlp
+  that was current when it was built. Pull the latest Drovie image (see
+  [Upgrading](upgrading.md)).
+- **YouTube is blocking the server.** YouTube sometimes asks servers on cloud or
+  datacenter IP addresses to sign in to prove they aren't bots. Home
+  connections are rarely affected. The app logs show the yt-dlp error.
+
+Trailers on the web use YouTube's own player and aren't affected.
+
 ## Links in emails point to the wrong address
 
 Set the public address in **Settings → Email notifications** (the app URL

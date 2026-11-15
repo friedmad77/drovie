@@ -244,7 +244,8 @@ export interface TVEpisodeRequest {
   episodeAirDate?: string | null;
   requestedBy: string;
   requestedAt: Date;
-  status: 'wanted' | 'acquiring' | 'available' | 'downloaded' | 'rejected';
+  /** `pending`: waiting for an admin, only while TV downloads with Sonarr. */
+  status: 'pending' | 'wanted' | 'acquiring' | 'available' | 'downloaded' | 'rejected';
   notes?: string;
   archivedAt?: Date | null;
   // Put.io transfer tracking
@@ -265,6 +266,8 @@ export interface TVEpisodeRequest {
   torrent_best_seeders?: number | null;
   torrent_health_score?: number | null;
   torrent_last_checked?: Date | null;
+  /** 'sonarr' when Sonarr downloads it; absent or null for put.io. */
+  acquisitionProvider?: 'putio' | 'radarr' | 'sonarr' | null;
 }
 
 export interface Genre {

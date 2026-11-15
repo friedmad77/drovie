@@ -93,15 +93,15 @@ describe('enrichSectionsWithAvailability', () => {
     expect(out[0].items[2]).toEqual({ id: 3, title: 'Truly missing' });
   });
 
-  it('passes through items already marked isAvailableOnPlex: true without re-querying for them', async () => {
+  it('passes through items already available with a rating key without re-querying for them', async () => {
     const sections = [
       shelf('s1', 'movie', [
-        { id: 1, title: 'Pre-enriched', isAvailableOnPlex: true },
+        { id: 1, title: 'Pre-enriched', isAvailableOnPlex: true, plexRatingKey: '55' },
       ]),
     ];
 
     const out = await enrichSectionsWithAvailability(sections);
-    expect(out[0].items).toEqual([{ id: 1, title: 'Pre-enriched', isAvailableOnPlex: true }]);
+    expect(out[0].items).toEqual([{ id: 1, title: 'Pre-enriched', isAvailableOnPlex: true, plexRatingKey: '55' }]);
     // No unresolved ids → enricher skips the DB entirely. Explicit not-called
     // assertion (the previous `if (movieCallArgs && ...)` guard short-circuited
     // when mockedQuery.mock.calls was empty, making the test vacuous).
@@ -111,13 +111,48 @@ describe('enrichSectionsWithAvailability', () => {
   it('returns sections unchanged when there are no unresolved items', async () => {
     const sections = [
       shelf('s1', 'movie', [
-        { id: 1, isAvailableOnPlex: true },
+        { id: 1, isAvailableOnPlex: true, plexRatingKey: '55' },
       ]),
     ];
     const out = await enrichSectionsWithAvailability(sections);
     expect(out).toEqual(sections);
     // Skips DB entirely when nothing to look up — both movie ids and tv ids are empty.
     expect(mockedQuery).not.toHaveBeenCalled();
+  });
+
+  it('attaches Plex rating keys so the web cards can offer Play', async () => {
+    mockedQuery
+      // plex_movies active rows
+      .mockResolvedValueOnce({ rows: [
+        { tmdb_id: 1, plex_rating_key: '101' },
+        { tmdb_id: 2, plex_rating_key: '102' },
+        { tmdb_id: 4, plex_rating_key: '104' },
+      ] })
+      // overrides: 4 forced unavailable
+      .mockResolvedValueOnce({ rows: [{ tmdb_id: 4, is_available: false }] });
+
+    const sections = [
+      shelf('s1', 'movie', [
+        { id: 1, title: 'Newly found' },
+        { id: 2, title: 'Available, no key', isAvailableOnPlex: true },
+        { id: 3, title: 'Keeps its key', isAvailableOnPlex: true, plexRatingKey: '9' },
+        { id: 4, title: 'Overridden unavailable' },
+      ]),
+    ];
+
+    const out = await enrichSectionsWithAvailability(sections);
+    expect(out[0].items).toEqual([
+      { id: 1, title: 'Newly found', isAvailableOnPlex: true, plexRatingKey: '101' },
+      { id: 2, title: 'Available, no key', isAvailableOnPlex: true, plexRatingKey: '102' },
+      { id: 3, title: 'Keeps its key', isAvailableOnPlex: true, plexRatingKey: '9' },
+      { id: 4, title: 'Overridden unavailable' },
+    ]);
+  });
+
+  it('attaches show rating keys to tv items', async () => {
+    mockedQuery.mockResolvedValueOnce({ rows: [{ tmdb_id: 100, plex_rating_key: '700' }] });
+    const out = await enrichSectionsWithAvailability([shelf('tv', 'tv', [{ id: 100, name: 'Show' }])]);
+    expect(out[0].items).toEqual([{ id: 100, name: 'Show', isAvailableOnPlex: true, plexRatingKey: '700' }]);
   });
 
   it('throws on DB error (so the aggregator can skip caching the unenriched response)', async () => {

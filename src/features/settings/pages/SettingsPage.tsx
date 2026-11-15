@@ -19,13 +19,13 @@ import { getDirtyKeys } from '../save/dirtyKeys';
 // Import category configuration and utilities
 import { categories, CategoryId, SectionId, LEGACY_SECTION_ROUTES, sectionPath, getSectionForSetting, getSectionById } from '../config/categories';
 import { getSettingsForSection } from '../utils/settingsGrouping';
+import { readDownloadProviders } from '../utils/downloadProviders';
 
 // Import types
 import {
   Setting,
   SettingUpdate,
   JackettStatus,
-  PutioStatus,
   AvailabilityStatus
 } from '../../../shared/types/settings';
 
@@ -64,7 +64,6 @@ export const SettingsPage: React.FC = () => {
 
   // Service status states
   const [jackettStatus, setJackettStatus] = useState<JackettStatus | null>(null);
-  const [putioStatus, setPutioStatus] = useState<PutioStatus | null>(null);
   const [availabilityStatus, setAvailabilityStatus] = useState<AvailabilityStatus | null>(null);
 
   const { user } = useAuth();
@@ -85,7 +84,6 @@ export const SettingsPage: React.FC = () => {
     if (user?.isAdmin) {
       fetchSettings();
       fetchJackettStatus();
-      fetchPutioStatus();
       fetchAvailabilityStatus();
     }
   }, [user?.isAdmin]);
@@ -120,15 +118,6 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
-  const fetchPutioStatus = async () => {
-    try {
-      const response = await api.getPutioStatus();
-      const status = response as unknown as PutioStatus;
-      setPutioStatus(status as unknown as PutioStatus);
-    } catch (err) {
-      console.error('Error fetching Put.io status:', err);
-    }
-  };
 
 
   const fetchAvailabilityStatus = async () => {
@@ -283,25 +272,6 @@ export const SettingsPage: React.FC = () => {
   };
 
 
-  const testPutioConnection = async () => {
-    try {
-      setError(null);
-      setSuccess(null);
-
-      const oauthToken = formData['putio_oauth_token'];
-
-      if (!oauthToken) {
-        setErrorWithTimeout('Please enter Put.io OAuth token before testing');
-        return;
-      }
-
-      await api.testPutio({ oauthToken });
-      setSuccessWithTimeout('Put.io connection successful!');
-      await fetchPutioStatus(); // Refresh status
-    } catch (err) {
-      setErrorWithTimeout(err instanceof Error ? err.message : 'Put.io connection test failed');
-    }
-  };
 
   // Access control
   if (!user?.isAdmin) {
@@ -403,16 +373,14 @@ export const SettingsPage: React.FC = () => {
                 formData={formData}
                 onSettingChange={handleSettingChange}
                 jackettStatus={jackettStatus}
-                putioStatus={putioStatus}
                 availabilityStatus={availabilityStatus}
                 onTestJackett={testJackettConnection}
-                onTestPutio={testPutioConnection}
+                downloadProviders={readDownloadProviders(settings, formData)}
                 onTestPlex={testPlexConnection}
                 onTestEmail={testEmailConfig}
                 onTestSmtpEmail={testSmtpEmail}
                 onTestResendEmail={testResendEmail}
                 onClearCache={clearCache}
-                onRefreshPutioStatus={fetchPutioStatus}
               />
             )}
           </div>

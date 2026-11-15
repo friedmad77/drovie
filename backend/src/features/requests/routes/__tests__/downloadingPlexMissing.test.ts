@@ -62,6 +62,10 @@ jest.mock('../../../external-services/services/transferStateTracker', () => ({
   transferStateTracker: { getStallStateByTransferId: jest.fn(() => new Map()) },
 }));
 
+jest.mock('../../../acquisition/radarrQueueMonitor', () => ({
+  radarrQueueMonitor: { getActiveSnapshots: () => [{ requestId: '9', speed: 4096 }] },
+}));
+
 const routerModule = require('../requests');
 const { pool } = require('../../../../shared/database/db');
 
@@ -112,5 +116,37 @@ describe('GET /movie-requests/downloading — putioTransfer.plexMissing', () => 
 
     const movies = (res.json as jest.Mock).mock.calls[0][0];
     expect(movies.map((m: any) => m.putioTransfer.plexMissing)).toEqual([true, false]);
+  });
+});
+
+describe('GET /movie-requests/downloading — Radarr rows (PLX-222)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (transferStateTracker.getStallStateByTransferId as jest.Mock).mockReturnValue(new Map());
+  });
+
+  it('fills the progress fields from Radarr\'s reading, with a null transfer id', async () => {
+    mockQuery.mockResolvedValue({ rows: [
+      movieRow({ plex_missing: false, acquisition_provider: 'putio' }),
+      movieRow({
+        id: 9, putio_transfer_id: null, putio_transfer_progress: null, acquisition_provider: 'radarr',
+        provider_progress: '42.50', provider_status: 'downloading', provider_size_bytes: '2000',
+        provider_size_left_bytes: '1150', provider_eta_seconds: 300, provider_updated_at: '2026-11-14T19:00:00Z',
+      }),
+    ] });
+    const res = createMockResponse();
+
+    await getDownloadingHandler()({} as Request, res);
+
+    const [putio, radarr] = (res.json as jest.Mock).mock.calls[0][0];
+    expect(putio.provider).toBe('putio');
+    expect(radarr).toMatchObject({
+      provider: 'radarr',
+      id: 9,
+      putioTransfer: {
+        id: null, status: 'downloading', progress: 42.5, speed: 4096, eta: 300,
+        sizeBytes: 2000, sizeLeftBytes: 1150, isStalled: false, plexMissing: false,
+      },
+    });
   });
 });

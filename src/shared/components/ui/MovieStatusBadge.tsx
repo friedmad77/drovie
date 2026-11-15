@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { Clock, Download, Check, X } from './icons';
 
-export type MovieStatus = 'wanted' | 'acquiring' | 'available' | 'downloaded' | 'rejected';
+export type MovieStatus = 'pending' | 'wanted' | 'acquiring' | 'available' | 'downloaded' | 'rejected';
 
 interface StatusConfig {
   icon: React.ReactNode;
@@ -17,6 +17,13 @@ interface MovieStatusBadgeProps {
 }
 
 const STATUS_CONFIG: Record<MovieStatus, StatusConfig> = {
+  // Only used while movies go through Radarr: an admin has to approve it first.
+  pending: {
+    icon: <Clock className="h-2.5 w-2.5 text-gray-300" />,
+    bgColor: 'bg-gray-800/70 border border-gray-500',
+    textColor: 'text-gray-200',
+    text: 'Awaiting approval'
+  },
   wanted: {
     icon: <Clock className="h-2.5 w-2.5 text-yellow-400" />,
     bgColor: 'bg-yellow-900/50 border border-yellow-600',

@@ -100,6 +100,11 @@ type PlexImage = string | {
 //   thumb?: string;
 // }
 
+/** Plex's originallyAvailableAt ("YYYY-MM-DD"), or null when missing or malformed. */
+export function plexAirDate(value: unknown): string | null {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
+}
+
 interface SyncStats {
   moviesProcessed: number;
   moviesAdded: number;
@@ -1424,6 +1429,7 @@ export class PlexSyncService {
                 last_viewed_at = $10,
                 summary = $11,
                 thumb_url = $12,
+                air_date = $13,
                 synced_at = CURRENT_TIMESTAMP
               WHERE plex_rating_key = $1
             `;
@@ -1440,7 +1446,8 @@ export class PlexSyncService {
               episode.viewCount,
               episode.lastViewedAt ? new Date((episode.lastViewedAt as number) * 1000) : null,
               episode.summary,
-              episode.thumb
+              episode.thumb,
+              plexAirDate(episode.originallyAvailableAt)
             ]);
             
             stats.episodesUpdated++;
@@ -1450,9 +1457,9 @@ export class PlexSyncService {
               INSERT INTO plex_tv_episodes (
                 plex_rating_key, show_rating_key, title,
                 season_number, episode_number, duration, added_at, updated_at,
-                view_count, last_viewed_at, summary, thumb_url,
+                view_count, last_viewed_at, summary, thumb_url, air_date,
                 is_active, synced_at
-              ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, true, CURRENT_TIMESTAMP)
+              ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, true, CURRENT_TIMESTAMP)
             `;
             
             await this.pool.query(insertQuery, [
@@ -1467,7 +1474,8 @@ export class PlexSyncService {
               episode.viewCount,
               episode.lastViewedAt ? new Date((episode.lastViewedAt as number) * 1000) : null,
               episode.summary,
-              episode.thumb
+              episode.thumb,
+              plexAirDate(episode.originallyAvailableAt)
             ]);
             
             stats.episodesAdded++;

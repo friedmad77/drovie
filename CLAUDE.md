@@ -101,6 +101,7 @@ This backend serves two first-party clients. Routes and response shapes are a sh
 - `docker-compose -f deployment/docker/docker-compose.local.yml up -d` - Start local development services (PostgreSQL + Jackett)
 - `docker-compose -f deployment/docker/docker-compose.local.yml down` - Stop local development services
 - `docker-compose -f deployment/docker/docker-compose.local.yml logs -f` - View development service logs
+- `docker compose -f deployment/docker/docker-compose.arr-test.yml up -d` then `./tools/development/arr-test-keys.sh` - Throwaway Radarr (:7878) and Sonarr (:8989) for testing Arr support; the script prints their API keys and adds the `/movies` and `/tv` root folders
 - `cd backend && npm run dev` - Start backend development server (connects to local services)
 - `npm run dev` - Start frontend development server
 

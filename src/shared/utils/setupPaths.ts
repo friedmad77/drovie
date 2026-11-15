@@ -11,6 +11,7 @@ export const SETUP_PATHS = {
 export const REMINDER_TARGETS = {
   appUrl: { category: 'general', section: 'server', label: 'Public address' },
   email: { category: 'notifications', section: 'email', label: 'Email' },
+  downloads: { category: 'downloads', section: 'download_client', label: 'Downloads' },
   integrations: { category: 'connections', section: 'metadata', label: 'Extras' },
   jackett: { category: 'downloads', section: 'indexer', label: 'Jackett' },
 } as const;

@@ -2,7 +2,8 @@ import { Router } from 'express';
 import { pool } from '../../../shared/database/db';
 import { MovieRequest } from '../../../shared/types/index';
 import { authenticateToken, requireAdmin, AuthenticatedRequest } from '../../../shared/middleware/auth';
-import { getAcquisitionProvider, releaseDeletedRequests } from '../../acquisition';
+import { approveMovieRequest, autoPickNewRequests, getAcquisitionProvider, ManualDownloadUnavailableError, MovieApprovalError, movieRequestAdmission, releaseDeletedRequests } from '../../acquisition';
+import { radarrQueueMonitor } from '../../acquisition/radarrQueueMonitor';
 import { plexMissingSql } from '../../external-services/services/plexMissing';
 import settingsService from '../../admin/services/settingsService';
 import emailService from '../../admin/services/emailService';
@@ -132,6 +133,7 @@ router.get('/', authenticateToken, async (req: AuthenticatedRequest, res) => {
         r.episode_number,
         r.show_id,
         r.is_screener,
+        r.acquisition_provider,
         ts.poster_path as tv_poster_path,
         ts.show_title,
         u.username,
@@ -173,6 +175,8 @@ router.get('/', authenticateToken, async (req: AuthenticatedRequest, res) => {
       status: row.status,
       notes: row.notes,
       rejectionReason: row.rejection_reason,
+      // Who downloads it: 'radarr'/'sonarr' requests never need a release picked by hand.
+      acquisitionProvider: row.acquisition_provider ?? null,
       // Put.io transfer data
       putioTransferId: row.putio_transfer_id,
       putioTransferStatus: row.putio_transfer_status,
@@ -232,15 +236,20 @@ router.post('/', authenticateToken, async (req: AuthenticatedRequest, res) => {
     // Extract year for various validations and database storage
     const extractedYear = extractYearFromRequest(movie);
 
+    // With Radarr as "Download with", requests wait for an admin unless the
+    // requester is auto-approved (PLX-220).
+    const admission = await movieRequestAdmission(req.user!.id);
+    const radarrMode = admission.status === 'pending';
+
     // Insert request using movie data from frontend (already fresh from details page)
     const requestResult = await pool.query(`
       INSERT INTO requests (
         tmdb_id, title, overview, poster_path, backdrop_path, year, release_date,
         vote_average, genre_ids, content_rating, imdb_id,
         rotten_tomatoes_critics, rotten_tomatoes_audience, popularity,
-        user_id, notes, status, requested_at
+        user_id, notes, status, content_type, requested_at
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 'wanted', CURRENT_TIMESTAMP)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, 'movie', CURRENT_TIMESTAMP)
       RETURNING *
     `, [
       movie.id, movie.title, movie.overview, movie.poster_path,
@@ -250,15 +259,30 @@ router.post('/', authenticateToken, async (req: AuthenticatedRequest, res) => {
       movie.vote_average || 0, JSON.stringify(movie.genre_ids || []),
       movie.content_rating, movie.imdb_id,
       movie.rotten_tomatoes?.critics_score, movie.rotten_tomatoes?.audience_score, movie.popularity,
-      req.user!.id, notes
+      req.user!.id, notes, admission.status
     ]);
+
+    // Auto-approved: send to Radarr now. A failure leaves the request pending
+    // in the approval queue, where an admin sees why and can retry.
+    let createdStatus: string = requestResult.rows[0].status;
+    if (admission.autoApprove) {
+      try {
+        const approved = await approveMovieRequest(requestResult.rows[0].id, { source: 'AutoApprove' });
+        createdStatus = approved.status;
+      } catch (approvalError) {
+        logger.warn(`[RequestCreation] Auto-approve for "${movie.title}" failed; left pending: ${(approvalError as Error).message}`);
+      }
+    } else if (!radarrMode) {
+      // put.io: pick the top-scoring release now if auto-pick covers this request.
+      autoPickNewRequests([requestResult.rows[0].id]);
+    }
 
     const newRequest: MovieRequest = {
       id: requestResult.rows[0].id,
       movie,
       requestedBy,
       requestedAt: requestResult.rows[0].requested_at,
-      status: requestResult.rows[0].status,
+      status: createdStatus as MovieRequest['status'],
       notes: requestResult.rows[0].notes
     };
 
@@ -266,7 +290,8 @@ router.post('/', authenticateToken, async (req: AuthenticatedRequest, res) => {
     // to search, so leave it null: clients show "torrent search isn't set up"
     // instead of a made-up "no torrents found".
     let torrentAvailability = null;
-    if (checkAvailability && await settingsService.isJackettConfigured()) {
+    // Radarr does its own searching, so there is nothing to check here.
+    if (checkAvailability && !radarrMode && await settingsService.isJackettConfigured()) {
       try {
         const availabilityService = getAvailabilityService();
         if (availabilityService) {
@@ -715,6 +740,34 @@ router.patch('/:id/screener', authenticateToken, requireAdmin, async (req: Authe
   }
 });
 
+/**
+ * POST /api/movie-requests/:id/approve (admin only)
+ *
+ * Approve a pending movie request when movies download with Radarr: Drovie
+ * adds the movie to Radarr (monitored, searching), then marks the request
+ * wanted. If Radarr refuses, the request stays pending and the error explains
+ * why. Declining is PATCH /:id/status with `rejected` and a reason.
+ */
+router.post('/:id/approve', authenticateToken, requireAdmin, async (req: AuthenticatedRequest, res) => {
+  try {
+    const approved = await approveMovieRequest(req.params.id);
+    await auditLogService.logEvent(req, 'admin_action', {
+      action: 'approve_request',
+      request_id: approved.requestId,
+      movie_title: approved.title,
+      new_status: 'wanted',
+      provider: 'radarr',
+    });
+    return res.json(approved);
+  } catch (error) {
+    if (error instanceof MovieApprovalError) {
+      return res.status(error.httpStatus).json({ error: error.message, code: error.code, kind: error.arrKind });
+    }
+    logger.error('Error approving request:', error);
+    return res.status(500).json({ error: 'Failed to approve request' });
+  }
+});
+
 // Delete request
 router.delete('/:id', authenticateToken, async (req: AuthenticatedRequest, res) => {
   const { id } = req.params;
@@ -736,19 +789,21 @@ router.delete('/:id', authenticateToken, async (req: AuthenticatedRequest, res) 
       if (ownerId !== req.user?.id) {
         return res.status(403).json({ error: 'Can only cancel your own requests' });
       }
-      if (status.toLowerCase() !== 'wanted') {
+      if (!['wanted', 'pending'].includes(status.toLowerCase())) {
         return res.status(409).json({ error: 'Only pending requests can be cancelled' });
       }
       // Include the status in the DELETE WHERE so a concurrent admin approval
       // (status: wanted → acquiring) between the SELECT above and the DELETE
       // here causes a no-op rather than deleting an in-flight request.
       const result = await pool.query(
-        "DELETE FROM requests WHERE id = $1 AND LOWER(status) = 'wanted' RETURNING *",
+        "DELETE FROM requests WHERE id = $1 AND LOWER(status) IN ('wanted', 'pending') RETURNING *",
         [id]
       );
       if (result.rows.length === 0) {
         return res.status(409).json({ error: 'Only pending requests can be cancelled' });
       }
+      // A wanted request may already be in Radarr: stop it looking.
+      await releaseDeletedRequests(result.rows);
       return res.json({ message: 'Request deleted successfully' });
     }
 
@@ -950,6 +1005,55 @@ router.post('/newly-available/ack', authenticateToken, async (req: Authenticated
   } catch (error) {
     logger.error('Error acknowledging newly available requests:', error);
     return res.status(500).json({ error: 'Failed to acknowledge newly available requests' });
+  }
+});
+
+// Count of the caller's requests that became watchable on Plex since they last
+// opened their Requests page. Drives the Requests badge for non-admins.
+// A show counts once however many of its episodes arrived.
+router.get('/unseen-available-count', authenticateToken, async (req: AuthenticatedRequest, res) => {
+  try {
+    if (!req.user) {
+      return res.status(401).json({ error: 'User not authenticated' });
+    }
+    const result = await pool.query(
+      `
+      SELECT
+        COUNT(*) FILTER (WHERE r.content_type IS NULL OR r.content_type = 'movie')
+          + COUNT(DISTINCT r.show_id) FILTER (WHERE r.content_type = 'episode') AS count
+      FROM requests r
+      JOIN users u ON r.user_id = u.id
+      WHERE r.user_id = $1
+        AND r.status = 'available'
+        AND r.plex_available = true
+        AND r.available_at > COALESCE(u.last_requests_seen_at, u.created_at, 'epoch'::timestamptz)
+      `,
+      [req.user.id]
+    );
+    res.json({ count: Number(result.rows[0]?.count ?? 0) });
+  } catch (error) {
+    logger.error('Error counting unseen available requests:', error);
+    return res.status(500).json({ error: 'Failed to count unseen available requests' });
+  }
+});
+
+// The caller opened their Requests page: clears the unseen-available count.
+router.post('/seen', authenticateToken, async (req: AuthenticatedRequest, res) => {
+  try {
+    if (!req.user) {
+      return res.status(401).json({ error: 'User not authenticated' });
+    }
+    const result = await pool.query(
+      `UPDATE users SET last_requests_seen_at = CURRENT_TIMESTAMP WHERE id = $1 RETURNING last_requests_seen_at`,
+      [req.user.id]
+    );
+    if (result.rowCount === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+    res.json({ success: true, lastRequestsSeenAt: result.rows[0].last_requests_seen_at });
+  } catch (error) {
+    logger.error('Error marking requests seen:', error);
+    return res.status(500).json({ error: 'Failed to mark requests seen' });
   }
 });
 
@@ -1345,6 +1449,9 @@ router.post('/:id/download', authenticateToken, requireAdmin, async (req: Authen
         transfer: started.transfer
       });
     } catch (putioError) {
+      if (putioError instanceof ManualDownloadUnavailableError) {
+        return res.status(409).json({ error: putioError.message, code: 'manual_download_unavailable' });
+      }
       logger.error('Error starting put.io transfer:', putioError);
       if (putioError instanceof Error) {
         const errorInfo = categorizePutioError(putioError);
@@ -1364,6 +1471,42 @@ router.post('/:id/download', authenticateToken, requireAdmin, async (req: Authen
     return res.status(500).json({ error: 'Failed to start download' });
   }
 });
+
+/**
+ * A Radarr download in the `/downloading` shape. Clients read progress from
+ * `putioTransfer` (named before there was more than one provider), so Radarr
+ * rows fill it too, with a null `id`; `provider` tells them apart.
+ */
+function radarrDownloadingRow(row: Record<string, any>, speed: number) {
+  const num = (v: unknown) => (v == null ? null : Number(v));
+  return {
+    provider: 'radarr',
+    id: row.id,
+    tmdbId: row.tmdb_id,
+    title: row.title,
+    year: row.year,
+    posterPath: row.poster_path,
+    overview: row.overview,
+    status: row.status,
+    requestedAt: row.requested_at,
+    requesterName: row.requester_name,
+    putioTransfer: {
+      id: null,
+      status: row.provider_status ?? 'queued',
+      progress: num(row.provider_progress) ?? 0,
+      completionProgress: null,
+      speed,
+      eta: row.provider_eta_seconds,
+      addedAt: row.provider_updated_at,
+      completedAt: null,
+      isStalled: false,
+      stalledSince: null,
+      plexMissing: false,
+      sizeBytes: num(row.provider_size_bytes),
+      sizeLeftBytes: num(row.provider_size_left_bytes),
+    },
+  };
+}
 
 // Get all downloading movies (status: acquiring)
 router.get('/downloading', authenticateToken, async (_req: AuthenticatedRequest, res) => {
@@ -1386,12 +1529,19 @@ router.get('/downloading', authenticateToken, async (_req: AuthenticatedRequest,
         r.putio_transfer_eta,
         r.putio_transfer_added_at,
         r.putio_transfer_completed_at,
+        r.acquisition_provider,
+        r.provider_progress,
+        r.provider_status,
+        r.provider_size_bytes,
+        r.provider_size_left_bytes,
+        r.provider_eta_seconds,
+        r.provider_updated_at,
         ${plexMissingSql('r')} AS plex_missing,
         u.username as requester_name
       FROM requests r
       JOIN users u ON r.user_id = u.id
       WHERE r.status = 'acquiring'
-      ORDER BY r.putio_transfer_added_at DESC
+      ORDER BY COALESCE(r.putio_transfer_added_at, r.provider_updated_at) DESC NULLS LAST
     `);
 
     // Overlay live stall state from the in-memory tracker. The DB doesn't
@@ -1400,10 +1550,18 @@ router.get('/downloading', authenticateToken, async (_req: AuthenticatedRequest,
     // isStalled:false and clients would lose the amber stalled state on every
     // page refresh until an SSE transition event re-fired.
     const stallByTransferId = transferStateTracker.getStallStateByTransferId();
+    // Radarr speed is measured between polls and lives only in the monitor.
+    const radarrSpeedByRequestId = new Map(
+      radarrQueueMonitor.getActiveSnapshots().map(p => [p.requestId, p.speed]),
+    );
 
     const downloadingMovies = result.rows.map(row => {
+      if (row.acquisition_provider === 'radarr') {
+        return radarrDownloadingRow(row, radarrSpeedByRequestId.get(String(row.id)) ?? 0);
+      }
       const stall = stallByTransferId.get(row.putio_transfer_id);
       return {
+        provider: 'putio',
         id: row.id,
         tmdbId: row.tmdb_id,
         title: row.title,

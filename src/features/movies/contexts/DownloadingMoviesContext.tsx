@@ -3,6 +3,7 @@ import { apiClient } from '../../../shared/utils/apiClient';
 import type { DownloadingMovieResponse } from '../../../shared/utils/apiTypes';
 import { useAuth } from '../../authentication/AuthContext';
 import { useServerEvents, type TransferProgressEvent } from '../../../shared/contexts/ServerEventsContext';
+import { arrStageFromQueueState, type ArrStage } from '../../../shared/utils/transferCardProgress';
 
 /**
  * DownloadingMoviesContext
@@ -28,6 +29,8 @@ interface DownloadingMovie {
   status: string;
   requestedAt: string;
   requesterName: string;
+  /** Which client is downloading it; put.io when the server doesn't say. */
+  provider: 'putio' | 'radarr';
   putioTransfer: {
     id: number;
     status: string;
@@ -49,7 +52,9 @@ interface DownloadingMovie {
     // on first paint and stay undefined against a backend with no processor.
     // Every consumer must treat absence as "render exactly what we rendered
     // before this feature existed".
-    stage: TransferProgressEvent['stage'];
+    // Radarr rows carry an Arr stage instead, derived here from Radarr's
+    // queue state on every REST row and SSE tick (see arrStageFromQueueState).
+    stage: TransferProgressEvent['stage'] | ArrStage;
     localProgress: number | null;
     localSpeed: number | null;
     localEta: number | null;
@@ -185,6 +190,7 @@ export const DownloadingMoviesProvider: React.FC<{ children: React.ReactNode }> 
           status: request.status,
           requestedAt: request.requestedAt.toString(),
           requesterName: request.requesterName,
+          provider: request.provider === 'radarr' ? 'radarr' : 'putio',
           putioTransfer: {
             id: request.putioTransfer?.id || 0,
             status: request.putioTransfer?.status || '',
@@ -203,7 +209,10 @@ export const DownloadingMoviesProvider: React.FC<{ children: React.ReactNode }> 
             // The REST endpoint never carries the final mile — see the
             // interface comment. Seeded empty and then filled in below from
             // whatever SSE has already told us.
-            ...EMPTY_FINAL_MILE
+            ...EMPTY_FINAL_MILE,
+            ...(request.provider === 'radarr'
+              ? { stage: arrStageFromQueueState(request.putioTransfer?.status) }
+              : {}),
           }
         };
       });
@@ -221,8 +230,10 @@ export const DownloadingMoviesProvider: React.FC<{ children: React.ReactNode }> 
       // transfer:stalled/transfer:resumed event — only an SSE transition could
       // clear it, and the refetch that would have fixed it was thrown away.
       setDownloadingMovies(prev => {
+        // Radarr rows have no transfer id and get their stage from the
+        // response itself, so only put.io rows carry anything forward.
         const carryByTransferId = new Map(
-          prev.map(m => [m.putioTransfer.id, {
+          prev.filter(m => m.provider !== 'radarr').map(m => [m.putioTransfer.id, {
             stage: m.putioTransfer.stage,
             localProgress: m.putioTransfer.localProgress,
             localSpeed: m.putioTransfer.localSpeed,
@@ -233,6 +244,7 @@ export const DownloadingMoviesProvider: React.FC<{ children: React.ReactNode }> 
           }])
         );
         return data.map(m => {
+          if (m.provider === 'radarr') return m;
           const carried = carryByTransferId.get(m.putioTransfer.id);
           return carried ? { ...m, putioTransfer: { ...m.putioTransfer, ...carried } } : m;
         });
@@ -323,7 +335,9 @@ export const DownloadingMoviesProvider: React.FC<{ children: React.ReactNode }> 
         const existing = prevMovies[targetMovieIndex].putioTransfer;
         const incomingIsStalled = data.isStalled ?? false;
         const incomingStalledSince = data.stalledSince ?? null;
-        const finalMile = mergeFinalMile(data, existing);
+        const finalMile = data.provider === 'radarr'
+          ? { ...EMPTY_FINAL_MILE, stage: arrStageFromQueueState(data.status) }
+          : mergeFinalMile(data, existing);
         const unchanged =
           existing.status === data.status &&
           existing.progress === progressValue &&

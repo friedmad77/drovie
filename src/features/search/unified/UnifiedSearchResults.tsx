@@ -110,6 +110,7 @@ function useAvailabilityChip(item: SearchItem): ChipStyle {
   if (onPlex) return { label: 'On Plex', className: 'bg-green-700 text-white' };
   if (item.kind !== 'movie') return null;
   switch (getMovieRequestStatus(item.movie.id)) {
+    case 'pending': return { label: 'Awaiting approval', className: 'bg-gray-300 text-black' };
     case 'wanted': return { label: 'Requested', className: 'bg-yellow-400 text-black' };
     case 'acquiring': return { label: 'Downloading', className: 'bg-sky-400 text-black' };
     case 'available':

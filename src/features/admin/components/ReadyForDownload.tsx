@@ -19,6 +19,7 @@ import { useCachedTVShowEnrichment } from '../../../features/tv-shows/hooks/useC
 import { formatTmdbRatingAsPercentage, isValidTmdbRating } from '../../../shared/utils/ratingUtils';
 import { useSectionDetection } from '../../../shared/hooks/useSectionDetection';
 import { useHorizontalScroll } from '../../../shared/hooks/useHorizontalScroll';
+import { REQUEST_CARD_GRID, REQUEST_CARD_SHELF } from '../../../shared/components/ui/mediaGridClasses';
 import { MovieRequest } from '../../../shared/utils/apiTypes';
 import { extractYear, getEpisodeCountdownText } from '../../../shared/utils/dateUtils';
 import { useEpisodeRequests, EpisodeRequest } from '../../../features/tv-shows/hooks/useEpisodeRequests';
@@ -79,6 +80,8 @@ const getStatusText = (status: string) => {
 
 interface ReadyForDownloadProps {
   title?: string;
+  /** 'grid' on the Requests › Queue page; 'shelf' (default) scrolls sideways. */
+  layout?: 'shelf' | 'grid';
 }
 
 // Consolidated Episode Group Interface (matching UserRequests pattern)
@@ -546,7 +549,7 @@ const ConsolidatedEpisodeCard: React.FC<ConsolidatedEpisodeCardProps> = ({
   if (group.isExpanded) {
     // Expanded view: show container with individual episode cards
     return (
-      <div ref={elementRef} className="flex-shrink-0">
+      <div ref={elementRef} className="flex-shrink-0" data-expanded>
         <div
           ref={expandedRef}
           className="border-2 border-green-600/40 rounded-lg p-2 bg-white/10 backdrop-blur-xl backdrop-saturate-200 shadow-2xl shadow-black/60 ring-1 ring-white/20 transform transition-all duration-300 ease-out animate-in fade-in-0 slide-in-from-top-2"
@@ -993,7 +996,7 @@ const EpisodeRequestCard: React.FC<EpisodeRequestCardProps> = ({ request, onTVSh
   );
 };
 
-export const ReadyForDownload: React.FC<ReadyForDownloadProps> = ({ title = 'Ready for Download' }) => {
+export const ReadyForDownload: React.FC<ReadyForDownloadProps> = ({ title = 'Ready for Download', layout = 'shelf' }) => {
   const { requests, fetchRequests } = useRequests();
   const { episodeRequests, refetch: refetchEpisodeRequests } = useEpisodeRequests();
   const { user } = useAuth();
@@ -1047,7 +1050,7 @@ export const ReadyForDownload: React.FC<ReadyForDownloadProps> = ({ title = 'Rea
   // Deduplicate by request ID to prevent React key warnings from duplicate data
   const readyMovieRequests = React.useMemo(() => {
     const filtered = requests.filter(req =>
-      (req.status === 'wanted' && req.torrentAvailability != null && (req.torrentAvailability.count || 0) > 0) ||
+      (req.status === 'wanted' && req.acquisitionProvider !== 'radarr' && req.torrentAvailability != null && (req.torrentAvailability.count || 0) > 0) ||
       req.status === 'acquiring'
     );
 
@@ -1068,7 +1071,7 @@ export const ReadyForDownload: React.FC<ReadyForDownloadProps> = ({ title = 'Rea
   // Deduplicate by request ID to prevent React key warnings from duplicate data
   const readyEpisodeRequests = React.useMemo(() => {
     const filtered = episodeRequests.filter(req =>
-      (req.status === 'wanted' && req.torrent_count != null && req.torrent_count > 0) ||
+      (req.status === 'wanted' && req.acquisitionProvider !== 'sonarr' && req.torrent_count != null && req.torrent_count > 0) ||
       req.status === 'acquiring'
     );
 
@@ -1183,7 +1186,7 @@ export const ReadyForDownload: React.FC<ReadyForDownloadProps> = ({ title = 'Rea
 
         <div
           ref={scrollContainerRef}
-          className="flex gap-3 sm:gap-4 overflow-x-auto scrollbar-hide pb-2 pt-1 px-1"
+          className={layout === 'grid' ? REQUEST_CARD_GRID : REQUEST_CARD_SHELF}
         >
           {/* Movie requests */}
           {readyMovieRequests.map((request) => (
@@ -1218,7 +1221,7 @@ export const ReadyForDownload: React.FC<ReadyForDownloadProps> = ({ title = 'Rea
         </div>
 
         {/* Interactive horizontal scrollbar */}
-        {totalReadyCount > 0 && scrollbarWidth < 100 && (
+        {layout === 'shelf' && totalReadyCount > 0 && scrollbarWidth < 100 && (
           <InteractiveScrollbar
             scrollPosition={scrollPosition}
             scrollbarWidth={scrollbarWidth}

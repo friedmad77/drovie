@@ -115,10 +115,13 @@ class PutioService {
   private async makeRequest<T>(
     endpoint: string,
     method: 'GET' | 'POST' | 'DELETE' = 'GET',
-    data?: Record<string, unknown>
+    data?: Record<string, unknown>,
+    /** Use this token instead of the saved one (the settings page's Test, before saving). */
+    tokenOverride?: string
   ): Promise<PutioApiResponse<T>> {
-    const config = await settingsService.getPutioConfig();
-    
+    const saved = await settingsService.getPutioConfig();
+    const config = tokenOverride ? { ...saved, oauthToken: tokenOverride } : saved;
+
     if (!config.oauthToken) {
       throw new Error('Put.io service unavailable: OAuth token not configured');
     }
@@ -174,11 +177,13 @@ class PutioService {
     }
   }
 
-  async testConnection(): Promise<{ success: boolean, error?: string, details?: string }> {
+  /** Checks a token against put.io: the saved one, or `token` when given. */
+  async testConnection(token?: string): Promise<{ success: boolean, username?: string, error?: string, details?: string }> {
     try {
-      const response = await this.makeRequest<{ info: { username: string } }>('/account/info');
+      const response = await this.makeRequest<{ info: { username: string } }>('/account/info', 'GET', undefined, token);
       if (response.status === 'OK') {
-        return { success: true };
+        const info = (response as unknown as { info?: { username?: string } }).info;
+        return { success: true, username: info?.username };
       } else {
         return { 
           success: false, 

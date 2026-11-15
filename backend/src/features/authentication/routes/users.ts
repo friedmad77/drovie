@@ -33,6 +33,8 @@ interface AppUser {
   email?: string;
   thumb?: string;
   is_admin: boolean;
+  auto_approve_movies?: boolean;
+  auto_approve_tv?: boolean;
   plex_token?: string;
 }
 
@@ -50,7 +52,7 @@ router.get('/plex-users', authenticateToken, requireAdmin, async (_req: Authenti
     }
 
     // Get current app users to merge data
-    const appUsersResult = await pool.query('SELECT plex_id, username, email, is_admin, plex_token FROM users');
+    const appUsersResult = await pool.query('SELECT id, plex_id, username, email, is_admin, auto_approve_movies, auto_approve_tv, plex_token FROM users');
     const appUsers = appUsersResult.rows;
 
     // Merge Plex users with app user data and enrich with personal tokens
@@ -67,7 +69,10 @@ router.get('/plex-users', authenticateToken, requireAdmin, async (_req: Authenti
         guest: plexUser.guest || false,
         restricted: plexUser.restricted || false,
         isAppUser: !!appUser,
-        isAppAdmin: appUser?.is_admin || false
+        isAppAdmin: appUser?.is_admin || false,
+        appUserId: appUser?.id ?? null,
+        autoApproveMovies: appUser?.auto_approve_movies === true,
+        autoApproveTv: appUser?.auto_approve_tv === true,
       };
 
       // If user is in app and has personal token, try to get rich profile data
@@ -107,7 +112,7 @@ router.get('/plex-users', authenticateToken, requireAdmin, async (_req: Authenti
 router.get('/', authenticateToken, requireAdmin, async (_req: AuthenticatedRequest, res: Response) => {
   try {
     const result = await pool.query(
-      'SELECT id, plex_id, username, title, email, thumb, is_admin, last_login, created_at, plex_token FROM users ORDER BY created_at DESC'
+      'SELECT id, plex_id, username, title, email, thumb, is_admin, auto_approve_movies, auto_approve_tv, last_login, created_at, plex_token FROM users ORDER BY created_at DESC'
     );
     
     // Enrich users with personal token data if available
@@ -170,6 +175,42 @@ router.patch('/:userId/admin', authenticateToken, requireAdmin, async (req: Auth
     });
   } catch (error) {
     logger.error('Error updating user admin status:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * PATCH /api/users/:userId/auto-approve (admin only)
+ *
+ * Body: `{ movies?: boolean, tv?: boolean }`. With Radarr or Sonarr as
+ * "Download with", an auto-approved user's requests go straight to them
+ * instead of waiting for an admin. Admins are always auto-approved.
+ */
+router.patch('/:userId/auto-approve', authenticateToken, requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { userId } = req.params;
+    const { movies, tv } = req.body ?? {};
+    if ((movies !== undefined && typeof movies !== 'boolean') || (tv !== undefined && typeof tv !== 'boolean')) {
+      return res.status(400).json({ error: 'movies and tv must be booleans' });
+    }
+    if (movies === undefined && tv === undefined) {
+      return res.status(400).json({ error: 'Send movies, tv or both' });
+    }
+
+    const result = await pool.query(
+      `UPDATE users
+          SET auto_approve_movies = COALESCE($1, auto_approve_movies),
+              auto_approve_tv = COALESCE($2, auto_approve_tv)
+        WHERE id = $3
+        RETURNING id, username, is_admin, auto_approve_movies, auto_approve_tv`,
+      [movies ?? null, tv ?? null, userId]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+    res.json({ user: result.rows[0] });
+  } catch (error) {
+    logger.error('Error updating auto-approve:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });

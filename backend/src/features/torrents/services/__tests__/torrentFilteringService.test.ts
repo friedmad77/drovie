@@ -104,3 +104,33 @@ describe('TorrentFilteringService - excluded terms', () => {
     expect(results).toHaveLength(1);
   });
 });
+
+describe('TorrentFilteringService - Screeners setting', () => {
+  const screener = buildRaw('Movie 2026 DVDScr x264-GRP');
+  const regular = buildRaw('Movie 2026 1080p WEB-DL x264-SCR');
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (mockedSettings.getJackettConfig as jest.Mock).mockResolvedValue({ minSeeders: 1, excludeTerms: [] });
+  });
+
+  it('keeps screeners when set to allow (the default)', async () => {
+    (mockedSettings.getSetting as jest.Mock).mockResolvedValue({ value: 'allow' });
+    const { results } = await torrentFilteringService.filterTorrents([screener, regular], { contentType: 'movie' });
+    expect(results).toHaveLength(2);
+  });
+
+  it('keeps screeners in search when only auto-pick skips them', async () => {
+    (mockedSettings.getSetting as jest.Mock).mockResolvedValue({ value: 'no_auto_pick' });
+    const { results } = await torrentFilteringService.filterTorrents([screener, regular], { contentType: 'movie' });
+    expect(results).toHaveLength(2);
+  });
+
+  it('drops screeners, and only screeners, when set to skip', async () => {
+    (mockedSettings.getSetting as jest.Mock).mockResolvedValue({ value: 'skip' });
+    const { results, stats, decisions } = await torrentFilteringService.filterTorrents([screener, regular], { contentType: 'movie' });
+    expect(results.map(r => r.title)).toEqual(['Movie 2026 1080p WEB-DL x264-SCR']);
+    expect(stats.filteredByExcludedTerms).toBe(1);
+    expect(decisions.find(d => d.torrentTitle === screener.Title)?.filters.excludedTerms.matchedTerm).toBe('screener');
+  });
+});

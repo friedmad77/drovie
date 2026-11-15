@@ -4,6 +4,8 @@ import jwt from 'jsonwebtoken';
 import { pool } from '../../../shared/database/db';
 import { sseManager } from '../../../shared/services/sseManager';
 import { transferStateTracker } from '../../external-services/services/transferStateTracker';
+import { radarrQueueMonitor } from '../../acquisition/radarrQueueMonitor';
+import { sonarrQueueMonitor } from '../../acquisition/sonarrQueueMonitor';
 import { authenticateToken } from '../../../shared/middleware/auth';
 import { logStreamError } from '../../../shared/utils/clientDisconnect';
 import { createServiceLogger } from '../../../utils/logger';
@@ -98,7 +100,11 @@ router.get('/events', authenticateSSE, (req: AuthenticatedRequest, res: Response
   // Lets a (re)connecting client catch up to current state — including stalled
   // transfers that wouldn't otherwise emit again until they resume.
   try {
-    const snapshots = transferStateTracker.getActiveSnapshots();
+    const snapshots = [
+      ...transferStateTracker.getActiveSnapshots(),
+      ...radarrQueueMonitor.getActiveSnapshots(),
+      ...sonarrQueueMonitor.getActiveSnapshots(),
+    ];
     for (const snapshot of snapshots) {
       sseManager.sendToClient(clientId, 'transfer:progress', snapshot);
     }

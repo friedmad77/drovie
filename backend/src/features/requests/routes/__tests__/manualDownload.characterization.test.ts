@@ -58,6 +58,7 @@ jest.mock('../../../admin/services/settingsService', () => ({
     getSetting: jest.fn(),
     getAllSettings: jest.fn(),
     isJackettConfigured: jest.fn(),
+    getDownloadProvider: jest.fn().mockResolvedValue('putio'),
   },
 }));
 jest.mock('../../../admin/services/emailService', () => ({

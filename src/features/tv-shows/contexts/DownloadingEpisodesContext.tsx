@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { apiClient } from '../../../shared/utils/apiClient';
 import { useAuth } from '../../authentication/AuthContext';
 import { useServerEvents, type TransferProgressEvent } from '../../../shared/contexts/ServerEventsContext';
+import { arrStageFromQueueState, type ArrStage } from '../../../shared/utils/transferCardProgress';
 
 /**
  * DownloadingEpisodesContext
@@ -41,6 +42,16 @@ interface RawEpisodeData {
   putioTransferIsStalled?: boolean;
   putioTransferStalledSince?: number | null;
   putioTransferPlexMissing?: boolean;
+  acquisitionProvider?: 'putio' | 'sonarr' | null;
+  /** Sonarr's download of this episode; null unless Sonarr has started on it. */
+  providerProgress?: {
+    status: string;
+    progress: number;
+    speed: number;
+    eta: number | null;
+    sizeBytes: number | null;
+    sizeLeftBytes: number | null;
+  } | null;
 }
 
 interface DownloadingEpisode {
@@ -54,6 +65,8 @@ interface DownloadingEpisode {
   status: string;
   requestedAt: string;
   requesterName: string;
+  /** Which client is downloading it; put.io when the server doesn't say. */
+  provider: 'putio' | 'sonarr';
   putioTransfer: {
     id: number;
     status: string;
@@ -75,7 +88,9 @@ interface DownloadingEpisode {
     // first paint and stay undefined against a backend with no processor. Every
     // consumer must treat absence as "render exactly what we rendered before
     // this feature existed".
-    stage: TransferProgressEvent['stage'];
+    // Sonarr rows carry an Arr stage instead, derived from Sonarr's queue
+    // state on every REST row and SSE tick (see arrStageFromQueueState).
+    stage: TransferProgressEvent['stage'] | ArrStage;
     localProgress: number | null;
     localSpeed: number | null;
     localEta: number | null;
@@ -141,6 +156,39 @@ const mergeFinalMile = (data: TransferProgressEvent, previous: FinalMileFields):
         localSizeBytes: previous.localSizeBytes,
         processorStale: previous.processorStale,
       };
+
+/** A Sonarr-handled episode from the REST response, shaped like a put.io row. */
+const sonarrRow = (episode: RawEpisodeData): DownloadingEpisode => {
+  const sonarr = episode.providerProgress ?? null;
+  return {
+    id: parseInt(episode.id),
+    provider: 'sonarr',
+    tmdbId: episode.tvshow.id,
+    showTitle: episode.tvshow.name,
+    seasonNumber: episode.seasonNumber,
+    episodeNumber: episode.episodeNumber,
+    episodeTitle: episode.episodeTitle || `Episode ${episode.episodeNumber}`,
+    overview: null,
+    status: episode.status,
+    requestedAt: episode.requestedAt.toString(),
+    requesterName: episode.requestedBy,
+    putioTransfer: {
+      id: 0,
+      status: sonarr?.status ?? '',
+      progress: sonarr?.progress ?? 0,
+      completionProgress: null,
+      speed: sonarr?.speed ?? 0,
+      eta: sonarr?.eta ?? null,
+      addedAt: episode.requestedAt.toString(),
+      completedAt: null,
+      isStalled: false,
+      stalledSince: null,
+      plexMissing: false,
+      ...EMPTY_FINAL_MILE,
+      stage: arrStageFromQueueState(sonarr?.status),
+    },
+  };
+};
 
 interface DownloadingEpisodesContextType {
   downloadingEpisodes: DownloadingEpisode[];
@@ -212,6 +260,8 @@ export const DownloadingEpisodesProvider: React.FC<{ children: React.ReactNode }
       // episodes that are actively downloading, not ones waiting for Plex to scan.
       const downloadingEpisodes = episodes
         .filter((episode: RawEpisodeData) => {
+          // Sonarr downloads have no put.io transfer; they show while acquiring.
+          if (episode.acquisitionProvider === 'sonarr') return episode.status === 'acquiring';
           if (!episode.putioTransferId) return false;
 
           // Show if status is acquiring (actively downloading)
@@ -230,8 +280,9 @@ export const DownloadingEpisodesProvider: React.FC<{ children: React.ReactNode }
 
           return false;
         })
-        .map((episode: RawEpisodeData) => ({
+        .map((episode: RawEpisodeData) => episode.acquisitionProvider === 'sonarr' ? sonarrRow(episode) : ({
           id: parseInt(episode.id),
+          provider: 'putio' as const,
           tmdbId: episode.tvshow.id,
           showTitle: episode.tvshow.name,
           seasonNumber: episode.seasonNumber,
@@ -283,8 +334,10 @@ export const DownloadingEpisodesProvider: React.FC<{ children: React.ReactNode }
       // transfer:stalled/transfer:resumed event — only an SSE transition could
       // clear it, and the refetch that would have fixed it was thrown away.
       setDownloadingEpisodes(prev => {
+        // Sonarr rows have no transfer id and get their stage from the
+        // response itself, so only put.io rows carry anything forward.
         const carryByTransferId = new Map(
-          prev.map(e => [e.putioTransfer.id, {
+          prev.filter(e => e.provider !== 'sonarr').map(e => [e.putioTransfer.id, {
             stage: e.putioTransfer.stage,
             localProgress: e.putioTransfer.localProgress,
             localSpeed: e.putioTransfer.localSpeed,
@@ -295,6 +348,7 @@ export const DownloadingEpisodesProvider: React.FC<{ children: React.ReactNode }
           }])
         );
         return (downloadingEpisodes as DownloadingEpisode[]).map(ep => {
+          if (ep.provider === 'sonarr') return ep;
           const carried = carryByTransferId.get(ep.putioTransfer.id);
           return carried ? { ...ep, putioTransfer: { ...ep.putioTransfer, ...carried } } : ep;
         });
@@ -386,7 +440,9 @@ export const DownloadingEpisodesProvider: React.FC<{ children: React.ReactNode }
         const existing = prevEpisodes[targetEpisodeIndex].putioTransfer;
         const incomingIsStalled = data.isStalled ?? false;
         const incomingStalledSince = data.stalledSince ?? null;
-        const finalMile = mergeFinalMile(data, existing);
+        const finalMile = data.provider === 'sonarr'
+          ? { ...EMPTY_FINAL_MILE, stage: arrStageFromQueueState(data.status) }
+          : mergeFinalMile(data, existing);
         const unchanged =
           existing.status === data.status &&
           existing.progress === progressValue &&
