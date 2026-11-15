@@ -46,7 +46,8 @@ const LABEL_OVERRIDES: Record<string, string> = {
   putio_download_folder: 'put.io download folder',
   putio_timeout: 'put.io timeout (ms)',
   putio_auto_delete_after_download: 'Delete from put.io after download',
-  processor_status_enabled: 'Wait for the library processor',
+  processor_status_url: 'Drovie Downloader status address',
+  processor_status_enabled: 'Wait for Drovie Downloader',
   processor_landing_timeout_minutes: 'Give up waiting after (minutes)',
   // Source checks
   availability_checker_batch_size: 'Requests checked per run',

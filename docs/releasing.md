@@ -6,7 +6,9 @@ How Drovie images are versioned and published. For which tag to run, see
 ## Image tags
 
 Every image is published to `ghcr.io/friedmad77/drovie` for linux/amd64 and
-linux/arm64 by `.github/workflows/publish-image.yml`.
+linux/arm64 by `.github/workflows/publish-image.yml`. amd64 builds on
+`ubuntu-24.04` and arm64 on `ubuntu-24.04-arm`, with no emulation; a failed
+build is retried once before the run fails.
 
 | Tag | Built from | Moves when |
 |---|---|---|
@@ -61,8 +63,9 @@ needs a manual migration step.
 4. Create a GitHub release for the tag. Lead with anything the person upgrading
    has to do (new `.env` values, compose changes, settings that moved), then
    list the changes.
-5. When the `Publish image` run for the tag finishes (usually a few minutes,
-   up to about 15 when the arm64 build can't use its cache), check that
+5. When the `Publish image` run for the tag finishes (a few minutes: each
+   platform builds natively on its own runner, then a merge job tags the
+   multi-arch manifest), check that
    `X.Y.Z`, `X.Y` and `latest` all point at the new image:
 
    ```bash

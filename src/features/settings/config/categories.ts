@@ -150,7 +150,7 @@ export const categories: Category[] = [
       {
         id: 'download_client',
         name: 'Download client',
-        description: 'Radarr, Sonarr, put.io and the library processor',
+        description: 'Radarr, Sonarr, put.io and Drovie Downloader',
         databaseCategories: ['download_provider', 'arr_config', 'putio_config'],
         icon: 'HardDrive',
       },

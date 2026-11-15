@@ -86,3 +86,4 @@ cloudflared/
 #GSD Planning Docs
 .planning/
 dist-plex
+downloader.env

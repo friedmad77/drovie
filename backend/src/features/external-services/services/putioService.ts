@@ -95,6 +95,21 @@ export interface PutioApiResponse<T> {
   files?: PutioFile[];
 }
 
+export interface PutioFolderRef {
+  id: number;
+  /** Empty for the account root. */
+  name: string;
+}
+
+export interface PutioFolderListing {
+  /** The folder that was listed. */
+  folder: PutioFolderRef;
+  /** From the root down to `folder`, root excluded; empty for the root. */
+  path: PutioFolderRef[];
+  /** Its subfolders, sorted by name. */
+  folders: PutioFolderRef[];
+}
+
 export interface PutioTransferResponse {
   transfer: PutioTransfer;
 }
@@ -492,12 +507,74 @@ class PutioService {
 
   async getFiles(parentId: number = 0): Promise<PutioFile[]> {
     const response = await this.makeRequest<PutioFilesResponse>(`/files/list?parent_id=${parentId}`);
-    
-    if (response.status !== 'OK' || !response.response) {
+    const files = response.response?.files ?? response.files;
+
+    if (response.status !== 'OK' || !files) {
       throw new Error(`Failed to get files: ${response.error || 'Unknown error'}`);
     }
 
-    return response.response.files;
+    return files;
+  }
+
+  /**
+   * The folders directly inside `parentId` (0 is the account root), plus
+   * that folder's own name and its path from the root, for the settings
+   * page's folder picker. put.io answers at the top level of the body
+   * (`{ files, parent, breadcrumbs }`); `response.*` is accepted too, the
+   * shape the rest of this file was written against.
+   */
+  async listFolders(parentId: number = 0, tokenOverride?: string): Promise<PutioFolderListing> {
+    const response = await this.makeRequest<PutioFilesResponse & { breadcrumbs?: [number, string][] }>(
+      `/files/list?parent_id=${parentId}&file_type=FOLDER&breadcrumbs=1&per_page=1000`,
+      'GET',
+      undefined,
+      tokenOverride
+    );
+    const body = (response.response ?? response) as {
+      files?: PutioFile[];
+      parent?: PutioFile;
+      breadcrumbs?: [number, string][];
+    };
+
+    if (response.status !== 'OK' || !body.files) {
+      throw new Error(response.error || 'put.io did not return the folder listing');
+    }
+
+    const parent = body.parent;
+    const crumbs = Array.isArray(body.breadcrumbs)
+      ? body.breadcrumbs
+          .filter((c): c is [number, string] => Array.isArray(c) && typeof c[0] === 'number')
+          .map(([id, name]) => ({ id, name }))
+      : [];
+    // put.io's breadcrumbs run from the root to the parent's parent; the
+    // folder itself is added here. The root is never in them.
+    const path = parentId === 0
+      ? []
+      : [...crumbs.filter(c => c.id !== 0 && c.id !== parentId), { id: parentId, name: parent?.name ?? String(parentId) }];
+
+    return {
+      folder: { id: parentId, name: parentId === 0 ? '' : (parent?.name ?? String(parentId)) },
+      path,
+      folders: body.files
+        .filter(f => f.file_type === 'FOLDER')
+        .map(f => ({ id: f.id, name: f.name }))
+        .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true })),
+    };
+  }
+
+  /** Creates a folder under `parentId` (0 is the account root) and returns it. */
+  async createFolder(name: string, parentId: number = 0, tokenOverride?: string): Promise<PutioFile> {
+    const response = await this.makeRequest<{ file: PutioFile }>('/files/create-folder', 'POST', {
+      name,
+      parent_id: parentId,
+    }, tokenOverride);
+    const file = response.response?.file ?? (response as unknown as { file?: PutioFile }).file;
+
+    if (response.status !== 'OK' || !file) {
+      throw new Error(`Failed to create folder: ${response.error || 'Unknown error'}`);
+    }
+
+    return file;
   }
 
   async getFile(fileId: number): Promise<PutioFile> {

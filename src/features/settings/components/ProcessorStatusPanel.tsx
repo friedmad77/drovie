@@ -31,7 +31,16 @@ const formatBytes = (bytes: number | null): string => {
   return `${(bytes / Math.pow(1024, i)).toFixed(1)} ${units[i]}`;
 };
 
-export const ProcessorStatusPanel: React.FC = () => {
+interface ProcessorStatusPanelProps {
+  /**
+   * Inside the Drovie Downloader card: no card or heading of its own, and
+   * nothing at all while the Downloader can't be reached, since the card's
+   * Connected badge already says so.
+   */
+  embedded?: boolean;
+}
+
+export const ProcessorStatusPanel: React.FC<ProcessorStatusPanelProps> = ({ embedded = false }) => {
   const [snapshot, setSnapshot] = useState<ProcessorSnapshot | null>(null);
 
   const load = useCallback(async () => {
@@ -56,17 +65,18 @@ export const ProcessorStatusPanel: React.FC = () => {
   if (!snapshot) return null;
 
   if (!snapshot.reachable && !snapshot.status) {
+    if (embedded) return null;
     const why: Record<string, string> = {
-      refused: 'The library processor is not running, or Drovie cannot reach it.',
-      timeout: 'The library processor did not answer in time.',
-      no_reading: 'The library processor has just started and has no reading yet.',
-      bad_response: 'The library processor sent an answer Drovie could not read.',
+      refused: 'Drovie Downloader is not running, or Drovie cannot reach it.',
+      timeout: 'Drovie Downloader did not answer in time.',
+      no_reading: 'Drovie Downloader has just started and has no reading yet.',
+      bad_response: 'Drovie Downloader sent an answer Drovie could not read.',
     };
     return (
       <Card className="p-6">
-        <h3 className="text-lg font-semibold text-white mb-1">Library processor</h3>
+        <h3 className="text-lg font-semibold text-white mb-1">Drovie Downloader</h3>
         <p data-testid="processor-unavailable" className="text-sm text-gray-400">
-          {why[snapshot.unreachableReason ?? ''] ?? 'Library processor status is unavailable.'}{' '}
+          {why[snapshot.unreachableReason ?? ''] ?? 'Drovie Downloader status is unavailable.'}{' '}
           Downloads are unaffected. Only this progress view is hidden.
         </p>
       </Card>
@@ -130,11 +140,15 @@ export const ProcessorStatusPanel: React.FC = () => {
       ? `the daemon reported an error refreshing it (${s.source_error})`
       : 'it has not refreshed recently';
 
+  const Wrapper = embedded ? EmbeddedWrapper : CardWrapper;
+
   return (
-    <Card className="p-6">
+    <Wrapper>
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-lg font-semibold text-white">Library processor</h3>
-        <span className="text-xs text-gray-400">{s.paused.active ? 'paused' : s.state}</span>
+        {embedded
+          ? <h4 className="text-sm font-semibold text-white">Live status</h4>
+          : <h3 className="text-lg font-semibold text-white">Drovie Downloader</h3>}
+        <span data-testid="processor-state" className="text-xs text-gray-400">{s.paused.active ? 'paused' : s.state}</span>
       </div>
       {untrustworthy && (
         <div className="mb-4 p-3 bg-yellow-900/20 border border-yellow-700/30 rounded-lg">
@@ -231,9 +245,14 @@ export const ProcessorStatusPanel: React.FC = () => {
           </div>
         </div>
       </dl>
-    </Card>
+    </Wrapper>
   );
 };
+
+const CardWrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => <Card className="p-6">{children}</Card>;
+const EmbeddedWrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <div className="border-t border-plex-gray-light pt-4" data-testid="processor-live-status">{children}</div>
+);
 
 ProcessorStatusPanel.displayName = 'ProcessorStatusPanel';
 

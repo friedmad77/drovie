@@ -1,3 +1,8 @@
+jest.mock('../../../admin/services/settingsService', () => ({
+  __esModule: true,
+  default: { getSetting: jest.fn().mockResolvedValue(null) },
+}));
+
 import { ProcessorStatusService, ACTIVE_POLL_MS, IDLE_POLL_MS } from '../processorStatusService';
 import * as client from '../processorStatusClient';
 import { PutioStatus } from '../../types/processorStatus';

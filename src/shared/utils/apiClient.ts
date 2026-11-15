@@ -43,6 +43,20 @@ import type { Capabilities, SetupReminderItem } from '../types/capabilities';
 import { movieCoalescer, tvShowCoalescer, seasonCoalescer, searchCoalescer, getAllCoalescerMetrics } from './requestCoalescer';
 import { movieCache, tvShowCache, searchCache, getAllCacheMetrics } from '../services/hierarchicalCache';
 
+export interface PutioFolderRef {
+  id: number;
+  /** Empty for the account root. */
+  name: string;
+}
+
+export interface PutioFolderListing {
+  success: boolean;
+  folder: PutioFolderRef;
+  /** Root excluded; empty for the root. */
+  path: PutioFolderRef[];
+  folders: PutioFolderRef[];
+}
+
 // Request cache for deduplication (kept for backward compatibility)
 export interface StoragePathCheck {
   library: 'movies' | 'tv' | 'other';
@@ -1069,6 +1083,34 @@ class APIClient {
     return this.request<APIResponse>('POST', '/api/plex/test', { cache: false });
   }
 
+
+  /** The folders inside a put.io folder (0 is the root), for the folder picker. */
+  async browsePutioFolders(parentId: number, oauthToken?: string): Promise<PutioFolderListing> {
+    return this.request<PutioFolderListing>('POST', '/api/putio/folders/browse', {
+      body: oauthToken ? { parentId, oauthToken } : { parentId },
+      cache: false,
+    });
+  }
+
+  /** Creates a put.io folder for the folder picker. Saving it is up to the form. */
+  async createPutioFolder(name: string, parentId: number, oauthToken?: string): Promise<{ success: boolean; folder: PutioFolderRef }> {
+    return this.request<{ success: boolean; folder: PutioFolderRef }>('POST', '/api/putio/folders', {
+      body: oauthToken ? { name, parentId, oauthToken } : { name, parentId },
+      cache: false,
+    });
+  }
+
+  /** One live check of Drovie Downloader's status service, at `url` or the address Drovie uses now. */
+  async testProcessorStatus(url?: string): Promise<{
+    reachable: boolean;
+    url?: string;
+    reason?: string;
+    state?: string;
+    schedule?: string | null;
+    message: string;
+  }> {
+    return this.request('POST', '/api/processor/test', { body: url ? { url } : {}, cache: false });
+  }
 
   async testPutio(data?: { oauthToken: string }): Promise<APIResponse> {
     return this.request<APIResponse>('POST', '/api/putio/test', { 
