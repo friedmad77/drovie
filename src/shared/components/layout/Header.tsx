@@ -17,6 +17,7 @@ import { useDownloadingMovies } from '../../../features/movies/contexts/Download
 import { useDownloadingEpisodes } from '../../../features/tv-shows/contexts/DownloadingEpisodesContext';
 import { appUrl } from '../../utils/basePath';
 import { usePlexServerName } from '../../hooks/usePlexServerName';
+import { LegalLinks } from '../../../features/legal/components/LegalLinks';
 
 export const Header: React.FC = () => {
   const { user, logout, isAuthenticated } = useAuth();
@@ -458,6 +459,8 @@ export const Header: React.FC = () => {
                         <LogOut className="h-4 w-4 mr-3 flex-shrink-0" />
                         Sign out
                       </button>
+                      <div className="my-1 h-px bg-plex-gray" aria-hidden />
+                      <LegalLinks className="px-4 py-2" onNavigate={() => closeUserMenu()} />
                     </div>
                   </div>
                 )}
@@ -584,6 +587,7 @@ export const Header: React.FC = () => {
                           <LogOut className="h-5 w-5 flex-shrink-0" />
                           <span>Sign out</span>
                         </button>
+                        <LegalLinks className="pt-2 pb-1 text-sm" onNavigate={() => closeUserMenu()} />
                       </div>
 
                       {/* Safe area padding - uses JS-measured value to avoid iOS PWA bugs */}

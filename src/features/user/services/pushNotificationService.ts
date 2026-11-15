@@ -26,6 +26,9 @@ export interface PushNotificationPayload {
   silent?: boolean;
 }
 
+/** Scope of service workers registered before the move to /drovie/ (PLX-275). */
+const LEGACY_SCOPE = '/plex/';
+
 class PushNotificationService {
   private vapidPublicKey: string | null = null;
   private swRegistration: ServiceWorkerRegistration | null = null;
@@ -56,7 +59,10 @@ class PushNotificationService {
       
       // Check if already subscribed
       await this.checkExistingSubscription();
-      
+
+      // Carry a push subscription over from the app's old address, if any
+      await this.migrateLegacyRegistration();
+
     } catch (error) {
       console.error('❌ Failed to initialize push notification service:', error);
     }
@@ -79,6 +85,45 @@ class PushNotificationService {
     } catch (error) {
       console.error('❌ Service worker registration failed:', error);
       throw error;
+    }
+  }
+
+  /**
+   * Move push from a service worker left at the legacy `/plex/` scope.
+   *
+   * Production moved from /plex/ to /drovie/ (PLX-275). Push subscriptions
+   * belong to a service worker registration, so a browser that enabled push
+   * under /plex/ still holds that subscription there and the new /drovie/
+   * worker starts without one. Both are on the same origin, so notification
+   * permission carries over: subscribe the new worker without a prompt, save
+   * it, and only then drop the old subscription and registration, so nobody is
+   * left with no subscription or with two. Without a granted permission, or if
+   * saving the new one fails, the old registration is left alone and keeps
+   * delivering through the /plex redirect.
+   */
+  private async migrateLegacyRegistration(): Promise<void> {
+    if (BASE_PATH === LEGACY_SCOPE) return;
+
+    try {
+      const registrations = await navigator.serviceWorker.getRegistrations();
+      const legacy = registrations.find(r => new URL(r.scope).pathname === LEGACY_SCOPE);
+      if (!legacy) return;
+
+      const legacySubscription = await legacy.pushManager.getSubscription();
+      if (legacySubscription) {
+        const permission = typeof Notification === 'undefined' ? 'default' : Notification.permission;
+        if (!this.subscription) {
+          if (permission !== 'granted' || !this.vapidPublicKey) return;
+          const moved = await this.subscribe();
+          if (!moved) return;
+        }
+        await legacySubscription.unsubscribe().catch(() => false);
+        await this.removeSubscriptionFromBackend(legacySubscription.endpoint);
+      }
+
+      await legacy.unregister();
+    } catch (error) {
+      console.error('❌ Failed to migrate the legacy push registration:', error);
     }
   }
 
@@ -378,18 +423,18 @@ class PushNotificationService {
   /**
    * Remove subscription from backend
    */
-  private async removeSubscriptionFromBackend(): Promise<void> {
-    if (!this.subscription) return;
-    
+  private async removeSubscriptionFromBackend(
+    endpoint: string | undefined = this.subscription?.endpoint
+  ): Promise<void> {
+    if (!endpoint) return;
+
     try {
       await fetch('/api/push/unsubscribe', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
-          endpoint: this.subscription.endpoint
-        })
+        body: JSON.stringify({ endpoint })
       });
     } catch (error) {
       console.error('❌ Failed to remove subscription from backend:', error);

@@ -76,7 +76,7 @@ router.get('/sentry/frontend', async (_req, res: Response) => {
     // Only return non-sensitive frontend configuration
     res.json({
       enabled: config.enabled,
-      dsn: config.frontendDsn || null, // Return null if not configured (will use hardcoded fallback)
+      dsn: config.frontendDsn || null, // null when not configured: the web app then doesn't report (no built-in DSN)
       environment: config.environment,
       tracesSampleRate: config.tracesSampleRate,
       logLevel: config.logLevel,

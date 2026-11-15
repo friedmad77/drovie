@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { apiClient } from '../../shared/utils/apiClient';
 import { useUI } from '../../shared/contexts/UIContext';
 import { reset as resetExplicitMarks } from '../personalization/services/explicitMarksStore';
+import { isLegalPath } from '../legal/legalPaths';
 
 export interface User {
   id: number;
@@ -89,7 +90,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     toast.showToast(message, 'warning', 4000);
 
     // Graceful redirect with delay to let user see the notification
-    if (location.pathname !== '/') {
+    if (location.pathname !== '/' && !isLegalPath(location.pathname)) {
       console.log('AuthContext: Redirecting to login due to token expiration');
       setTimeout(() => {
         navigate('/', { replace: true });
@@ -196,7 +197,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       setAutoLoginUser(null);
       
       // Immediate redirect if requested (for token expiration scenarios)
-      if (shouldRedirect && location.pathname !== '/') {
+      if (shouldRedirect && location.pathname !== '/' && !isLegalPath(location.pathname)) {
         console.log('AuthContext: Tokens cleared due to expiration, redirecting to login');
         navigate('/', { replace: true });
       }
@@ -210,7 +211,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     if (!loading && !user && !autoLoginUser && token === null) {
       // Only redirect if we're not already at the root (which shows login)
       // and if we have definitely finished authentication attempt
-      if (location.pathname !== '/' && !loading) {
+      // The public legal pages stay put for signed-out visitors (PLX-246).
+      if (location.pathname !== '/' && !isLegalPath(location.pathname) && !loading) {
         console.log('AuthContext: Authentication failed, redirecting to login');
         navigate('/', { replace: true });
       }

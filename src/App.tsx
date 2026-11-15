@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './features/authentication/AuthContext';
 import { RequestProvider } from './shared/contexts/RequestContext';
 import { UnifiedTVShowProvider } from './features/tv-shows/contexts/UnifiedTVShowContext';
@@ -62,12 +62,15 @@ import { PerformanceMonitor } from './shared/components/PerformanceMonitor';
 import { appUrl, ROUTER_BASENAME } from './shared/utils/basePath';
 import { SetupWizard } from './features/setup/components/SetupWizard';
 import { useSetupStatus } from './features/setup/hooks/useSetupStatus';
+import { LegalPage } from './features/legal/pages/LegalPage';
+import { isLegalPath } from './features/legal/legalPaths';
 
 const AppContent = () => {
   const { user, isAuthenticated, login, plexOAuthLogin, completeAutoLogin, autoLoginUser, loading, error, logout } = useAuth();
   const { status: setupStatus, refresh: refreshSetupStatus } = useSetupStatus();
   const { state, modals } = useUI();
   const { marginStyle } = useSidebarLayout();
+  const { pathname } = useLocation();
   
   const { hasNewVersion, reloadApp } = useVersionCheck({
     checkInterval: 60000, // Check every minute
@@ -116,6 +119,12 @@ const AppContent = () => {
       };
     }
   }, [loading]);
+
+  // Terms, privacy and credits are public and render without the app shell, signed in
+  // or not, so the App Store listing and the login page can link to them (PLX-246).
+  if (isLegalPath(pathname)) {
+    return <LegalPage />;
+  }
 
   // Show loading spinner during initial authentication check
   if (loading && !isAuthenticated) {

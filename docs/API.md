@@ -2,7 +2,7 @@
 
 This document describes the REST API surface used by the web app and the PlexDrop tvOS client. The backend is the **source of truth**; when you change routes or response shapes, update this doc in the same PR.
 
-**Base URL**: Clients use a configurable base (e.g. `https://example.com/plex`). All paths below are relative to that base. The API is mounted at `/api`, so full paths are `{baseURL}/api/...`.
+**Base URL**: Clients use a configurable base (e.g. `https://example.com/drovie`; older installs may still hold `https://example.com/plex`, which the reference deployment keeps serving for the API). All paths below are relative to that base. The API is mounted at `/api`, so full paths are `{baseURL}/api/...`.
 
 **Auth**: Protected endpoints require `Authorization: Bearer <accessToken>`. Tokens are obtained via `/api/auth/login` or the Plex PIN flow. On 401, clients should attempt refresh via `/api/auth/refresh` (see Auth section).
 
