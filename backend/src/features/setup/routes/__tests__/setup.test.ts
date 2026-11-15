@@ -152,6 +152,12 @@ describe('/api/setup', () => {
         settings[params[0] as string] = params[1] as string;
         return { rows: [] };
       }
+      if (sql.includes("WHERE key IN ('download_provider_movies', 'download_provider_tv') AND value IN ('putio', 'none')")) {
+        for (const key of ['download_provider_movies', 'download_provider_tv']) {
+          if (settings[key] === 'putio' || settings[key] === 'none') settings[key] = params[0] as string;
+        }
+        return { rows: [] };
+      }
       throw new Error(`unexpected query: ${sql}`);
     });
   });
@@ -418,6 +424,16 @@ describe('/api/setup', () => {
       });
     });
 
+    it('points "Download with" at put.io without overriding a Radarr choice', async () => {
+      settings.download_provider_movies = 'radarr';
+      settings.download_provider_tv = 'none';
+      const res = await save({ putioEnabled: true, putioOauthToken: 'tok' });
+
+      expect(res.status).toBe(200);
+      expect(settings.download_provider_movies).toBe('radarr');
+      expect(settings.download_provider_tv).toBe('putio');
+    });
+
     it('leaves torrent search off when Jackett has an address but no key', async () => {
       const res = await save({ jackettUrl: 'http://jackett:9117' });
 
@@ -575,9 +591,10 @@ describe('/api/setup', () => {
     it('records each skipped step once', async () => {
       await skip('email');
       await skip('email');
-      const res = await skip('appUrl');
+      await skip('appUrl');
+      const res = await skip('downloads');
       expect(res.status).toBe(200);
-      expect(JSON.parse(settings.setup_reminders)).toEqual(['email', 'appUrl']);
+      expect(JSON.parse(settings.setup_reminders)).toEqual(['email', 'appUrl', 'downloads']);
     });
 
     it('refuses a step that cannot be skipped', async () => {

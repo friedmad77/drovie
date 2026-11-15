@@ -31,6 +31,8 @@ interface RequestRow {
   season_number?: number;
   episode_number?: number;
   episode_title?: string;
+  /** TMDB air date (a pg DATE, so a Date at local midnight). */
+  episode_air_date?: string | Date | null;
   show_title?: string; // From JOIN with tv_shows
   first_air_date?: string | Date; // From JOIN with tv_shows
   poster_path?: string;
@@ -133,6 +135,7 @@ export class AvailabilityCheckService {
       const query = `
         SELECT r.id, r.tmdb_id, r.title, r.status, r.content_type, r.release_date, r.year, r.imdb_id,
                r.show_id, r.season_number, r.episode_number, r.episode_title, r.poster_path, r.plex_available,
+               r.episode_air_date,
                u.username as requested_by,
                tv.show_title, tv.first_air_date
         FROM requests r
@@ -185,7 +188,8 @@ export class AvailabilityCheckService {
               this.pool,
               request.tmdb_id,
               request.season_number!,
-              request.episode_number!
+              request.episode_number!,
+              request.episode_air_date
             );
             checkedCount++;
 
@@ -828,7 +832,7 @@ export class AvailabilityCheckService {
       // Include episodes with status='available' but plex_available=false (downloaded but not yet scanned by Plex)
       const query = `
         SELECT r.id, r.tmdb_id, r.title, r.status, r.content_type, r.release_date, r.year, r.imdb_id, r.poster_path,
-               r.show_id, r.season_number, r.episode_number, r.episode_title, r.plex_available,
+               r.show_id, r.season_number, r.episode_number, r.episode_title, r.plex_available, r.episode_air_date,
                u.username as requested_by,
                tv.show_title, tv.first_air_date, tv.poster_path as tv_poster_path
         FROM requests r
@@ -1039,7 +1043,7 @@ export class AvailabilityCheckService {
       // Include requests with status='available' but plex_available=false (downloaded but not yet scanned by Plex)
       const query = `
         SELECT r.id, r.title, r.year, r.poster_path, r.content_type, r.plex_available,
-               r.season_number, r.episode_number, r.show_id,
+               r.season_number, r.episode_number, r.show_id, r.episode_air_date,
                tv.show_title, tv.first_air_date, tv.poster_path as tv_poster_path
         FROM requests r
         LEFT JOIN tv_shows tv ON r.show_id = tv.id
@@ -1191,7 +1195,8 @@ export class AvailabilityCheckService {
       this.pool,
       request.tmdb_id,
       seasonNumber!,
-      episodeNumber!
+      episodeNumber!,
+      request.episode_air_date
     );
     return isAvailable;
   }

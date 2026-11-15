@@ -24,6 +24,20 @@ export interface JackettStatus {
   timeout: number;
 }
 
+export type ArrApp = 'radarr' | 'sonarr';
+
+/** POST /api/arr/:app/test */
+export interface ArrTestResult {
+  success: true;
+  app: ArrApp;
+  url: string;
+  appName: string;
+  version: string;
+  qualityProfiles: Array<{ id: number; name: string }>;
+  rootFolders: Array<{ id: number; path: string; freeSpace?: number; accessible?: boolean }>;
+  tags: Array<{ id: number; label: string }>;
+}
+
 export interface PutioStatus {
   enabled: boolean;
   configured: boolean;

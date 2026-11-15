@@ -203,6 +203,117 @@ describe('SettingsService', () => {
     });
   });
 
+  describe('getArrConfig', () => {
+    const byKey = (values: Record<string, string>) => (_sql: string, params: string[]) => {
+      const value = values[params[0]];
+      return Promise.resolve({ rows: value !== undefined ? [{ key: params[0], value }] : [], rowCount: value !== undefined ? 1 : 0 });
+    };
+
+    test('reads the saved Radarr settings', async () => {
+      mockQuery.mockImplementation(byKey({
+        radarr_url: ' http://radarr:7878 ',
+        radarr_api_key: 'key',
+        radarr_quality_profile_id: '4',
+        radarr_root_folder: '/movies',
+        radarr_tags: '2, 5,x',
+        radarr_minimum_availability: 'inCinemas',
+      }));
+
+      await expect(settingsService.getArrConfig('radarr')).resolves.toEqual({
+        url: 'http://radarr:7878',
+        apiKey: 'key',
+        qualityProfileId: 4,
+        rootFolder: '/movies',
+        tags: [2, 5],
+        minimumAvailability: 'inCinemas',
+        seriesType: 'standard',
+        seasonFolder: true,
+        anime: { enabled: false, qualityProfileId: null, rootFolder: null },
+      });
+    });
+
+    test('reads Sonarr\'s anime settings, empty meaning "same as other shows"', async () => {
+      mockQuery.mockImplementation(byKey({ sonarr_anime_quality_profile_id: '8', sonarr_anime_root_folder: '' }));
+      await expect(settingsService.getArrConfig('sonarr')).resolves.toMatchObject({
+        anime: { enabled: true, qualityProfileId: 8, rootFolder: null },
+      });
+      mockQuery.mockImplementation(byKey({ sonarr_anime_enabled: 'false' }));
+      expect((await settingsService.getArrConfig('sonarr')).anime.enabled).toBe(false);
+    });
+
+    test('treats empty values as not chosen and keeps the defaults', async () => {
+      mockQuery.mockImplementation(byKey({
+        sonarr_url: '',
+        sonarr_api_key: '  ',
+        sonarr_quality_profile_id: '',
+        sonarr_season_folder: 'false',
+      }));
+
+      const config = await settingsService.getArrConfig('sonarr');
+      expect(config.url).toBeNull();
+      expect(config.apiKey).toBeNull();
+      expect(config.qualityProfileId).toBeNull();
+      expect(config.tags).toEqual([]);
+      expect(config.seriesType).toBe('standard');
+      expect(config.seasonFolder).toBe(false);
+    });
+  });
+
+  describe('"Download with" (download_provider_*)', () => {
+    const byKey = (values: Record<string, string>) => (_sql: string, params: string[]) => {
+      const value = values[params?.[0]];
+      return Promise.resolve({ rows: value !== undefined ? [{ key: params[0], value }] : [], rowCount: value !== undefined ? 1 : 0 });
+    };
+
+    test('reads the saved choice per media type', async () => {
+      mockQuery.mockImplementation(byKey({ download_provider_movies: 'radarr', download_provider_tv: 'putio' }));
+      await expect(settingsService.getDownloadProvider('movie')).resolves.toBe('radarr');
+      await expect(settingsService.getDownloadProvider('episode')).resolves.toBe('putio');
+    });
+
+    test('rejects a choice that does not fit the media type and falls back to putio_enabled', async () => {
+      mockQuery.mockImplementation(byKey({ download_provider_movies: 'sonarr', putio_enabled: 'true' }));
+      await expect(settingsService.getDownloadProvider('movie')).resolves.toBe('putio');
+      mockQuery.mockImplementation(byKey({}));
+      await expect(settingsService.getDownloadProvider('episode')).resolves.toBe('none');
+    });
+
+    test('refuses an invalid value on save', async () => {
+      await expect(settingsService.updateSetting('download_provider_tv', 'radarr')).rejects.toThrow('Invalid value for download_provider_tv');
+      expect(mockQuery).not.toHaveBeenCalled();
+    });
+
+    test('keeps putio_enabled in step after a single save', async () => {
+      mockQuery.mockResolvedValue({ rows: [{ key: 'download_provider_movies', value: 'putio' }], rowCount: 1 });
+      await settingsService.updateSetting('download_provider_movies', 'putio');
+      const syncSql = (mockQuery.mock.calls as unknown[][]).map(c => c[0] as string).find((sql: string) => sql.includes("WHERE key = 'putio_enabled'"));
+      expect(syncSql).toContain("value = 'putio'");
+    });
+
+    test('keeps putio_enabled in step inside the bulk save transaction', async () => {
+      const clientQuery = jest.fn().mockResolvedValue({ rows: [{ key: 'x' }], rowCount: 1 });
+      (pool.connect as jest.Mock).mockResolvedValue({ query: clientQuery, release: jest.fn() });
+
+      await settingsService.updateMultipleSettings([{ key: 'download_provider_movies', value: 'radarr' }]);
+
+      const sqls = clientQuery.mock.calls.map(c => c[0] as string);
+      const syncAt = sqls.findIndex(sql => sql.includes("WHERE key = 'putio_enabled'"));
+      expect(syncAt).toBeGreaterThan(0);
+      expect(syncAt).toBeLessThan(sqls.indexOf('COMMIT'));
+    });
+
+    test('bulk save with an invalid choice writes nothing', async () => {
+      const clientQuery = jest.fn().mockResolvedValue({ rows: [], rowCount: 0 });
+      (pool.connect as jest.Mock).mockResolvedValue({ query: clientQuery, release: jest.fn() });
+
+      await expect(settingsService.updateMultipleSettings([
+        { key: 'smtp_host', value: 'mail' },
+        { key: 'download_provider_movies', value: 'sonarr' },
+      ])).rejects.toThrow('Invalid value for download_provider_movies');
+      expect(clientQuery.mock.calls.map(c => c[0])).toEqual(['BEGIN', 'ROLLBACK']);
+    });
+  });
+
   describe('isJackettConfigured', () => {
     test('should return true when properly configured', async () => {
       jest.spyOn(settingsService, 'getJackettConfig').mockResolvedValue({

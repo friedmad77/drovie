@@ -9,7 +9,6 @@ assets/
 ├── images/
 │   ├── backgrounds/        # Background images and videos
 │   │   ├── plex-request-bg.png
-│   │   └── welcome_movie.mp4
 │   ├── icons/             # Application icons and favicons
 │   │   └── plex-request-icon.png
 │   ├── logos/             # Brand logos and banners

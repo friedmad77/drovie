@@ -58,7 +58,8 @@ FROM node:20-alpine AS api-deps
 WORKDIR /app
 
 COPY backend/package*.json ./
-ENV YOUTUBE_DL_SKIP_PYTHON_CHECK=1
+# Skip youtube-dl-exec's GitHub download; the runtime uses the pip yt-dlp below.
+ENV YOUTUBE_DL_SKIP_PYTHON_CHECK=1 YOUTUBE_DL_SKIP_DOWNLOAD=1
 RUN npm ci --omit=dev && npm cache clean --force
 
 # ---- Runtime -----------------------------------------------------------------
@@ -68,7 +69,10 @@ WORKDIR /app
 # curl for the health check; python3 + yt-dlp for trailer stream extraction.
 RUN apk --no-cache upgrade \
   && apk --no-cache add curl python3 py3-pip \
-  && pip3 install --no-cache-dir --break-system-packages yt-dlp
+  && pip3 install --no-cache-dir --break-system-packages yt-dlp \
+  && { [ -x /usr/local/bin/yt-dlp ] || ln -s "$(command -v yt-dlp)" /usr/local/bin/yt-dlp; }
+# youtube-dl-exec runs this yt-dlp instead of one it downloads at install time.
+ENV YOUTUBE_DL_DIR=/usr/local/bin
 
 COPY --from=api-deps --chown=node:node /app ./
 COPY --from=api-build --chown=node:node /app/dist ./dist
@@ -80,11 +84,17 @@ COPY --from=web --chown=node:node /app/dist ./public
 COPY --chown=node:node backend/src/shared/database/db/baseline.sql ./src/shared/database/db/baseline.sql
 
 ARG VITE_BASE_PATH=/
+# Reported by GET /api/version. publish-image.yml passes the release ("0.2.0")
+# or "edge", and the commit.
+ARG APP_VERSION=dev
+ARG GIT_SHA=
 # Links the backend builds (push, email) must match the web app's base path.
 ENV NODE_ENV=production \
     PORT=3001 \
     BASE_PATH=${VITE_BASE_PATH} \
     FRONTEND_DIST_DIR=/app/public \
+    APP_VERSION=${APP_VERSION} \
+    GIT_SHA=${GIT_SHA} \
     JWT_SECRET_AUTOGENERATE=true
 
 USER node

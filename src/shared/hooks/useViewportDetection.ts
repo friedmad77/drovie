@@ -10,67 +10,41 @@ export interface ViewportInfo {
 }
 
 /**
- * Hook to detect viewport size and device type
+ * Width at which the app switches from the phone layout (bottom bar, drawers) to the
+ * desktop layout (sidebar). Must match the `lg` screen in tailwind.config.js.
+ */
+export const LAYOUT_BREAKPOINT = 768;
+
+const computeViewport = (width: number, height: number): ViewportInfo => {
+  const isMobile = width < LAYOUT_BREAKPOINT;
+  return {
+    isMobile,
+    // There is no separate tablet layout any more: tablets get the desktop layout. The field
+    // stays so the many `isMobile || isTablet` checks keep compiling and meaning "phone layout".
+    isTablet: false,
+    isDesktop: !isMobile,
+    width,
+    height,
+    orientation: width > height ? 'landscape' : 'portrait',
+  };
+};
+
+/**
+ * Hook to detect viewport size and layout.
  *
- * Mobile: < 768px width
- * Tablet: 768px - 1024px width
- * Desktop: > 1024px width
- *
- * Also checks user agent for mobile devices to catch edge cases
+ * Phone layout: < LAYOUT_BREAKPOINT (768px). Desktop layout: everything wider, tablets included.
  */
 export const useViewportDetection = (): ViewportInfo => {
-  const [viewportInfo, setViewportInfo] = useState<ViewportInfo>(() => {
-    // Initial state based on window dimensions
-    const width = typeof window !== 'undefined' ? window.innerWidth : 1024;
-    const height = typeof window !== 'undefined' ? window.innerHeight : 768;
-    const isMobileWidth = width < 768;
-    const isTabletWidth = width >= 768 && width < 1024;
-    const isDesktopWidth = width >= 1024;
-
-    // Check user agent for mobile devices
-    const isMobileUserAgent = typeof navigator !== 'undefined'
-      ? /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)
-      : false;
-
-    // Consider it mobile if either width is mobile OR user agent indicates mobile
-    const isMobile = isMobileWidth || (isMobileUserAgent && width < 1024);
-    const isTablet = !isMobile && isTabletWidth;
-    const isDesktop = !isMobile && !isTablet && isDesktopWidth;
-
-    return {
-      isMobile,
-      isTablet,
-      isDesktop,
-      width,
-      height,
-      orientation: width > height ? 'landscape' : 'portrait'
-    };
-  });
+  const [viewportInfo, setViewportInfo] = useState<ViewportInfo>(() =>
+    computeViewport(
+      typeof window !== 'undefined' ? window.innerWidth : 1024,
+      typeof window !== 'undefined' ? window.innerHeight : 768,
+    )
+  );
 
   useEffect(() => {
     const handleResize = () => {
-      const width = window.innerWidth;
-      const height = window.innerHeight;
-      const isMobileWidth = width < 768;
-      const isTabletWidth = width >= 768 && width < 1024;
-      const isDesktopWidth = width >= 1024;
-
-      // Check user agent for mobile devices
-      const isMobileUserAgent = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
-
-      // Consider it mobile if either width is mobile OR user agent indicates mobile
-      const isMobile = isMobileWidth || (isMobileUserAgent && width < 1024);
-      const isTablet = !isMobile && isTabletWidth;
-      const isDesktop = !isMobile && !isTablet && isDesktopWidth;
-
-      setViewportInfo({
-        isMobile,
-        isTablet,
-        isDesktop,
-        width,
-        height,
-        orientation: width > height ? 'landscape' : 'portrait'
-      });
+      setViewportInfo(computeViewport(window.innerWidth, window.innerHeight));
     };
 
     // Debounce resize events

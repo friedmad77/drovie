@@ -13,7 +13,8 @@ import type { SurveyCard, SurveyPair, UserTastePreferencesResponse } from '../ty
 
 type Status = 'idle' | 'loading' | 'saving' | 'error';
 
-export const PersonalizationPage: React.FC = () => {
+/** `embedded`: rendered inside the Your taste page, which supplies the page chrome and title. */
+export const PersonalizationPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const [prefs, setPrefs] = useState<UserTastePreferencesResponse | null>(null);
   const [status, setStatus] = useState<Status>('loading');
   const [error, setError] = useState<string | null>(null);
@@ -119,16 +120,14 @@ export const PersonalizationPage: React.FC = () => {
 
   const genres = prefs?.availableGenres ?? [];
 
-  return (
-    <div
-      className="min-h-screen bg-plex-black text-white px-4 sm:px-6 lg:px-8 pb-32 sm:pb-24 lg:pb-8"
-      style={{ paddingTop: 'calc(var(--app-header-offset) + 1rem)' }}
-    >
-      <div className="max-w-3xl mx-auto space-y-6">
-        <div className="flex items-center gap-3">
-          <Sparkles className="h-6 w-6 text-plex-orange" />
-          <h1 className="text-2xl font-bold">Personalization</h1>
-        </div>
+  const content = (
+      <div className="space-y-6">
+        {!embedded && (
+          <div className="flex items-center gap-3">
+            <Sparkles className="h-6 w-6 text-plex-orange" />
+            <h1 className="text-2xl font-bold">Personalization</h1>
+          </div>
+        )}
 
         <p className="text-gray-400 text-sm">
           Control how your taste signals shape the <span className="text-white">For You</span>{' '}
@@ -267,6 +266,16 @@ export const PersonalizationPage: React.FC = () => {
           </>
         )}
       </div>
+  );
+
+  if (embedded) return content;
+
+  return (
+    <div
+      className="min-h-screen bg-plex-black text-white px-4 sm:px-6 lg:px-8 pb-32 sm:pb-24 lg:pb-8"
+      style={{ paddingTop: 'calc(var(--app-header-offset) + 1rem)' }}
+    >
+      <div className="max-w-3xl mx-auto">{content}</div>
     </div>
   );
 };

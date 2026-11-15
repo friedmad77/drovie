@@ -5,6 +5,7 @@ import { BASE_PATH } from '../../../shared/utils/basePath';
 import { setupRequest } from '../api';
 import { IntegrationsStep } from './IntegrationsStep';
 import { EmailStep } from './EmailStep';
+import { DownloadsStep } from './DownloadsStep';
 
 interface ServerConnection {
   uri: string;
@@ -24,14 +25,15 @@ interface SetupState {
   appUrl: string | null;
 }
 
-type Step = 'plex' | 'tmdb' | 'appUrl' | 'email' | 'integrations' | 'finish';
+type Step = 'plex' | 'tmdb' | 'appUrl' | 'email' | 'downloads' | 'integrations' | 'finish';
 
 /** Optional steps the owner can skip. Each one skipped becomes a reminder dot in Settings. */
-type SkippableStep = 'appUrl' | 'email' | 'integrations';
+type SkippableStep = 'appUrl' | 'email' | 'downloads' | 'integrations';
 
 const SKIPPED_LABELS: Record<SkippableStep, string> = {
   appUrl: 'Public address',
   email: 'Email',
+  downloads: 'Downloads',
   integrations: 'Extras',
 };
 
@@ -40,6 +42,7 @@ const STEPS: Array<{ id: Step; label: string }> = [
   { id: 'tmdb', label: 'TMDB' },
   { id: 'appUrl', label: 'Address' },
   { id: 'email', label: 'Email' },
+  { id: 'downloads', label: 'Downloads' },
   { id: 'integrations', label: 'Extras' },
   { id: 'finish', label: 'Finish' },
 ];
@@ -56,7 +59,7 @@ export interface SetupWizardProps {
 /**
  * First-run setup (PLX-212). The owner has already claimed the install by
  * signing in with Plex; this collects the rest: which Plex server, a TMDB key,
- * the public address, email, and the optional integrations. The last three
+ * the public address, email, downloads, and the optional integrations. The last four
  * can be skipped; a skipped step leaves a reminder dot in the Settings menu.
  * Every value can be changed later in Settings.
  */
@@ -74,6 +77,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ ownerName, onComplete,
   const [tmdbKey, setTmdbKey] = useState('');
   const [extras, setExtras] = useState<string[]>([]);
   const [emailSummary, setEmailSummary] = useState<string | null>(null);
+  const [downloadsSummary, setDownloadsSummary] = useState<string | null>(null);
   const [skipped, setSkipped] = useState<SkippableStep[]>([]);
   const [appUrlValue, setAppUrlValue] = useState(`${window.location.origin}${BASE_PATH}`.replace(/\/+$/, ''));
 
@@ -284,14 +288,22 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ ownerName, onComplete,
             <EmailStep
               busy={busy}
               onBack={() => go('appUrl')}
-              onDone={summary => { setEmailSummary(summary); markDone('email'); go('integrations'); }}
-              onSkip={() => void skip('email', 'integrations')}
+              onDone={summary => { setEmailSummary(summary); markDone('email'); go('downloads'); }}
+              onSkip={() => void skip('email', 'downloads')}
+            />
+          )}
+
+          {step === 'downloads' && (
+            <DownloadsStep
+              onBack={() => go('email')}
+              onDone={summary => { setDownloadsSummary(summary); markDone('downloads'); go('integrations'); }}
+              onSkip={() => void skip('downloads', 'integrations')}
             />
           )}
 
           {step === 'integrations' && (
             <IntegrationsStep
-              onBack={() => go('email')}
+              onBack={() => go('downloads')}
               onDone={enabled => { setExtras(enabled); markDone('integrations'); go('finish'); }}
               onSkip={() => void skip('integrations', 'finish')}
             />
@@ -305,6 +317,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ ownerName, onComplete,
                 <li>{state?.tmdbConfigured ? '✓' : '✗'} TMDB key</li>
                 {!skipped.includes('appUrl') && <li>✓ Address: {appUrlValue}</li>}
                 {emailSummary && <li>✓ Email: {emailSummary}</li>}
+                {downloadsSummary && <li>✓ Downloads: {downloadsSummary}</li>}
                 {extras.length > 0 && <li>✓ Extras: {extras.join(', ')}</li>}
               </ul>
               {skipped.length > 0 && (

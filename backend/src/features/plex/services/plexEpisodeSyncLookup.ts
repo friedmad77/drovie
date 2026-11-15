@@ -1,4 +1,5 @@
 import { createServiceLogger } from '../../../utils/logger';
+import { toIsoDateString } from '../../../shared/utils/dateUtils';
 
 const logger = createServiceLogger('PlexEpisodeSyncLookup');
 
@@ -19,8 +20,50 @@ export interface EpisodeAvailabilityResult {
 }
 
 /**
+ * SQL that matches a requested episode to a synced Plex episode, shared by
+ * the per-request lookup below and the bulk `tvRequestReconciler`.
+ *
+ * A row of `plex_tv_episodes` (alias `pe`) matches when it has the request's
+ * season and episode number, or when it is the show's only episode that
+ * aired on the request's TMDB air date. The date arm is what finds anime and
+ * renumbered shows, where Plex's numbering (often TVDB's) differs from
+ * TMDB's. "Only" counts distinct (season, episode) pairs, so a double-episode
+ * premiere never matches by date. Order by `rank` and take the first row:
+ * a date match wins over a number match pointing at a different episode.
+ *
+ * The number arm is kept as it was, so an episode that already matched still
+ * does; it can still pick the wrong episode of an anime whose numbering
+ * differs, which the date arm alone cannot rule out.
+ */
+export function plexEpisodeMatchSql(expr: { showRatingKey: string; season: string; episode: string; airDate: string }): {
+  where: string;
+  rank: string;
+} {
+  const { showRatingKey, season, episode, airDate } = expr;
+  return {
+    where: `pe.show_rating_key = ${showRatingKey}
+      AND pe.is_active = true
+      AND (
+        (pe.season_number = ${season} AND pe.episode_number = ${episode})
+        OR (
+          ${airDate} IS NOT NULL
+          AND pe.air_date = ${airDate}
+          AND (
+            SELECT COUNT(DISTINCT (same_day.season_number, same_day.episode_number))
+              FROM plex_tv_episodes same_day
+             WHERE same_day.show_rating_key = ${showRatingKey}
+               AND same_day.is_active = true
+               AND same_day.air_date = ${airDate}
+          ) = 1
+        )
+      )`,
+    rank: `CASE WHEN ${airDate} IS NOT NULL AND pe.air_date = ${airDate} THEN 0 ELSE 1 END`,
+  };
+}
+
+/**
  * Resolve TV episode availability from the synced Plex tables by
- * (show tmdb id + season + episode), the TV analog of the movie sync-DB
+ * (show tmdb id + season + episode, or air date; see `plexEpisodeMatchSql`), the TV analog of the movie sync-DB
  * match (`AvailabilityCheckService.checkMovieInSyncDatabase`).
  *
  * This is authoritative and title-independent: `PlexSync` keeps
@@ -36,7 +79,9 @@ export async function resolveEpisodeAvailabilityByTmdbId(
   pool: Queryable,
   showTmdbId: number,
   seasonNumber: number,
-  episodeNumber: number
+  episodeNumber: number,
+  /** TMDB air date of the request ("YYYY-MM-DD" or a pg Date), when known. */
+  airDate?: string | Date | null
 ): Promise<EpisodeAvailabilityResult> {
   // Guard: no show tmdb id means we cannot do an id-based match. Callers
   // fall back to the title-based path in that (today never) case.
@@ -45,18 +90,16 @@ export async function resolveEpisodeAvailabilityByTmdbId(
   }
 
   try {
+    const match = plexEpisodeMatchSql({ showRatingKey: 'ps.plex_rating_key', season: '$2', episode: '$3', airDate: '$4::date' });
     const result = await pool.query(
       `SELECT pe.plex_rating_key, pe.show_rating_key
        FROM plex_tv_shows ps
-       JOIN plex_tv_episodes pe
-         ON pe.show_rating_key = ps.plex_rating_key
+       JOIN plex_tv_episodes pe ON ${match.where}
        WHERE ps.tmdb_id = $1
-         AND pe.season_number = $2
-         AND pe.episode_number = $3
-         AND pe.is_active = true
          AND ps.is_active = true
+       ORDER BY ${match.rank}
        LIMIT 1`,
-      [showTmdbId, seasonNumber, episodeNumber]
+      [showTmdbId, seasonNumber, episodeNumber, toIsoDateString(airDate) ?? null]
     );
 
     if (result.rows.length === 0) {
@@ -84,3 +127,4 @@ export async function resolveEpisodeAvailabilityByTmdbId(
     return { isAvailable: false, probeFailed: true };
   }
 }
+

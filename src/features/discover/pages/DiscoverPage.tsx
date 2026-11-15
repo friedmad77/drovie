@@ -7,7 +7,7 @@ import StreamingTVShows, { StreamingTVShowsRef } from '../../tv-shows/components
 import { CuratedListsPromo } from '../../search/components/CuratedListsPromo';
 import { PinnedListSection, PinnedListSectionRef } from '../components/PinnedListSection';
 import { PopularPeopleSection, PopularPeopleSectionRef } from '../components/PopularPeopleSection';
-import { ForYouShelves } from '../../personalization/components/ForYouShelves';
+import { DISCOVER_SHELVES, shelvesForPage } from '../../../shared/config/shelfPages';
 import { PageSearchResults } from '../../search/unified/PageSearch';
 import { useDesktopSearch } from '../../search/unified/DesktopSearchContext';
 import { useSettings } from '../../../shared/contexts/SettingsContext';
@@ -189,7 +189,6 @@ export const DiscoverPage: React.FC = () => {
     isStreamingMoviesEnabled,
     isStreamingTVShowsEnabled,
     isCuratedListsPromoEnabled,
-    isForYouEnabled,
     loading: settingsLoading
   } = useSettings();
 
@@ -323,28 +322,11 @@ export const DiscoverPage: React.FC = () => {
     }
   }, []);
 
-  // Define base discover page sections (non-pinned)
-  const baseDiscoverSections = useMemo(
-    () => ['for-you', 'featured-movies', 'featured-tv', 'popular-people', 'in-theaters', 'streaming-movies', 'streaming-tv', 'curated-lists-promo'],
-    []
+  // Discover is the catalog; personal shelves (For You, Plex, requests) live on Home.
+  const discoverSectionOrder = useMemo(
+    () => sectionConfig?.sectionOrder ? shelvesForPage(sectionConfig.sectionOrder, 'discover') : [...DISCOVER_SHELVES],
+    [sectionConfig?.sectionOrder]
   );
-
-  // Compute dynamic section order that includes pinned lists from section config
-  const discoverSectionOrder = useMemo(() => {
-    if (!sectionConfig?.sectionOrder) return baseDiscoverSections;
-
-    // Filter the persisted order to only include discover page sections and pinned lists
-    const filtered = sectionConfig.sectionOrder.filter(sectionId =>
-      baseDiscoverSections.includes(sectionId) || sectionId.startsWith('pinned-list-')
-    );
-
-    // If the persisted order predates for-you (migration not yet run), prepend
-    // it so users still see the personalized shelves.
-    if (!filtered.includes('for-you')) {
-      return ['for-you', ...filtered];
-    }
-    return filtered;
-  }, [sectionConfig?.sectionOrder, baseDiscoverSections]);
 
   // Extract pinned list info for sticky headers
   const pinnedLists = useMemo((): PinnedListInfo[] => {
@@ -409,10 +391,6 @@ export const DiscoverPage: React.FC = () => {
                       }
 
                       switch (sectionId) {
-                        case 'for-you':
-                          // Default to enabled when the backend hasn't registered the
-                          // row yet (migration pending); section gates are authoritative once present.
-                          return (sectionConfig?.sectionEnabled?.['for-you'] ?? true) && isForYouEnabled;
                         case 'featured-movies':
                           return isSectionEnabled('featured-movies') && isTrendingMoviesEnabled;
                         case 'featured-tv':
@@ -456,8 +434,6 @@ export const DiscoverPage: React.FC = () => {
 
                     // Render the appropriate component for each section
                     switch (sectionId) {
-                      case 'for-you':
-                        return <ForYouShelves key={sectionId} />;
                       case 'featured-movies':
                         return <FeaturedMovies key={sectionId} ref={featuredMoviesRef} title={getSectionTitle('featured-movies')} />;
                       case 'featured-tv':
@@ -487,8 +463,6 @@ export const DiscoverPage: React.FC = () => {
                     }
 
                     switch (sectionId) {
-                      case 'for-you':
-                        return (sectionConfig?.sectionEnabled?.['for-you'] ?? true) && isForYouEnabled;
                       case 'featured-movies':
                         return isSectionEnabled('featured-movies') && isTrendingMoviesEnabled;
                       case 'featured-tv':

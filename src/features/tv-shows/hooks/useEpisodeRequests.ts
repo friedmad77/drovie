@@ -11,7 +11,9 @@ export interface EpisodeRequest {
   episodeAirDate?: string | null;  // Episode air date from TMDB
   requestedBy: string;
   requestedAt: Date;
-  status: 'wanted' | 'acquiring' | 'available' | 'downloaded' | 'rejected';
+  status: 'pending' | 'wanted' | 'acquiring' | 'available' | 'downloaded' | 'rejected';
+  /** Who fetches it: 'sonarr' once an admin approved it to Sonarr. */
+  acquisitionProvider?: 'putio' | 'sonarr' | null;
   notes?: string;
   archivedAt?: Date | null;
   putioTransferId?: number | null;

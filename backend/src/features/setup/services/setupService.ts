@@ -390,6 +390,13 @@ class SetupService {
     }
     if (typeof putioEnabled === 'boolean') {
       await upsertSetting('putio_enabled', String(putioEnabled), 'Enable Put.io integration for downloading', 'putio_config', false);
+      // "Download with" is what decides; keep it in step with the wizard's
+      // put.io switch without overriding a Radarr or Sonarr choice.
+      await pool.query(
+        `UPDATE settings SET value = $1, updated_at = CURRENT_TIMESTAMP
+          WHERE key IN ('download_provider_movies', 'download_provider_tv') AND value IN ('putio', 'none')`,
+        [putioEnabled ? 'putio' : 'none'],
+      );
     }
     if (filled(input.anthropicApiKey)) {
       tasteSummaryService.invalidateApiKeyCache();

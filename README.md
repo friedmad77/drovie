@@ -40,6 +40,7 @@ This evaluation reflects the current product surface area across end users, admi
 - Plex Media Server integration for availability and recently added content
 - TMDB search and caching (required)
 - Optional: OMDb ratings, Fanart artwork, Trakt recommendations, Jackett torrent search
+- Trailers: the iOS and tvOS apps play YouTube trailers natively through [yt-dlp](https://github.com/yt-dlp/yt-dlp), which ships in the Docker image
 - Email and push notifications for request and availability events (optional)
 
 ### Security and observability

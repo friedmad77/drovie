@@ -62,8 +62,8 @@ describe('scoring job startup', () => {
       .spyOn(service as unknown as { recalculateAllScores: () => Promise<void> }, 'recalculateAllScores')
       .mockImplementation(() => { recalcStarted = true; return recalcDone; });
     jest
-      .spyOn(service as unknown as { shouldRunOnStartup: (h: number) => Promise<boolean> }, 'shouldRunOnStartup')
-      .mockResolvedValue(true);
+      .spyOn(service as unknown as { getStartupPlan: (h: number) => Promise<{ runNow: boolean; delayMs: number }> }, 'getStartupPlan')
+      .mockResolvedValue({ runNow: true, delayMs: 24 * 60 * 60 * 1000 });
 
     // The whole point: this await must resolve while the recalculation is still
     // in flight. Before the fix it hung here until releaseRecalc() was called.
@@ -87,8 +87,8 @@ describe('scoring job startup', () => {
       .spyOn(service as unknown as { recalculateAllScores: () => Promise<void> }, 'recalculateAllScores')
       .mockImplementation(() => recalcDone);
     jest
-      .spyOn(service as unknown as { shouldRunOnStartup: (h: number) => Promise<boolean> }, 'shouldRunOnStartup')
-      .mockResolvedValue(true);
+      .spyOn(service as unknown as { getStartupPlan: (h: number) => Promise<{ runNow: boolean; delayMs: number }> }, 'getStartupPlan')
+      .mockResolvedValue({ runNow: true, delayMs: 24 * 60 * 60 * 1000 });
 
     await service.startWithSettings(true, 24);
 

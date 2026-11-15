@@ -3,7 +3,7 @@ import { settingLabel } from '../settingLabel';
 
 describe('settingLabel', () => {
   it('derives sentence case and keeps acronyms', () => {
-    expect(settingLabel('torrent_min_seeders')).toBe('Minimum seeders'); // override
+    expect(settingLabel('torrent_min_seeders')).toBe('Minimum seeders to show in search'); // override
     expect(settingLabel('push_app_name')).toBe('Push app name');
     expect(settingLabel('push_enable_vibration')).toBe('Push enable vibration');
     expect(settingLabel('newsletter_max_tv_shows')).toBe('Newsletter max TV shows');

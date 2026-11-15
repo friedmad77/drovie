@@ -15,6 +15,7 @@ import { useCachedTVShowEnrichment } from '../../../features/tv-shows/hooks/useC
 import { formatTmdbRatingAsPercentage, isValidTmdbRating } from '../../../shared/utils/ratingUtils';
 import { useSectionDetection } from '../../../shared/hooks/useSectionDetection';
 import { useHorizontalScroll } from '../../../shared/hooks/useHorizontalScroll';
+import { REQUEST_CARD_GRID, REQUEST_CARD_SHELF } from '../../../shared/components/ui/mediaGridClasses';
 import { MovieRequest } from '../../../shared/utils/apiTypes';
 import { formatReleaseDateShort, getEpisodeCountdownText } from '../../../shared/utils/dateUtils';
 import { useEpisodeRequests, EpisodeRequest } from '../../../features/tv-shows/hooks/useEpisodeRequests';
@@ -87,7 +88,7 @@ const getStatusText = (status: string) => {
     case 'wanted':
       return 'Wanted';
     case 'pending':
-      return 'Wanted';  // Treat pending as wanted for display purposes
+      return 'Awaiting approval';  // Radarr mode: waits for an admin
     case 'acquiring':
       return 'Downloading';
     case 'downloaded':
@@ -103,6 +104,8 @@ const getStatusText = (status: string) => {
 
 interface PendingApprovalsProps {
   title?: string;
+  /** 'grid' on the Requests › Queue page; 'shelf' (default) scrolls sideways. */
+  layout?: 'shelf' | 'grid';
 }
 
 // Consolidated episode group interfaces
@@ -562,7 +565,7 @@ const ConsolidatedEpisodeCard: React.FC<ConsolidatedEpisodeCardProps> = ({
   if (isExpanded) {
     // Expanded view: show container with individual episode cards
     return (
-      <div ref={elementRef} className="flex-shrink-0">
+      <div ref={elementRef} className="flex-shrink-0" data-expanded>
         {/* Container for expanded episodes */}
         <div
           ref={expandedRef}
@@ -718,7 +721,7 @@ const ConsolidatedEpisodeCard: React.FC<ConsolidatedEpisodeCardProps> = ({
   );
 };
 
-export const PendingApprovals: React.FC<PendingApprovalsProps> = ({ title = 'Awaiting Availability' }) => {
+export const PendingApprovals: React.FC<PendingApprovalsProps> = ({ title = 'Awaiting Availability', layout = 'shelf' }) => {
   const { requests, fetchRequests } = useRequests();
   const { episodeRequests, refetch: refetchEpisodeRequests } = useEpisodeRequests();
   const { refreshTVShowRequests } = useTVShowRequests();
@@ -755,13 +758,15 @@ export const PendingApprovals: React.FC<PendingApprovalsProps> = ({ title = 'Awa
   }, [subscribe]); // fetchRequests, refetchEpisodeRequests, and refreshTVShowRequests intentionally omitted to prevent re-subscriptions
 
   // Filter for movies that DON'T have torrent availability (awaiting availability)
+  // Radarr and Sonarr find their own releases, so their requests never need one.
   const pendingMovieRequests = requests.filter(req =>
-    req.status === 'wanted' && (req.torrentAvailability == null || (req.torrentAvailability.count || 0) === 0)
+    req.status === 'wanted' && req.acquisitionProvider !== 'radarr' &&
+    (req.torrentAvailability == null || (req.torrentAvailability.count || 0) === 0)
   );
 
   // Filter for episodes that DON'T have torrent availability (awaiting availability)
   const pendingEpisodeRequests = episodeRequests.filter(req =>
-    req.status === 'wanted' &&
+    req.status === 'wanted' && req.acquisitionProvider !== 'sonarr' &&
     (req.torrent_count == null || req.torrent_count === 0)
   );
 
@@ -941,7 +946,7 @@ export const PendingApprovals: React.FC<PendingApprovalsProps> = ({ title = 'Awa
 
       <div
         ref={scrollContainerRef}
-        className="flex gap-3 sm:gap-4 overflow-x-auto scrollbar-hide pb-2 pt-1 px-1"
+        className={layout === 'grid' ? REQUEST_CARD_GRID : REQUEST_CARD_SHELF}
       >
         {/* Movie requests */}
         {pendingMovieRequests.map((request) => (
@@ -979,7 +984,7 @@ export const PendingApprovals: React.FC<PendingApprovalsProps> = ({ title = 'Awa
       </div>
 
       {/* Horizontal scroll indicator */}
-      {totalPendingCount > 0 && scrollbarWidth < 100 && (
+      {layout === 'shelf' && totalPendingCount > 0 && scrollbarWidth < 100 && (
         <div className="mt-3 mx-4">
           <div className="h-0.5 bg-gray-800/50 rounded-full relative overflow-hidden">
             <div 

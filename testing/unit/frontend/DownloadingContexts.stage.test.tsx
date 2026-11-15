@@ -519,3 +519,111 @@ describe('DownloadingEpisodesContext — plexMissing', () => {
     expect(screen.getByTestId('pme-plexMissing').textContent).toBe('true');
   });
 });
+
+describe('DownloadingMoviesContext — Radarr stages', () => {
+  const radarrRow = (status: string, id = '7') => ({
+    ...restMovieRow(),
+    id,
+    provider: 'radarr',
+    putioTransfer: { ...restMovieRow().putioTransfer, id: null, status, progress: 30 },
+  });
+
+  beforeEach(() => {
+    for (const k of Object.keys(handlers)) delete handlers[k];
+    getDownloadingMoviesMock.mockReset();
+  });
+
+  const mount = async () => {
+    render(
+      <DownloadingMoviesProvider>
+        <MovieProbe />
+      </DownloadingMoviesProvider>
+    );
+    await waitFor(() => expect(screen.getByTestId('stage')).toBeTruthy());
+  };
+
+  it('derives the stage from Radarr\'s queue state on the REST row', async () => {
+    getDownloadingMoviesMock.mockResolvedValue([radarrRow('queued')]);
+    await mount();
+    expect(screen.getByTestId('stage').textContent).toBe('arr_queued');
+  });
+
+  it('moves the stage along with Radarr SSE ticks', async () => {
+    getDownloadingMoviesMock.mockResolvedValue([radarrRow('downloading')]);
+    await mount();
+    expect(screen.getByTestId('stage').textContent).toBe('arr_downloading');
+
+    emit('transfer:progress', stagelessEvent({ transferId: null, provider: 'radarr', status: 'importing', progress: 100 }));
+    expect(screen.getByTestId('stage').textContent).toBe('arr_importing');
+    expect(screen.getByTestId('progress').textContent).toBe('100');
+  });
+
+  it('a REST refetch takes the new Radarr state rather than carrying the old stage', async () => {
+    getDownloadingMoviesMock.mockResolvedValueOnce([radarrRow('downloading')]).mockResolvedValue([radarrRow('importPending')]);
+    await mount();
+    expect(screen.getByTestId('stage').textContent).toBe('arr_downloading');
+    act(() => { window.dispatchEvent(new Event('refreshDownloadingMovies')); });
+    await waitFor(() => expect(screen.getByTestId('stage').textContent).toBe('arr_importing'));
+  });
+});
+
+describe('DownloadingEpisodesContext — Sonarr stages (PLX-221)', () => {
+  const sonarrEpisodeRow = (status: string, over: Record<string, unknown> = {}) => ({
+    ...restEpisodeRow(),
+    putioTransferId: null,
+    putioTransferStatus: null,
+    putioTransferProgress: null,
+    acquisitionProvider: 'sonarr',
+    providerProgress: { status, progress: 30, speed: 100, eta: 60, sizeBytes: 1000, sizeLeftBytes: 700 },
+    ...over,
+  });
+
+  let rows: unknown[] = [];
+
+  beforeEach(() => {
+    for (const k of Object.keys(handlers)) delete handlers[k];
+    (window.localStorage.getItem as unknown as ReturnType<typeof vi.fn>).mockReturnValue('test-token');
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => ({ ok: true, status: 200, json: async () => rows })));
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    (window.localStorage.getItem as unknown as ReturnType<typeof vi.fn>).mockReturnValue(null);
+  });
+
+  const mount = async () => {
+    render(
+      <DownloadingEpisodesProvider>
+        <EpisodeProbe />
+      </DownloadingEpisodesProvider>
+    );
+    await waitFor(() => expect(screen.getByTestId('ep-stage')).toBeTruthy());
+  };
+
+  it('lists an acquiring Sonarr episode with no put.io transfer, with its Arr stage and progress', async () => {
+    rows = [sonarrEpisodeRow('queued')];
+    await mount();
+    expect(screen.getByTestId('ep-stage').textContent).toBe('arr_queued');
+    expect(screen.getByTestId('ep-progress').textContent).toBe('30');
+  });
+
+  it('leaves out a waiting Sonarr episode', async () => {
+    rows = [sonarrEpisodeRow('queued', { status: 'wanted' })];
+    render(
+      <DownloadingEpisodesProvider>
+        <EpisodeProbe />
+      </DownloadingEpisodesProvider>
+    );
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(screen.getByTestId('ep-empty')).toBeTruthy();
+  });
+
+  it('moves the stage along with Sonarr SSE ticks', async () => {
+    rows = [sonarrEpisodeRow('downloading')];
+    await mount();
+    expect(screen.getByTestId('ep-stage').textContent).toBe('arr_downloading');
+    emit('transfer:progress', episodeEvent({ transferId: null, provider: 'sonarr', status: 'importing', progress: 100 }));
+    expect(screen.getByTestId('ep-stage').textContent).toBe('arr_importing');
+    expect(screen.getByTestId('ep-progress').textContent).toBe('100');
+  });
+});

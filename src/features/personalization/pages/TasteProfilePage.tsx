@@ -5,7 +5,8 @@ import { useRegenerateTasteProfile } from '../hooks/useRegenerateTasteProfile';
 import { getTasteProfile, regenerateMyTasteProfile } from '../services/tasteApi';
 import type { TasteProfileResponse } from '../types';
 
-export const TasteProfilePage: React.FC = () => {
+/** `embedded`: rendered inside the Your taste page, which supplies the page chrome and title. */
+export const TasteProfilePage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const [data, setData] = useState<TasteProfileResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -38,28 +39,32 @@ export const TasteProfilePage: React.FC = () => {
     handleRegenSuccess,
   );
 
+  const content = (
+    <TasteProfileBody
+      data={data}
+      loading={loading}
+      error={error}
+      title={embedded ? '' : 'Your Taste Profile'}
+      headerAction={
+        <RegenerateHeaderAction
+          regenerating={regenerating}
+          regenError={regenError}
+          disabled={loading || !data}
+          onClick={regenerate}
+          title="Regenerate your taste portrait now"
+        />
+      }
+    />
+  );
+
+  if (embedded) return content;
+
   return (
     <div
       className="min-h-screen bg-plex-black text-white px-4 sm:px-6 lg:px-8 pb-32 sm:pb-24 lg:pb-8"
       style={{ paddingTop: 'calc(var(--app-header-offset) + 1rem)' }}
     >
-      <div className="max-w-3xl mx-auto">
-        <TasteProfileBody
-          data={data}
-          loading={loading}
-          error={error}
-          title="Your Taste Profile"
-          headerAction={
-            <RegenerateHeaderAction
-              regenerating={regenerating}
-              regenError={regenError}
-              disabled={loading || !data}
-              onClick={regenerate}
-              title="Regenerate your taste portrait now"
-            />
-          }
-        />
-      </div>
+      <div className="max-w-3xl mx-auto">{content}</div>
     </div>
   );
 };

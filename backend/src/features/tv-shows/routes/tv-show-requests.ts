@@ -6,10 +6,11 @@ import emailService from '../../admin/services/emailService';
 import pushNotificationService from '../../external-services/services/pushNotificationService';
 import { groupEpisodesBySeasonNumber } from '../../../shared/utils/tvShowTransformers';
 import { stampAvailableAtWhen } from '../../../shared/utils/requestSql';
-import { getAcquisitionProvider, releaseDeletedRequests } from '../../acquisition';
+import { approveEpisodeRequests, autoPickNewRequests, EpisodeApprovalError, episodeRequestAdmission, getAcquisitionProvider, releaseDeletedRequests } from '../../acquisition';
 import { plexMissingSql } from '../../external-services/services/plexMissing';
 import { sseManager } from '../../../shared/services/sseManager';
 import { transferStateTracker } from '../../external-services/services/transferStateTracker';
+import { sonarrQueueMonitor } from '../../acquisition/sonarrQueueMonitor';
 
 import { createServiceLogger } from '../../../utils/logger';
 import { posterUrl, backdropUrl } from '../../../shared/tmdb/imageUrls';
@@ -59,6 +60,12 @@ router.get('/episodes', authenticateToken, async (_req, res) => {
         r.torrent_best_seeders,
         r.torrent_health_score,
         r.torrent_last_checked,
+        r.acquisition_provider,
+        r.provider_status,
+        r.provider_progress,
+        r.provider_size_bytes,
+        r.provider_size_left_bytes,
+        r.provider_eta_seconds,
         -- TV show data
         ts.id as show_db_id,
         ts.tmdb_id,
@@ -90,6 +97,9 @@ router.get('/episodes', authenticateToken, async (_req, res) => {
     // isStalled:false and clients would lose the amber stalled state on every
     // refresh until an SSE transition event re-fired.
     const stallByTransferId = transferStateTracker.getStallStateByTransferId();
+    const sonarrSpeedByRequestId = new Map(
+      sonarrQueueMonitor.getActiveSnapshots().map(p => [p.requestId, p.speed]),
+    );
 
     const episodes = result.rows.map(row => {
       const stall = stallByTransferId.get(row.putio_transfer_id);
@@ -138,7 +148,19 @@ router.get('/episodes', authenticateToken, async (_req, res) => {
         torrent_best_quality: row.torrent_best_quality,
         torrent_best_seeders: row.torrent_best_seeders,
         torrent_health_score: row.torrent_health_score,
-        torrent_last_checked: row.torrent_last_checked
+        torrent_last_checked: row.torrent_last_checked,
+        // Who downloads it: 'radarr'/'sonarr' requests never need a release picked by hand.
+        acquisitionProvider: row.acquisition_provider ?? null,
+        // Sonarr's download of this episode, from the queue monitor (PLX-221).
+        // Null unless Sonarr handles it and has started on it.
+        providerProgress: row.acquisition_provider === 'sonarr' && row.provider_status ? {
+          status: row.provider_status,
+          progress: row.provider_progress === null ? 0 : Number(row.provider_progress),
+          speed: sonarrSpeedByRequestId.get(String(row.request_id)) ?? 0,
+          eta: row.provider_eta_seconds ?? null,
+          sizeBytes: row.provider_size_bytes === null ? null : Number(row.provider_size_bytes),
+          sizeLeftBytes: row.provider_size_left_bytes === null ? null : Number(row.provider_size_left_bytes),
+        } : null
       };
 
       return episodeData;
@@ -365,6 +387,11 @@ router.post('/', authenticateToken, async (req, res) => {
       return res.status(400).json({ error: 'TMDB ID and show title are required' });
     }
 
+    // With Sonarr as "Download with", requests wait for an admin unless the
+    // requester is auto-approved (PLX-221).
+    const admission = await episodeRequestAdmission(user.id);
+    const sonarrMode = admission.status === 'pending';
+
     // Begin transaction for atomic operation
     const client = await pool.connect();
     
@@ -469,7 +496,7 @@ router.post('/', authenticateToken, async (req, res) => {
             content_type, show_id, season_number, episode_number, episode_title, episode_air_date,
             tmdb_id, title, status, user_id, requestor_email, notes
           ) VALUES (
-            'episode', $1, $2, $3, $4, $5, $6, $7, 'wanted', $8, $9, $10
+            'episode', $1, $2, $3, $4, $5, $6, $7, $11, $8, $9, $10
           ) RETURNING *
         `, [
           showId,
@@ -481,7 +508,8 @@ router.post('/', authenticateToken, async (req, res) => {
           `${showTitle} - S${episode.seasonNumber}E${episode.episodeNumber}`,
           user.id,
           user.email,
-          notes
+          notes,
+          admission.status
         ]);
 
         insertedEpisodes.push(episodeResult.rows[0]);
@@ -491,9 +519,31 @@ router.post('/', authenticateToken, async (req, res) => {
 
       logger.info(`✅ Created ${insertedEpisodes.length} episode requests for TV show: ${showTitle}`);
 
+      // Auto-approved: send to Sonarr now. A failure leaves the requests
+      // pending in the approval queue, where an admin sees why and can retry.
+      if (admission.autoApprove) {
+        try {
+          const [result] = await approveEpisodeRequests(insertedEpisodes.map(e => e.id), { source: 'AutoApprove' });
+          if (result?.error) {
+            logger.warn(`Auto-approve for "${showTitle}" failed; left pending: ${result.error}`);
+          } else {
+            const approved = new Set(result?.requestIds ?? []);
+            for (const episode of insertedEpisodes) {
+              if (approved.has(String(episode.id))) episode.status = 'wanted';
+            }
+          }
+        } catch (approvalError) {
+          logger.warn(`Auto-approve for "${showTitle}" failed; left pending: ${(approvalError as Error).message}`);
+        }
+      } else if (!sonarrMode) {
+        // put.io: pick each episode's top-scoring release if auto-pick covers it.
+        autoPickNewRequests(insertedEpisodes.map(e => e.id));
+      }
+
       // Check torrent availability AFTER transaction completes (non-blocking)
       // This runs asynchronously in the background without blocking the response
-      const availabilityService = getAvailabilityService();
+      // Sonarr does its own searching, so there is nothing to check here.
+      const availabilityService = sonarrMode ? null : getAvailabilityService();
       if (availabilityService) {
         // Run availability checks in background without awaiting
         Promise.all(
@@ -729,6 +779,79 @@ router.post('/', authenticateToken, async (req, res) => {
 });
 
 // Update TV show request status (admin only) - updates all episodes for the show
+/**
+ * POST /api/tv-requests/episodes/approve (admin only)
+ * Body: { requestIds: number[] }
+ *
+ * Approve pending episode requests when TV downloads with Sonarr: Drovie adds
+ * each show to Sonarr (or reuses it), monitors just the requested episodes and
+ * searches for them, then marks the requests wanted. Answers one entry per
+ * show; a show Sonarr refused carries `error` and its requests stay pending.
+ * Declining is POST /episodes/decline.
+ */
+router.post('/episodes/approve', authenticateToken, requireAdmin, async (req, res) => {
+  const requestIds: unknown = req.body?.requestIds;
+  if (!Array.isArray(requestIds) || requestIds.length === 0) {
+    return res.status(400).json({ error: 'requestIds must be a non-empty array' });
+  }
+  try {
+    const shows = await approveEpisodeRequests(requestIds as Array<string | number>);
+    const failed = shows.filter(s => s.error);
+    return res.status(failed.length === shows.length ? 502 : 200).json({
+      shows,
+      ...(failed.length === shows.length ? { error: failed.map(s => `${s.showTitle}: ${s.error}`).join(' ') } : {}),
+    });
+  } catch (error) {
+    if (error instanceof EpisodeApprovalError) {
+      return res.status(error.httpStatus).json({ error: error.message, code: error.code });
+    }
+    logger.error('Error approving episode requests:', error);
+    return res.status(500).json({ error: 'Failed to approve requests' });
+  }
+});
+
+/**
+ * POST /api/tv-requests/episodes/decline (admin only)
+ * Body: { requestIds: number[], reason?: string }
+ *
+ * Decline pending episode requests from the approval queue. Only rows still
+ * pending change, so a concurrent approval wins.
+ */
+router.post('/episodes/decline', authenticateToken, requireAdmin, async (req, res) => {
+  const requestIds: unknown = req.body?.requestIds;
+  const reason = typeof req.body?.reason === 'string' && req.body.reason.trim() ? req.body.reason.trim() : null;
+  const ids = Array.isArray(requestIds)
+    ? requestIds.map(id => Number.parseInt(String(id), 10)).filter(Number.isFinite)
+    : [];
+  if (ids.length === 0) {
+    return res.status(400).json({ error: 'requestIds must be a non-empty array' });
+  }
+  try {
+    const result = await pool.query(
+      `UPDATE requests
+          SET status = 'rejected', rejection_reason = $2
+        WHERE id = ANY($1::int[]) AND content_type = 'episode' AND status = 'pending'
+        RETURNING id, title`,
+      [ids, reason],
+    );
+    for (const row of result.rows) {
+      sseManager.broadcast('request:changed', {
+        changeType: 'update',
+        requestId: String(row.id),
+        contentType: 'episode',
+        title: row.title,
+        status: 'rejected',
+        source: 'Approval',
+        timestamp: Date.now(),
+      });
+    }
+    return res.json({ declined: result.rows.map(r => String(r.id)) });
+  } catch (error) {
+    logger.error('Error declining episode requests:', error);
+    return res.status(500).json({ error: 'Failed to decline requests' });
+  }
+});
+
 router.patch('/:id/status', authenticateToken, async (req, res) => {
   try {
     const { id } = req.params; // This is the show ID
@@ -1060,7 +1183,7 @@ router.delete('/episodes/:requestId', authenticateToken, async (req, res) => {
     const deleted = await pool.query(`
       DELETE FROM requests
       WHERE id = $1
-      RETURNING status, putio_transfer_id
+      RETURNING status, putio_transfer_id, acquisition_provider, provider_item_id
     `, [requestId]);
     await releaseDeletedRequests(deleted.rows);
 
@@ -1101,7 +1224,7 @@ router.delete('/:id', authenticateToken, async (req, res) => {
     const deleted = await pool.query(`
       DELETE FROM requests 
       WHERE show_id = $1 AND content_type = 'episode' AND user_id = $2
-      RETURNING status, putio_transfer_id
+      RETURNING status, putio_transfer_id, acquisition_provider, provider_item_id
     `, [id, user.id]);
     await releaseDeletedRequests(deleted.rows);
 

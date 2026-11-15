@@ -318,6 +318,11 @@ export const TorrentScoringSettings: React.FC<SettingsSectionProps> = ({
   const episodeSizeSettings = sizeSettingsFor('episode');
   const seasonSizeSettings = sizeSettingsFor('season');
   const bulkSettings = settings.filter(s => s.key.includes('torrent_bulk'));
+  // Auto-pick choices first, then their guards.
+  const autoPickOrder = ['torrent_auto_pick_movies', 'torrent_auto_pick_tv', 'torrent_bulk_min_score', 'torrent_screeners', 'torrent_auto_pick_max_per_hour'];
+  const autoPickSettings = settings
+    .filter(s => autoPickOrder.includes(s.key))
+    .sort((a, b) => autoPickOrder.indexOf(a.key) - autoPickOrder.indexOf(b.key));
   const filterSettings = settings.filter(s => s.key.includes('torrent_size_filter') || s.key.includes('torrent_size_penalty'));
   const tvSettings = settings.filter(s => s.key.includes('torrent_tv'));
 
@@ -579,9 +584,12 @@ export const TorrentScoringSettings: React.FC<SettingsSectionProps> = ({
 
         {/* Bulk Search Configuration */}
         <div>
-          <h4 className="text-sm font-medium text-white mb-4">Automatic selection</h4>
+          <h4 className="text-sm font-medium text-white mb-2">Automatic selection</h4>
+          <p className="text-xs text-gray-400 mb-4">
+            With auto-pick on, Drovie sends the top-scoring release to put.io without waiting for an admin, when a request comes in and on each source check until one qualifies. A release must reach the minimum score (seeders count toward it, by their weight above), and have no size warnings. Words under Indexer › Skip releases containing (CAM, telesync and so on) rule a release out before it is scored. Releases with fewer than 3 seeders are never picked automatically. Screeners applies to search too: Skip hides them everywhere. Episodes are only picked from single-episode releases; season packs are still chosen by hand. &quot;Auto-approved users&quot; are the ones with auto-approve turned on under Users.
+          </p>
           <div className="space-y-4">
-            {bulkSettings.map(setting => (
+            {[...autoPickSettings, ...bulkSettings.filter(s => !autoPickOrder.includes(s.key))].map(setting => (
               <SettingField
                 key={setting.key}
                 setting={setting}

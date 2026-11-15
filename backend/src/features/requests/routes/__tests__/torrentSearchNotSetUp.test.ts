@@ -47,7 +47,7 @@ jest.mock('../../../external-services/services/putioService', () => ({
 }));
 jest.mock('../../../admin/services/settingsService', () => ({
   __esModule: true,
-  default: { getSetting: jest.fn(), getAllSettings: jest.fn(), isJackettConfigured: jest.fn() },
+  default: { getSetting: jest.fn(), getAllSettings: jest.fn(), isJackettConfigured: jest.fn(), getDownloadProvider: jest.fn().mockResolvedValue('putio') },
 }));
 jest.mock('../../../admin/services/emailService', () => ({ __esModule: true, default: new Proxy({}, { get: () => jest.fn().mockResolvedValue(undefined) }) }));
 jest.mock('../../../external-services/services/pushNotificationService', () => ({

@@ -42,7 +42,7 @@ describe('resolveEpisodeAvailabilityByTmdbId', () => {
     expect(sql).toContain('pe.episode_number = $3');
     expect(sql).toContain('pe.is_active = true');
     expect(sql).toContain('ps.is_active = true');
-    expect(params).toEqual([61662, 6, 2]);
+    expect(params).toEqual([61662, 6, 2, null]);
   });
 
   it('returns an authoritative not-available when no matching active episode exists', async () => {

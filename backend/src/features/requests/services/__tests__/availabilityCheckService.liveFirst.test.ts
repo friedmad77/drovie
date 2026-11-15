@@ -225,7 +225,7 @@ describe('AvailabilityCheckService live-first resolution (top-nav bulk check)', 
         'Manual Plex Check'
       );
 
-      expect(mockEpisodeSyncLookup).toHaveBeenCalledWith(pool, 61662, 1, 1);
+      expect(mockEpisodeSyncLookup).toHaveBeenCalledWith(pool, 61662, 1, 1, undefined);
       expect(result.results[0].status).toBe('found');
     });
 

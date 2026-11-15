@@ -7,7 +7,8 @@ import type { SetupReminderItem } from '../../../shared/types/capabilities';
 const MESSAGES: Record<SetupReminderItem, string> = {
   appUrl: 'You skipped the public address during setup. Set the app URL below so links in emails and notifications open your server.',
   email: 'You skipped email during setup. Choose SMTP or Resend below and turn on email notifications so people hear when their requests arrive.',
-  integrations: 'You skipped the extras during setup. Add a key below to turn on ratings, artwork, Trakt lists or written taste summaries. Jackett and put.io have their own pages under Downloads.',
+  downloads: 'You skipped downloads during setup. Choose what downloads approved requests under Download with, then connect it below. Until then requests are kept but nothing downloads.',
+  integrations: 'You skipped the extras during setup. Add a key below to turn on ratings, artwork, Trakt lists or written taste summaries. Jackett has its own page under Downloads.',
   jackett: 'Jackett isn\'t set up yet. Without it Drovie can\'t search your trackers, so requests can\'t find sources. Add its address and API key below, then switch it on. Dismiss this if you don\'t use Jackett.',
 };
 

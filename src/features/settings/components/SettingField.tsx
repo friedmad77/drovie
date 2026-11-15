@@ -51,7 +51,7 @@ const SettingFieldControl: React.FC<SettingFieldProps> = ({
     setting.key.startsWith('show_') ||
     setting.key.startsWith('is') ||
     setting.key.includes('_enabled') ||
-    setting.key.includes('auto_') && !setting.key.includes('hours') && !setting.key.includes('minutes') ||
+    setting.key.includes('auto_') && !setting.key.includes('hours') && !setting.key.includes('minutes') && !setting.key.startsWith('torrent_auto_pick_') ||
     setting.key.includes('require_') ||
     setting.key.includes('filter_') ||
     setting.key.includes('notify_') ||
@@ -77,6 +77,21 @@ const SettingFieldControl: React.FC<SettingFieldProps> = ({
       { value: 'error', label: 'Error - Only capture errors' },
       { value: 'warning', label: 'Warning - Warnings and errors' },
       { value: 'info', label: 'Info - Info, warnings, and errors' }
+    ],
+    'torrent_auto_pick_movies': [
+      { value: 'off', label: 'Off - an admin picks every release' },
+      { value: 'auto_approved', label: 'Auto-approved users and admins' },
+      { value: 'everyone', label: 'Everyone' }
+    ],
+    'torrent_auto_pick_tv': [
+      { value: 'off', label: 'Off - an admin picks every release' },
+      { value: 'auto_approved', label: 'Auto-approved users and admins' },
+      { value: 'everyone', label: 'Everyone' }
+    ],
+    'torrent_screeners': [
+      { value: 'allow', label: 'Allow' },
+      { value: 'no_auto_pick', label: 'Allow, but never pick one automatically' },
+      { value: 'skip', label: 'Skip' }
     ],
     'streaming_default_quality': [
       { value: 'auto', label: 'Auto - Adapts to network speed' },

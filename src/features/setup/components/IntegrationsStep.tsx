@@ -39,7 +39,7 @@ export interface StorageStatus {
   checks: StorageCheck[];
 }
 
-type IntegrationId = 'omdb' | 'fanart' | 'trakt' | 'anthropic' | 'jackett' | 'putio';
+type IntegrationId = 'omdb' | 'fanart' | 'trakt' | 'anthropic' | 'jackett';
 
 interface Field {
   name: string;
@@ -103,18 +103,9 @@ const INTEGRATIONS: Integration[] = [
       { name: 'jackettApiKey', label: 'Jackett API key', secret: true },
     ],
   },
-  {
-    id: 'putio',
-    title: 'put.io downloads',
-    provides: 'Sends approved requests to put.io to download, and shows live download progress on each request.',
-    getKey: <>Needs a put.io account: create an OAuth app at {link('https://app.put.io/oauth', 'app.put.io/oauth')} and copy its token. Turn on Jackett too, so Drovie can find releases.</>,
-    note: 'Files finish on put.io. Getting them into your Plex library needs a sync tool on your side; the companion downloader ships with the beta.',
-    fields: [{ name: 'putioOauthToken', label: 'put.io OAuth token', secret: true }],
-  },
 ];
 
 function isConfigured(id: IntegrationId, status: IntegrationStatus): boolean {
-  if (id === 'putio') return status.putio.enabled && status.putio.tokenConfigured;
   if (id === 'jackett') return !!status.jackett.url && status.jackett.apiKeyConfigured;
   return status[id];
 }
@@ -127,7 +118,6 @@ function storedFields(status: IntegrationStatus): Set<string> {
   // Status reports Trakt as one flag; a stored client ID implies its secret was saved with it.
   if (status.trakt) { stored.add('traktClientId'); stored.add('traktClientSecret'); }
   if (status.anthropic) stored.add('anthropicApiKey');
-  if (status.putio.tokenConfigured) stored.add('putioOauthToken');
   if (status.jackett.url) stored.add('jackettUrl');
   if (status.jackett.apiKeyConfigured) stored.add('jackettApiKey');
   return stored;
@@ -268,8 +258,6 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({ onBack, onDo
           if (value) body[field.name] = value;
         }
       }
-      // put.io is the one integration with an on/off switch of its own.
-      if (enabled.has('putio') || status?.putio.enabled) body.putioEnabled = enabled.has('putio');
       body.plexSyncEnabled = syncOn;
       if (syncOn) body.plexSyncIntervalMinutes = minutes;
       const result = await setupRequest<IntegrationStatus>('/integrations', body);

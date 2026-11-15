@@ -371,7 +371,7 @@ describe('AvailabilityCheckService episode reconciliation (WS1)', () => {
     // Resolved by show tmdb id + season + episode, not by title.
     expect(query).toHaveBeenCalledWith(
       expect.stringContaining('ps.tmdb_id = $1'),
-      [61662, 1, 1]
+      [61662, 1, 1, null]
     );
 
     // Status flipped to available.

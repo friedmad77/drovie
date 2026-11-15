@@ -75,14 +75,14 @@ export const categories: Category[] = [
   {
     id: 'general',
     name: 'General',
-    description: 'Server name, public address, login page and request housekeeping',
+    description: 'Server name, public address and request housekeeping',
     icon: 'Settings',
     sections: [
       {
         id: 'server',
         name: 'Server',
-        description: 'The name people see, the address links point to, and the login page',
-        databaseCategories: ['login_security'],
+        description: 'The name people see and the address links point to',
+        databaseCategories: [],
         keys: ['server_name', 'email_app_url'],
         alwaysRender: true,
         icon: 'Home',
@@ -150,8 +150,8 @@ export const categories: Category[] = [
       {
         id: 'download_client',
         name: 'Download client',
-        description: 'put.io and the library processor',
-        databaseCategories: ['putio_config'],
+        description: 'Radarr, Sonarr, put.io and the library processor',
+        databaseCategories: ['download_provider', 'arr_config', 'putio_config'],
         icon: 'HardDrive',
       },
     ],
@@ -317,7 +317,6 @@ export const LEGACY_SECTION_ROUTES: Record<string, { category: CategoryId; secti
   push_notifications: { category: 'notifications', section: 'push' },
   notification_templates: { category: 'notifications', section: 'templates' },
   security_audit: { category: 'system', section: 'audit_log' },
-  login_security: { category: 'general', section: 'server' },
   monitoring: { category: 'system', section: 'advanced' },
   storage_management: { category: 'system', section: 'storage' },
   nas_config: { category: 'system', section: 'storage' },

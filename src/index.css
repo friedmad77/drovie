@@ -33,7 +33,7 @@
   flex-direction: column;
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 768px) {
   .movie-details-flex-container {
     flex-direction: row !important;
   }

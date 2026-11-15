@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './features/authentication/AuthContext';
 import { RequestProvider } from './shared/contexts/RequestContext';
 import { UnifiedTVShowProvider } from './features/tv-shows/contexts/UnifiedTVShowContext';
@@ -53,9 +53,8 @@ import { NASStorageMobileDrawer } from './features/admin/components/NASStorageMo
 import { BulkTorrentSearch } from './features/admin/components/BulkTorrentSearch';
 import { SettingsPage } from './features/settings/pages/SettingsPage';
 import { UserSettingsPage } from './features/user/pages/UserSettingsPage';
-import { UserRequestHistoryPage } from './features/user/pages/UserRequestHistoryPage';
-import { PersonalizationPage } from './features/personalization/pages/PersonalizationPage';
-import { TasteProfilePage } from './features/personalization/pages/TasteProfilePage';
+import { RequestsPage } from './features/requests/pages/RequestsPage';
+import { YourTastePage } from './features/personalization/pages/YourTastePage';
 import { AdminUserTasteProfilePage } from './features/admin/pages/AdminUserTasteProfilePage';
 import { ErrorBoundary } from './shared/components/ErrorBoundary';
 import { AuthGuard } from './features/authentication/components/AuthGuard';
@@ -213,14 +212,14 @@ const AppContent = () => {
           <Route path="/personalization" element={
             <AuthGuard>
               <ErrorBoundary>
-                <PersonalizationPage />
+                <YourTastePage />
               </ErrorBoundary>
             </AuthGuard>
           } />
           <Route path="/personalization/profile" element={
             <AuthGuard>
               <ErrorBoundary>
-                <TasteProfilePage />
+                <YourTastePage />
               </ErrorBoundary>
             </AuthGuard>
           } />
@@ -231,11 +230,12 @@ const AppContent = () => {
               </ErrorBoundary>
             </AuthGuard>
           } />
-          <Route path="/request-history" element={
+          <Route path="/requests/:tab?" element={
             <ErrorBoundary>
-              <UserRequestHistoryPage />
+              <RequestsPage />
             </ErrorBoundary>
           } />
+          <Route path="/request-history" element={<Navigate to="/requests" replace />} />
           <Route path="/user-admin" element={
             <AuthGuard requireAdmin={true}>
               <ErrorBoundary>
@@ -243,7 +243,8 @@ const AppContent = () => {
               </ErrorBoundary>
             </AuthGuard>
           } />
-          <Route path="/nas-storage" element={
+          <Route path="/nas-storage" element={<Navigate to="/storage" replace />} />
+          <Route path="/storage" element={
             <AuthGuard requireAdmin={true}>
               <ErrorBoundary>
                 <NASStoragePage />

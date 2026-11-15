@@ -8,6 +8,7 @@ import {
   MatchResult
 } from '../../../shared/utils/torrentMatching';
 import settingsService from '../../admin/services/settingsService';
+import { isScreenerTitle } from '../utils/screenerDetection';
 
 const logger = createServiceLogger('TorrentFiltering');
 
@@ -160,6 +161,8 @@ class TorrentFilteringService {
     // Use criteria overrides or fall back to config
     const minSeeders = criteria.minSeeders ?? jackettConfig.minSeeders;
     const excludeTerms = criteria.excludeTerms ?? jackettConfig.excludeTerms;
+    // Release rules › Screeners: 'skip' drops them here, for search and auto-pick alike.
+    const skipScreeners = (await settingsService.getSetting('torrent_screeners'))?.value === 'skip';
 
     const stats: FilteringStats = {
       totalResults: rawResults.length,
@@ -234,7 +237,11 @@ class TorrentFilteringService {
         return matches;
       });
 
-      if (hasExcludedTerm) {
+      if (!hasExcludedTerm && skipScreeners && isScreenerTitle(result.Title)) {
+        matchedTerm = 'screener';
+      }
+
+      if (matchedTerm) {
         stats.filteredByExcludedTerms++;
         decision.filters.excludedTerms.passed = false;
         decision.filters.excludedTerms.matchedTerm = matchedTerm;

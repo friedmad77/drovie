@@ -41,6 +41,16 @@ export const LIBRARY_QUEUED_CAPTION = 'Queued for library';
  */
 export const PLEX_MISSING_CAPTION = 'Not found on Plex';
 
+/**
+ * Captions for the Radarr/Sonarr stages (see `arrStageFromQueueState`).
+ * Plain downloading keeps no caption, like a put.io download.
+ */
+export const ARR_CARD_CAPTIONS: Record<string, string> = {
+  arr_queued: 'Queued',
+  arr_importing: 'Importing to library',
+  arr_plex: 'Waiting for Plex',
+};
+
 export type FinalMileStage = keyof typeof FINAL_MILE_CARD_CAPTIONS;
 
 /**
@@ -71,5 +81,6 @@ export function getTransferStageCaption(
   if (stage === 'library_download' && opts.started === false) {
     return LIBRARY_QUEUED_CAPTION;
   }
+  if (stage in ARR_CARD_CAPTIONS) return ARR_CARD_CAPTIONS[stage];
   return (FINAL_MILE_CARD_CAPTIONS as Record<string, string>)[stage] ?? null;
 }

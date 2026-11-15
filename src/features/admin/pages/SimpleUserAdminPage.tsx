@@ -5,6 +5,9 @@ import { Card } from '../../../shared/components/ui/Card';
 import { Button } from '../../../shared/components/ui/Button';
 import { Users, Shield, Trash2, ChevronDown, ChevronRight, RefreshCw, Plus, CheckCircle, Clock, SlidersHorizontal, Search, Eye, ArrowUp, ArrowDown, Sparkles } from '../../../shared/components/ui/icons';
 import { regenerateUserTasteProfileForAdmin } from '../../personalization/services/tasteApi';
+import type { Setting } from '../../../shared/types/settings';
+import { sectionPath } from '../../settings/config/categories';
+import { autoApproveEffect } from '../utils/autoApproveEffect';
 
 interface PlexUser {
   id: number;
@@ -28,6 +31,8 @@ interface AppUser {
   email?: string;
   thumb?: string;
   is_admin: boolean;
+  auto_approve_movies?: boolean;
+  auto_approve_tv?: boolean;
   last_login?: string;
   created_at: string;
 }
@@ -113,6 +118,30 @@ export const SimpleUserAdminPage: React.FC = () => {
     column: 'created_at',
     direction: 'desc' as 'asc' | 'desc'
   });
+
+  // Settings decide whether the auto-approve toggles do anything (PLX-250).
+  // Unknown (null) leaves them enabled.
+  const [settings, setSettings] = useState<Setting[] | null>(null);
+  useEffect(() => {
+    if (!user?.isAdmin) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const response = await fetch('/api/settings', {
+          headers: { 'Authorization': `Bearer ${localStorage.getItem('authToken')}` },
+        });
+        if (!response.ok) return;
+        const data: unknown = await response.json();
+        if (!cancelled && Array.isArray(data)) setSettings(data as Setting[]);
+      } catch {
+        /* toggles stay enabled */
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [user?.isAdmin]);
+  const autoApprove = settings
+    ? { movies: autoApproveEffect(settings, 'movies'), tv: autoApproveEffect(settings, 'tv') }
+    : null;
 
   const fetchData = useCallback(async () => {
     if (!user?.isAdmin) return;
@@ -331,6 +360,32 @@ export const SimpleUserAdminPage: React.FC = () => {
     }
   };
 
+  // Auto-approve matters while Radarr or Sonarr is "Download with" (requests
+  // skip the approval queue), or with put.io when auto-pick is set to
+  // auto-approved users. Admins are always auto-approved.
+  const setAutoApprove = async (userId: number, field: 'movies' | 'tv', value: boolean) => {
+    const column = field === 'movies' ? 'auto_approve_movies' : 'auto_approve_tv';
+    setAppUsers(prev => prev.map(u => (u.id === userId ? { ...u, [column]: value } : u)));
+    try {
+      const authToken = localStorage.getItem('authToken');
+      const response = await fetch(`/api/users/${userId}/auto-approve`, {
+        method: 'PATCH',
+        headers: {
+          'Authorization': `Bearer ${authToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ [field]: value }),
+      });
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || 'Failed to update auto-approve');
+      }
+    } catch (err) {
+      setAppUsers(prev => prev.map(u => (u.id === userId ? { ...u, [column]: !value } : u)));
+      setError(err instanceof Error ? err.message : 'Failed to update auto-approve');
+    }
+  };
+
   const deleteAppUser = async (userId: number) => {
     if (!confirm('Are you sure you want to delete this user? This action cannot be undone.')) {
       return;
@@ -536,6 +591,30 @@ export const SimpleUserAdminPage: React.FC = () => {
             </h2>
           </div>
           
+          {autoApprove && (
+            <div className="mb-4 rounded-lg border border-gray-700 bg-plex-black/40 p-3 text-xs text-gray-400 space-y-1" data-testid="auto-approve-note">
+              {(['movies', 'tv'] as const).map(type => {
+                const effect = autoApprove[type];
+                return (
+                  <p key={type}>
+                    {effect.explanation}
+                    {effect.fix && (
+                      <>
+                        {' '}
+                        <Link
+                          to={sectionPath('downloads', effect.fix)}
+                          className="text-plex-orange hover:underline"
+                        >
+                          {effect.fix === 'release_rules' ? 'Release rules' : 'Download client'}
+                        </Link>
+                      </>
+                    )}
+                  </p>
+                );
+              })}
+            </div>
+          )}
+
           {appUsers.length === 0 ? (
             <p className="text-gray-400">No app users found.</p>
           ) : (
@@ -556,6 +635,33 @@ export const SimpleUserAdminPage: React.FC = () => {
                         <span>Plex ID: {appUser.plex_id}</span>
                         {appUser.last_login && (
                           <span> • Last login: {new Date(appUser.last_login).toLocaleDateString()}</span>
+                        )}
+                      </div>
+                      <div className="mt-2 flex flex-wrap items-center gap-2" data-testid={`auto-approve-${appUser.id}`}>
+                        {appUser.is_admin ? (
+                          <span className="text-xs text-gray-400">Requests are always auto-approved</span>
+                        ) : (
+                          (['movies', 'tv'] as const).map(field => {
+                            const on = field === 'movies' ? appUser.auto_approve_movies === true : appUser.auto_approve_tv === true;
+                            const effect = autoApprove?.[field];
+                            return (
+                              <button
+                                key={field}
+                                type="button"
+                                aria-pressed={on}
+                                disabled={effect ? !effect.applies : false}
+                                onClick={() => setAutoApprove(appUser.id, field, !on)}
+                                title={effect?.explanation ?? 'Requests skip the approval queue when Radarr or Sonarr downloads them'}
+                                className={`px-2 py-0.5 rounded text-xs border transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                                  on
+                                    ? 'bg-plex-orange/20 text-plex-orange border-plex-orange/60'
+                                    : 'bg-gray-800 text-gray-300 border-gray-600 hover:border-gray-400'
+                                }`}
+                              >
+                                Auto-approve {field === 'movies' ? 'movies' : 'TV'}
+                              </button>
+                            );
+                          })
                         )}
                       </div>
                     </div>

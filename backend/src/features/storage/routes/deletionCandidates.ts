@@ -861,7 +861,7 @@ router.put('/scoring-config', authenticateToken, requireAdmin, async (req: Authe
     ]);
 
     // Restart scoring job to apply new weights
-    await scoringJobService.restart();
+    await scoringJobService.restart({ force: true });
 
     res.json({
       message: 'Scoring configuration updated',

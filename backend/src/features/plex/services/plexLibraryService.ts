@@ -596,7 +596,8 @@ class PlexLibraryService {
               summary: episode.summary,
               thumb: episode.thumb,
               art: episode.art,
-              guid: episode.guid
+              guid: episode.guid,
+              originallyAvailableAt: typeof episode.originallyAvailableAt === 'string' ? episode.originallyAvailableAt : undefined
             });
           }
         } catch (error) {

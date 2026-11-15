@@ -12,7 +12,7 @@ jest.mock('../../../../shared/services/sseManager', () => ({
 
 jest.mock('../../../admin/services/settingsService', () => ({
   __esModule: true,
-  default: { getJackettConfig: jest.fn() }
+  default: { getJackettConfig: jest.fn(), getDownloadProvider: jest.fn().mockResolvedValue('putio') }
 }));
 
 jest.mock('../../../requests/services/availabilityService', () => ({

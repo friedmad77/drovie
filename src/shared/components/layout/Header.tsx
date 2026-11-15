@@ -1,7 +1,9 @@
 import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { User, ChevronDown, Users, LogOut, Download, History, FindReplace, CloudSync, NotificationSettings, HardDrive, Search, MenuOpenIcon, Sparkles } from '../ui/icons';
+import { User, ChevronDown, Users, LogOut, NotificationSettings, HardDrive, Search, MenuOpenIcon, Sparkles, Server, Settings } from '../ui/icons';
+import { ReminderDot } from '../ui/ReminderDot';
+import { useSetupReminders } from '../../hooks/useSetupReminders';
 import { useAuth } from '../../../features/authentication/AuthContext';
 import { useSearch } from '../../contexts/SearchContext';
 import { useUI } from '../../contexts/UIContext';
@@ -13,10 +15,8 @@ import { UnifiedSearchInput } from '../../../features/search/unified/UnifiedSear
 import { Tooltip } from '../ui/Tooltip';
 import { useDownloadingMovies } from '../../../features/movies/contexts/DownloadingMoviesContext';
 import { useDownloadingEpisodes } from '../../../features/tv-shows/contexts/DownloadingEpisodesContext';
-import { PlexAvailabilityModal } from '../modals/PlexAvailabilityModal';
-import { usePlexAvailabilityCheck } from '../../../shared/hooks/usePlexAvailabilityCheck';
-import { BulkSearchFullDrawer } from '../../../features/admin/components/BulkSearchFullDrawer';
 import { appUrl } from '../../utils/basePath';
+import { usePlexServerName } from '../../hooks/usePlexServerName';
 
 export const Header: React.FC = () => {
   const { user, logout, isAuthenticated } = useAuth();
@@ -26,6 +26,8 @@ export const Header: React.FC = () => {
   const { bottomHeightStyle } = useSafeAreaInsets();
   const location = useLocation();
   const desktopSearch = useDesktopSearch();
+  const plexServerName = usePlexServerName();
+  const { reminders } = useSetupReminders(!!user?.isAdmin);
 
   // Determine if we should show a page title instead of the logo
   const getPageTitle = (): string | null => {
@@ -35,7 +37,7 @@ export const Header: React.FC = () => {
   };
   const pageTitle = getPageTitle();
 
-  // Show mobile layout on mobile and tablet (< 1024px)
+  // Phone layout below LAYOUT_BREAKPOINT
   const isMobileView = isMobile || isTablet;
   const { downloadingMovies, downloadingCount } = useDownloadingMovies();
   const { downloadingEpisodes, downloadingCount: episodeDownloadingCount } = useDownloadingEpisodes();
@@ -56,20 +58,10 @@ export const Header: React.FC = () => {
     observer?.observe(el);
     return () => observer?.disconnect();
   }, [sidebarWidth, isDesktop, isAuthenticated]);
-  const {
-    isModalOpen: isPlexModalOpen,
-    isRunning: isPlexCheckingLoading,
-    stats: plexStats,
-    results: plexResults,
-    isComplete: isPlexComplete,
-    startCheck: startPlexCheck,
-    closeModal: closePlexModal
-  } = usePlexAvailabilityCheck();
   
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [isUserMenuAnimating, setIsUserMenuAnimating] = useState(false);
   const [imageError, setImageError] = useState(false);
-  const [isBulkSearchDrawerOpen, setIsBulkSearchDrawerOpen] = useState(false);
   const userMenuButtonRef = useRef<HTMLButtonElement>(null);
   const userMenuPanelRef = useRef<HTMLDivElement>(null);
   const useBottomDrawer = isMobileView;
@@ -222,7 +214,7 @@ export const Header: React.FC = () => {
     closeUserMenu();
   }, [closeUserMenu, logout]);
 
-  const { modals: { openRequestHistoryDrawer, openNASStorageDrawer } } = useUI();
+  const { modals: { openNASStorageDrawer } } = useUI();
 
   const handleNavigateFromMenu = useCallback((path: string, options?: { clearSearch?: boolean }) => {
     if (options?.clearSearch) {
@@ -230,17 +222,14 @@ export const Header: React.FC = () => {
     }
     closeUserMenu();
 
-    // Open request history in drawer on mobile, navigate on desktop
-    if (path === '/request-history' && useBottomDrawer) {
-      setTimeout(() => openRequestHistoryDrawer(), 300);
-    } else if (path === '/nas-storage' && useBottomDrawer) {
+    if (path === '/storage' && useBottomDrawer) {
       setTimeout(() => openNASStorageDrawer(), 300);
     } else if (useBottomDrawer) {
       setTimeout(() => navigate(path), 300);
     } else {
       navigate(path);
     }
-  }, [clearSearchRef, closeUserMenu, navigate, useBottomDrawer, openRequestHistoryDrawer, openNASStorageDrawer]);
+  }, [clearSearchRef, closeUserMenu, navigate, useBottomDrawer, openNASStorageDrawer]);
 
   const handleLogoClick = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -248,16 +237,6 @@ export const Header: React.FC = () => {
     clearSearchRef.current();
     // Navigate to home
     navigate('/');
-  };
-
-  const handlePlexAvailabilityCheck = async () => {
-    if (isPlexCheckingLoading) return;
-    await startPlexCheck();
-  };
-
-  const handleTorrentAvailabilityCheck = () => {
-    // Navigate to bulk search page with autostart parameter
-    navigate('/bulk-search?autostart=true');
   };
 
   // Close menu when clicking outside
@@ -415,42 +394,6 @@ export const Header: React.FC = () => {
               </Tooltip>
             )}
 
-            {/* Admin Availability Check Buttons - Desktop only */}
-            {isAuthenticated && user?.isAdmin && isDesktop && (
-              <div className="flex items-center gap-3 pl-3">
-                {/* Plex Availability Check Button */}
-                <Tooltip
-                  content={isPlexCheckingLoading ? "Checking Plex availability..." : "Check Plex availability"}
-                  position="bottom"
-                >
-                  <button
-                    onClick={handlePlexAvailabilityCheck}
-                    disabled={isPlexCheckingLoading}
-                    className={`p-2 transition-colors duration-200 ${
-                      isPlexCheckingLoading
-                        ? 'text-gray-500 cursor-not-allowed'
-                        : 'text-gray-300 hover:text-white'
-                    }`}
-                  >
-                    <CloudSync className={`w-6 h-6 ${isPlexCheckingLoading ? 'animate-spin' : ''}`} />
-                  </button>
-                </Tooltip>
-
-                {/* Torrent Availability Check Button */}
-                <Tooltip
-                  content="Check torrent availability"
-                  position="bottom"
-                >
-                  <button
-                    onClick={handleTorrentAvailabilityCheck}
-                    className="p-2 transition-colors duration-200 text-gray-300 hover:text-white"
-                  >
-                    <Download className="w-6 h-6" />
-                  </button>
-                </Tooltip>
-              </div>
-            )}
-            
             {isAuthenticated && (
               <div className="relative">
                 <button
@@ -486,6 +429,10 @@ export const Header: React.FC = () => {
                     ) : (
                       <User className="h-8 w-8 text-gray-400 relative z-10" />
                     )}
+                    {/* Settings has no tab on phone and tablet, so its setup reminder rides on the avatar. */}
+                    {useBottomDrawer && reminders.length > 0 && (
+                      <ReminderDot label="Settings need setup" className="absolute -top-0.5 -right-0.5 z-20" />
+                    )}
                   </div>
                   <ChevronDown className={`h-4 w-4 text-gray-400 transition-transform duration-200 ${isUserMenuOpen ? 'rotate-180' : ''}`} />
                 </button>
@@ -497,113 +444,19 @@ export const Header: React.FC = () => {
                     className="absolute right-0 mt-2 w-56 bg-plex-dark border border-plex-gray rounded-lg shadow-xl z-[250]"
                   >
                     <div className="py-1">
-                      {/* 1. Bulk Torrent Search - Admin only */}
-                      {user?.isAdmin && (
-                        <Link
-                          to="/bulk-search"
-                          onClick={() => closeUserMenu()}
-                          className="w-full flex items-center px-4 py-2 text-sm text-gray-300 hover:text-white hover:bg-plex-gray transition-colors duration-200"
-                        >
-                          <FindReplace className="h-4 w-4 mr-3 flex-shrink-0" />
-                          Bulk Torrent Search
-                        </Link>
-                      )}
-                      {/* 2. Check Plex Availability - Admin only */}
-                      {user?.isAdmin && (
-                        <button
-                          onClick={() => {
-                            closeUserMenu();
-                            handlePlexAvailabilityCheck();
-                          }}
-                          disabled={isPlexCheckingLoading}
-                          className={`w-full flex items-center px-4 py-2 text-sm transition-colors duration-200 ${
-                            isPlexCheckingLoading
-                              ? 'text-gray-500 cursor-not-allowed'
-                              : 'text-gray-300 hover:text-white hover:bg-plex-gray'
-                          }`}
-                        >
-                          <CloudSync className={`h-4 w-4 mr-3 flex-shrink-0 ${isPlexCheckingLoading ? 'animate-spin' : ''}`} />
-                          {isPlexCheckingLoading ? 'Checking Plex...' : 'Check Plex Availability'}
-                        </button>
-                      )}
-                      {/* 3. User Admin - Admin only */}
-                      {user?.isAdmin && (
-                        <Link
-                          to="/user-admin"
-                          onClick={() => closeUserMenu()}
-                          className="w-full flex items-center px-4 py-2 text-sm text-gray-300 hover:text-white hover:bg-plex-gray transition-colors duration-200"
-                        >
-                          <Users className="h-4 w-4 mr-3 flex-shrink-0" />
-                          User Admin
-                        </Link>
-                      )}
-                      {/* 4. Notification Settings */}
-                      <Link
-                        to="/notifications"
-                        onClick={() => closeUserMenu()}
-                        className="w-full flex items-center px-4 py-2 text-sm text-gray-300 hover:text-white hover:bg-plex-gray transition-colors duration-200"
-                      >
+                      {/* Admin tools live in the sidebar's Manage group; this menu is about you. */}
+                      <Link to="/personalization/profile" onClick={() => closeUserMenu()} className="w-full flex items-center px-4 py-2 text-sm text-gray-300 hover:text-white hover:bg-plex-gray transition-colors duration-200">
+                        <Sparkles className="h-4 w-4 mr-3 flex-shrink-0" />
+                        Your taste
+                      </Link>
+                      <Link to="/notifications" onClick={() => closeUserMenu()} className="w-full flex items-center px-4 py-2 text-sm text-gray-300 hover:text-white hover:bg-plex-gray transition-colors duration-200">
                         <NotificationSettings className="h-4 w-4 mr-3 flex-shrink-0" />
-                        Notification Settings
+                        Notifications
                       </Link>
-                      {/* 4b. Personalization */}
-                      <Link
-                        to="/personalization"
-                        onClick={() => closeUserMenu()}
-                        className="w-full flex items-center px-4 py-2 text-sm text-gray-300 hover:text-white hover:bg-plex-gray transition-colors duration-200"
-                      >
-                        <Sparkles className="h-4 w-4 mr-3 flex-shrink-0" />
-                        Personalization
-                      </Link>
-                      {/* 4c. Your Taste Profile */}
-                      <Link
-                        to="/personalization/profile"
-                        onClick={() => closeUserMenu()}
-                        className="w-full flex items-center px-4 py-2 text-sm text-gray-300 hover:text-white hover:bg-plex-gray transition-colors duration-200"
-                      >
-                        <Sparkles className="h-4 w-4 mr-3 flex-shrink-0" />
-                        Your Taste Profile
-                      </Link>
-                      {/* 5. Request History */}
-                      {useBottomDrawer ? (
-                        <button
-                          onClick={() => {
-                            closeUserMenu();
-                            setTimeout(() => openRequestHistoryDrawer(), 300);
-                          }}
-                          className="w-full flex items-center px-4 py-2 text-sm text-gray-300 hover:text-white hover:bg-plex-gray transition-colors duration-200"
-                        >
-                          <History className="h-4 w-4 mr-3 flex-shrink-0" />
-                          Request History
-                        </button>
-                      ) : (
-                        <Link
-                          to="/request-history"
-                          onClick={() => closeUserMenu()}
-                          className="w-full flex items-center px-4 py-2 text-sm text-gray-300 hover:text-white hover:bg-plex-gray transition-colors duration-200"
-                        >
-                          <History className="h-4 w-4 mr-3 flex-shrink-0" />
-                          Request History
-                        </Link>
-                      )}
-                      {/* 6. NAS Storage - Admin only */}
-                      {user?.isAdmin && (
-                        <Link
-                          to="/nas-storage"
-                          onClick={() => closeUserMenu()}
-                          className="w-full flex items-center px-4 py-2 text-sm text-gray-300 hover:text-white hover:bg-plex-gray transition-colors duration-200"
-                        >
-                          <HardDrive className="h-4 w-4 mr-3 flex-shrink-0" />
-                          NAS Storage
-                        </Link>
-                      )}
-                      {/* 8. Logout */}
-                      <button
-                        onClick={handleLogout}
-                        className="w-full flex items-center px-4 py-2 text-sm text-gray-300 hover:text-white hover:bg-plex-gray transition-colors duration-200"
-                      >
+                      <div className="my-1 h-px bg-plex-gray" aria-hidden />
+                      <button onClick={handleLogout} className="w-full flex items-center px-4 py-2 text-sm text-gray-300 hover:text-white hover:bg-plex-gray transition-colors duration-200">
                         <LogOut className="h-4 w-4 mr-3 flex-shrink-0" />
-                        Logout
+                        Sign out
                       </button>
                     </div>
                   </div>
@@ -670,113 +523,66 @@ export const Header: React.FC = () => {
                               <p className="text-gray-400 text-xs truncate">{user.username}</p>
                             )}
                           </div>
+                          {/* The Plex server this app is connected to */}
+                          {plexServerName && (
+                            <div
+                              className="flex-shrink-0 max-w-[45%] flex items-center gap-1.5 rounded-full bg-white/5 border border-white/10 pl-2 pr-2.5 py-1 text-gray-300"
+                              data-testid="drawer-plex-server"
+                            >
+                              <span className="relative flex-shrink-0">
+                                <Server className="h-4 w-4" aria-hidden />
+                                <span aria-hidden className="absolute -bottom-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-green-500" />
+                              </span>
+                              <span className="text-xs font-medium truncate">
+                                <span className="sr-only">Connected to Plex server </span>
+                                {plexServerName}
+                              </span>
+                            </div>
+                          )}
                         </div>
                       </div>
 
                       {/* Actions */}
                       <div className="px-4 pb-8 pt-3">
-                        {/* 1. Bulk Torrent Search - Admin only */}
-                        {user?.isAdmin && (
-                          <button
-                            onClick={() => {
-                              closeUserMenu();
-                              // Wait for profile drawer to fully close before opening bulk search
-                              // Profile drawer unmounts after 300ms, so wait 350ms
-                              setTimeout(() => {
-                                setIsBulkSearchDrawerOpen(true);
-                              }, 350);
-                            }}
-                            className="w-full px-4 py-4 flex items-center space-x-4 text-left text-base rounded-xl mb-2 transition-colors text-gray-200 bg-white/5 hover:bg-white/10"
-                          >
-                            <FindReplace className="h-5 w-5 flex-shrink-0" />
-                            <span>Bulk Torrent Search</span>
-                          </button>
-                        )}
-
-                        {/* 2. Check Plex Availability - Admin only */}
-                        {user?.isAdmin && (
-                          <button
-                            onClick={() => {
-                              closeUserMenu();
-                              handlePlexAvailabilityCheck();
-                            }}
-                            disabled={isPlexCheckingLoading}
-                            className={`w-full px-4 py-4 flex items-center space-x-4 text-left text-base rounded-xl mb-2 transition-colors ${
-                              isPlexCheckingLoading
-                                ? 'text-gray-500 bg-white/5 cursor-not-allowed'
-                                : 'text-gray-200 bg-white/5 hover:bg-white/10'
-                            }`}
-                          >
-                            <CloudSync className={`h-5 w-5 flex-shrink-0 ${isPlexCheckingLoading ? 'animate-spin' : ''}`} />
-                            <span>{isPlexCheckingLoading ? 'Checking Plex...' : 'Check Plex Availability'}</span>
-                          </button>
-                        )}
-
-                        {/* 3. User Admin - Admin only */}
-                        {user?.isAdmin && (
-                          <button
-                            onClick={() => handleNavigateFromMenu('/user-admin')}
-                            className="w-full px-4 py-4 flex items-center space-x-4 text-left text-base rounded-xl mb-2 transition-colors text-gray-200 bg-white/5 hover:bg-white/10"
-                          >
-                            <Users className="h-5 w-5 flex-shrink-0" />
-                            <span>User Admin</span>
-                          </button>
-                        )}
-
-                        {/* 4. Notification Settings */}
-                        <button
-                          onClick={() => handleNavigateFromMenu('/notifications')}
-                          className="w-full px-4 py-4 flex items-center space-x-4 text-left text-base rounded-xl mb-2 transition-colors text-gray-200 bg-white/5 hover:bg-white/10"
-                        >
+                        <button onClick={() => handleNavigateFromMenu('/personalization/profile')} className="w-full px-4 py-4 flex items-center space-x-4 text-left text-base rounded-xl mb-2 transition-colors text-gray-200 bg-white/5 hover:bg-white/10">
+                          <Sparkles className="h-5 w-5 flex-shrink-0" />
+                          <span>Your taste</span>
+                        </button>
+                        <button onClick={() => handleNavigateFromMenu('/notifications')} className="w-full px-4 py-4 flex items-center space-x-4 text-left text-base rounded-xl mb-2 transition-colors text-gray-200 bg-white/5 hover:bg-white/10">
                           <NotificationSettings className="h-5 w-5 flex-shrink-0" />
-                          <span>Notification Settings</span>
+                          <span>Notifications</span>
                         </button>
 
-                        {/* 4b. Personalization */}
-                        <button
-                          onClick={() => handleNavigateFromMenu('/personalization')}
-                          className="w-full px-4 py-4 flex items-center space-x-4 text-left text-base rounded-xl mb-2 transition-colors text-gray-200 bg-white/5 hover:bg-white/10"
-                        >
-                          <Sparkles className="h-5 w-5 flex-shrink-0" />
-                          <span>Personalization</span>
-                        </button>
-
-                        {/* 4c. Your Taste Profile */}
-                        <button
-                          onClick={() => handleNavigateFromMenu('/personalization/profile')}
-                          className="w-full px-4 py-4 flex items-center space-x-4 text-left text-base rounded-xl mb-2 transition-colors text-gray-200 bg-white/5 hover:bg-white/10"
-                        >
-                          <Sparkles className="h-5 w-5 flex-shrink-0" />
-                          <span>Your Taste Profile</span>
-                        </button>
-
-                        {/* 5. Request History */}
-                        <button
-                          onClick={() => handleNavigateFromMenu('/request-history')}
-                          className="w-full px-4 py-4 flex items-center space-x-4 text-left text-base rounded-xl mb-2 transition-colors text-gray-200 bg-white/5 hover:bg-white/10"
-                        >
-                          <History className="h-5 w-5 flex-shrink-0" />
-                          <span>Request History</span>
-                        </button>
-
-                        {/* 6. NAS Storage - Admin only */}
+                        {/* The sidebar's Manage group, which has no tab on phone and tablet. */}
                         {user?.isAdmin && (
-                          <button
-                            onClick={() => handleNavigateFromMenu('/nas-storage')}
-                            className="w-full px-4 py-4 flex items-center space-x-4 text-left text-base rounded-xl mb-2 transition-colors text-gray-200 bg-white/5 hover:bg-white/10"
-                          >
-                            <HardDrive className="h-5 w-5 flex-shrink-0" />
-                            <span>NAS Storage</span>
-                          </button>
+                          <>
+                            <p className="px-1 pt-3 pb-2 text-xs uppercase tracking-wide text-gray-500">Manage</p>
+                            <button onClick={() => handleNavigateFromMenu('/user-admin')} className="w-full px-4 py-4 flex items-center space-x-4 text-left text-base rounded-xl mb-2 transition-colors text-gray-200 bg-white/5 hover:bg-white/10">
+                              <Users className="h-5 w-5 flex-shrink-0" />
+                              <span>Users</span>
+                            </button>
+                            <button onClick={() => handleNavigateFromMenu('/storage')} className="w-full px-4 py-4 flex items-center space-x-4 text-left text-base rounded-xl mb-2 transition-colors text-gray-200 bg-white/5 hover:bg-white/10">
+                              <HardDrive className="h-5 w-5 flex-shrink-0" />
+                              <span>Storage</span>
+                            </button>
+                            <button onClick={() => handleNavigateFromMenu('/settings')} className="w-full px-4 py-4 flex items-center space-x-4 text-left text-base rounded-xl mb-2 transition-colors text-gray-200 bg-white/5 hover:bg-white/10">
+                              <span className="relative flex-shrink-0">
+                                <Settings className="h-5 w-5" />
+                                {reminders.length > 0 && (
+                                  <ReminderDot label="Needs setup" className="absolute -top-0.5 -right-0.5" />
+                                )}
+                              </span>
+                              <span>Settings</span>
+                            </button>
+                          </>
                         )}
 
-                        {/* 8. Logout */}
                         <button
                           onClick={handleLogout}
-                          className="w-full px-4 py-4 flex items-center space-x-4 text-left text-base rounded-xl mb-2 transition-colors text-red-300 bg-red-900/20 hover:bg-red-900/40"
+                          className="w-full px-4 py-4 mt-3 flex items-center space-x-4 text-left text-base rounded-xl mb-2 transition-colors text-red-300 bg-red-900/20 hover:bg-red-900/40"
                         >
                           <LogOut className="h-5 w-5 flex-shrink-0" />
-                          <span>Logout</span>
+                          <span>Sign out</span>
                         </button>
                       </div>
 
@@ -792,20 +598,6 @@ export const Header: React.FC = () => {
         </div>
       </div>
       
-      {/* Plex Availability Modal */}
-      <PlexAvailabilityModal
-        isOpen={isPlexModalOpen}
-        stats={plexStats}
-        results={plexResults}
-        isComplete={isPlexComplete}
-        onClose={closePlexModal}
-      />
-
-      {/* Bulk Search Full Drawer (Mobile) */}
-      <BulkSearchFullDrawer
-        isOpen={isBulkSearchDrawerOpen}
-        onClose={() => setIsBulkSearchDrawerOpen(false)}
-      />
     </header>
   );
 };

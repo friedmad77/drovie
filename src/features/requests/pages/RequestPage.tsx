@@ -1,23 +1,23 @@
 import React, { useState, useRef, useCallback } from 'react';
-import { PendingApprovals } from '../../admin/components/PendingApprovals';
-import { ReadyForDownload } from '../../admin/components/ReadyForDownload';
 import { UserRequests } from '../../admin/components/UserRequests';
+import { QueueSummaryCard } from '../components/QueueSummaryCard';
 import { RecentlyAddedMovies, RecentlyAddedMoviesRef } from '../../movies/components/RecentlyAddedMovies';
 import { RecentlyAddedTVShows, RecentlyAddedTVShowsRef } from '../../tv-shows/components/RecentlyAddedTVShows';
 import { ContinueWatching, ContinueWatchingRef } from '../../movies/components/ContinueWatching';
 import { RequestStats } from '../../admin/components/RequestStats';
+import { ForYouShelves } from '../../personalization/components/ForYouShelves';
+import { shelvesForPage } from '../../../shared/config/shelfPages';
 import { PageSearchResults } from '../../search/unified/PageSearch';
 import { useDesktopSearch } from '../../search/unified/DesktopSearchContext';
 import { useSettings } from '../../../shared/contexts/SettingsContext';
 import { useSectionConfig } from '../../settings/hooks/useSectionConfig';
 import { StickyHeaderProvider, useStickyHeaderContext } from '../../../shared/contexts/StickyHeaderContext';
 import { StickyHeader } from '../../../shared/components/ui/StickyHeader';
-import { useRequests } from '../../../shared/contexts/RequestContext';
 import { useUserRequests } from '../../user/hooks/useUserRequests';
 import { useEpisodeRequests } from '../../tv-shows/hooks/useEpisodeRequests';
 import { useTVShowRequests } from '../../tv-shows/contexts/UnifiedTVShowContext';
 import { useAuth } from '../../authentication/AuthContext';
-import { List, Search, Download, Hourglass, PersonRaisedHand, MotionPlay } from '../../../shared/components/ui/icons';
+import { List, Search, PersonRaisedHand, MotionPlay } from '../../../shared/components/ui/icons';
 import { ArrowTrendingUpIcon as TrendingUp, PlayCircleIcon as PlayCircle, ChartBarIcon as BarChart3 } from '@heroicons/react/24/outline';
 import { useViewportDetection } from '../../../shared/hooks/useViewportDetection';
 
@@ -41,57 +41,12 @@ const CentralizedStickyHeaders: React.FC<CentralizedStickyHeadersProps> = ({
   isRefreshingContinueWatching
 }) => {
   const { activeSection } = useStickyHeaderContext();
-  const { requests, fetchRequests } = useRequests();
   const { activeRequests, refetch: refetchUserRequests } = useUserRequests();
   const { getSectionTitle } = useSectionConfig();
   const { episodeRequests, refetch: refetchEpisodeRequests } = useEpisodeRequests();
-  const { fetchTVShowRequests, refreshTVShowRequests } = useTVShowRequests();
+  const { fetchTVShowRequests } = useTVShowRequests();
   const { user } = useAuth();
   const [isRefreshingUser, setIsRefreshingUser] = useState(false);
-  const [isRefreshingPending, setIsRefreshingPending] = useState(false);
-
-  // Calculate pending approvals count - movies without torrents + TV episodes without torrents
-  const pendingMovieCount = requests.filter(req =>
-    req.status === 'wanted' && (req.torrentAvailability == null || (req.torrentAvailability.count || 0) === 0)
-  ).length;
-
-  const pendingEpisodeRequests = episodeRequests.filter(req =>
-    req.status === 'wanted' && (req.torrent_count == null || req.torrent_count === 0)
-  );
-
-  // Group pending episodes by TV show for consolidated count
-  const pendingEpisodeGroups = pendingEpisodeRequests.reduce((groups, episode) => {
-    const tvShowId = episode.tvshow.id;
-    if (!groups[tvShowId]) {
-      groups[tvShowId] = [];
-    }
-    groups[tvShowId].push(episode);
-    return groups;
-  }, {} as Record<number, typeof pendingEpisodeRequests>);
-
-  // Count all individual episodes (not consolidated groups)
-  let pendingTVCount = 0;
-  Object.values(pendingEpisodeGroups).forEach(episodes => {
-    pendingTVCount += episodes.length; // Count all episodes individually
-  });
-
-  const pendingRequestCount = pendingMovieCount + pendingTVCount;
-
-  // Calculate ready for download count - movies with torrents + TV episodes with torrents
-  const readyMovieCount = requests.filter(req =>
-    (req.status === 'wanted' && req.torrentAvailability != null && (req.torrentAvailability.count || 0) > 0) ||
-    req.status === 'acquiring'
-  ).length;
-
-  const readyEpisodeRequests = episodeRequests.filter(req =>
-    (req.status === 'wanted' && req.torrent_count != null && req.torrent_count > 0) ||
-    req.status === 'acquiring'
-  );
-
-  // Count all ready TV episodes individually
-  const readyTVCount = readyEpisodeRequests.length;
-
-  const readyForDownloadCount = readyMovieCount + readyTVCount;
 
   // Calculate user requests count - need to include TV episodes for current user
   const userMovieRequests = activeRequests.length;
@@ -131,50 +86,8 @@ const CentralizedStickyHeaders: React.FC<CentralizedStickyHeadersProps> = ({
     }
   }, [refetchUserRequests, refetchEpisodeRequests, fetchTVShowRequests]);
 
-  const handleRefreshPendingApprovals = useCallback(async () => {
-    setIsRefreshingPending(true);
-    try {
-      // Create a minimum duration promise for the animation
-      const minimumDuration = new Promise(resolve => setTimeout(resolve, 750));
-
-      // Refresh both movie and TV show requests
-      const refreshPromise = Promise.all([
-        fetchRequests(),
-        refreshTVShowRequests ? refreshTVShowRequests() : Promise.resolve()
-      ]);
-
-      // Wait for both the refresh and minimum duration
-      await Promise.all([refreshPromise, minimumDuration]);
-    } catch (error) {
-      console.error('Failed to refresh pending approvals:', error);
-    } finally {
-      setIsRefreshingPending(false);
-    }
-  }, [fetchRequests, refreshTVShowRequests]);
-
   return (
     <>
-      <StickyHeader
-        icon={Hourglass}
-        title={getSectionTitle('pending-approvals')}
-        count={pendingRequestCount}
-        isSticky={activeSection === 'pending-approvals'}
-        shouldShow={activeSection === 'pending-approvals'}
-        headerRef={{ current: null }}
-        onRefresh={user?.isAdmin ? handleRefreshPendingApprovals : undefined}
-        isRefreshing={isRefreshingPending}
-        sectionId="pending-approvals"
-      />
-      <StickyHeader
-        icon={Download}
-        title={getSectionTitle('ready-for-download')}
-        count={readyForDownloadCount}
-        isSticky={activeSection === 'ready-for-download'}
-        shouldShow={activeSection === 'ready-for-download'}
-        headerRef={{ current: null }}
-        colorTheme="green"
-        sectionId="ready-for-download"
-      />
       <StickyHeader
         icon={PersonRaisedHand}
         title={getSectionTitle('user-requests')}
@@ -259,7 +172,7 @@ export const RequestPage: React.FC = () => {
   const search = useDesktopSearch();
   const hasSearchResults = isDesktop && search.isActive;
   const searchResultCount = hasSearchResults && search.phase.kind === 'results' ? search.filteredItems.length : null;
-  const { isRecentlyAddedTVShowsEnabled, isRecentlyAddedEnabled, isContinueWatchingEnabled, isRequestStatsEnabled, loading: settingsLoading } = useSettings();
+  const { isRecentlyAddedTVShowsEnabled, isRecentlyAddedEnabled, isContinueWatchingEnabled, isRequestStatsEnabled, isForYouEnabled, loading: settingsLoading } = useSettings();
   const { sectionConfig, loading: sectionConfigLoading, getSectionOrder, isSectionEnabled, getSectionTitle } = useSectionConfig();
 
   // Refs for component refresh methods
@@ -342,22 +255,22 @@ export const RequestPage: React.FC = () => {
             {/* Only show sections if no search results */}
             {!hasSearchResults && (
               <div className="space-y-8">
+                {/* Admin work (approvals, sources, downloads) lives on Requests › Queue; Home just points there. */}
+                <QueueSummaryCard />
                 {/* Render sections in the configured order */}
                 {!settingsLoading && !sectionConfigLoading && sectionConfig &&
-                  getSectionOrder().map((sectionId) => {
+                  shelvesForPage(getSectionOrder(), 'home').map((sectionId) => {
                     // Check if the section should be shown
-                    // Note: Discovery sections (featured-movies, featured-tv, in-theaters, streaming-movies, streaming-tv, for-you)
-                    // live on the Discover page, not the homepage
+                    // Catalog shelves live on Discover; see shared/config/shelfPages.ts.
                     const shouldShow = (() => {
                       switch (sectionId) {
-                        case 'pending-approvals':
-                          return true; // Admin sections always shown
-                        case 'ready-for-download':
-                          return true; // Admin sections always shown
                         case 'user-requests':
                           return true; // User requests always shown
                         case 'continue-watching':
                           return isSectionEnabled('continue-watching') && isContinueWatchingEnabled;
+                        case 'for-you':
+                          // Default to enabled until the backend registers the row; the gate is authoritative once present.
+                          return (sectionConfig?.sectionEnabled?.['for-you'] ?? true) && isForYouEnabled;
                         case 'recently-added-tv':
                           return isSectionEnabled('recently-added-tv') && isRecentlyAddedTVShowsEnabled;
                         case 'recently-added-movies':
@@ -373,12 +286,10 @@ export const RequestPage: React.FC = () => {
 
                     // Render the appropriate component for each section
                     switch (sectionId) {
-                      case 'pending-approvals':
-                        return <PendingApprovals key={sectionId} title={getSectionTitle('pending-approvals')} />;
-                      case 'ready-for-download':
-                        return <ReadyForDownload key={sectionId} title={getSectionTitle('ready-for-download')} />;
                       case 'user-requests':
                         return <UserRequests key={sectionId} title={getSectionTitle('user-requests')} />;
+                      case 'for-you':
+                        return <ForYouShelves key={sectionId} />;
                       case 'continue-watching':
                         return <ContinueWatching key={sectionId} ref={continueWatchingRef} title={getSectionTitle('continue-watching')} />;
                       case 'recently-added-tv':

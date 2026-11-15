@@ -154,7 +154,7 @@ class PlexAvailabilityService {
 
       const query = `
         SELECT r.id, r.tmdb_id, r.title, r.year, r.status, r.user_id, r.content_type,
-               r.season_number, r.episode_number, r.show_id,
+               r.season_number, r.episode_number, r.show_id, r.episode_air_date,
                tv.show_title, tv.first_air_date,
                u.username, u.email
         FROM requests r
@@ -216,7 +216,8 @@ class PlexAvailabilityService {
               this.pool,
               request.tmdb_id,
               request.season_number,
-              request.episode_number
+              request.episode_number,
+              request.episode_air_date
             );
           } else {
             probe = await plexSearchService.getMovieAvailabilityWithRatingKey(request.title, request.year, request.tmdb_id);

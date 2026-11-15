@@ -7,6 +7,7 @@ import type {
   MovieRequest,
   PlexMovieUrlResponse,
   PlexStatusResponse,
+  PlexServerInfoResponse,
   PlexRecentlyWatchedResponse,
   PutioTransferResponse,
   TorrentSearchResponse,
@@ -37,7 +38,7 @@ import type {
   FollowMutationResponse
 } from './apiTypes';
 import type { CrewMember, Season, Episode, TVEpisodeRequest, TVShowRequest, Person } from '../types';
-import type { SettingUpdate } from '../types/settings';
+import type { SettingUpdate, ArrApp, ArrTestResult } from '../types/settings';
 import type { Capabilities, SetupReminderItem } from '../types/capabilities';
 import { movieCoalescer, tvShowCoalescer, seasonCoalescer, searchCoalescer, getAllCoalescerMetrics } from './requestCoalescer';
 import { movieCache, tvShowCache, searchCache, getAllCacheMetrics } from '../services/hierarchicalCache';
@@ -559,6 +560,16 @@ class APIClient {
     });
   }
 
+  /** Admin: approve a pending movie request; Drovie sends it to Radarr. */
+  async approveMovieRequest(id: string): Promise<{ requestId: string; status: 'wanted'; radarrMovieId: number; alreadyInRadarr: boolean }> {
+    this.invalidateCache('/api/movie-requests');
+    return this.request('POST', `/api/movie-requests/${id}/approve`, {
+      body: {},
+      cache: false,
+      retries: 0
+    });
+  }
+
   async updateRequestScreener(id: string, isScreener: boolean): Promise<{ message: string; isScreener: boolean }> {
     this.invalidateCache('/api/movie-requests');
     return this.request<{ message: string; isScreener: boolean }>('PATCH', `/api/movie-requests/${id}/screener`, {
@@ -637,6 +648,10 @@ class APIClient {
 
   async getPlexStatus(): Promise<PlexStatusResponse> {
     return this.request<PlexStatusResponse>('GET', '/api/plex/status');
+  }
+
+  async getPlexServerInfo(): Promise<PlexServerInfoResponse> {
+    return this.request<PlexServerInfoResponse>('GET', '/api/plex/server-info');
   }
 
   async getRecentlyWatched(limit: number = 8): Promise<PlexRecentlyWatchedResponse> {
@@ -814,9 +829,40 @@ class APIClient {
     return result;
   }
 
+  /** Approve pending episode requests: Drovie sends each show's episodes to Sonarr. */
+  async approveEpisodeRequests(requestIds: Array<number | string>): Promise<{
+    shows: Array<{ showTitle: string; tmdbId: number; requestIds: string[]; error?: string; wholeSeasons?: number[] }>;
+  }> {
+    this.invalidateCache('/api/tv-requests');
+    return this.request('POST', '/api/tv-requests/episodes/approve', {
+      body: { requestIds },
+      cache: false,
+      retries: 0
+    });
+  }
+
+  async declineEpisodeRequests(requestIds: Array<number | string>, reason: string): Promise<{ declined: string[] }> {
+    this.invalidateCache('/api/tv-requests');
+    return this.request('POST', '/api/tv-requests/episodes/decline', {
+      body: { requestIds, reason },
+      cache: false,
+      retries: 0
+    });
+  }
+
   async getTVEpisodeRequests(): Promise<TVEpisodeRequest[]> {
     // Don't cache episode requests as we need fresh availability data
     return this.request<TVEpisodeRequest[]>('GET', '/api/tv-requests/episodes', { cache: false });
+  }
+
+  /** The caller's requests that reached Plex since they last opened Requests (non-admin badge). */
+  async getUnseenAvailableCount(): Promise<{ count: number }> {
+    return this.request<{ count: number }>('GET', '/api/movie-requests/unseen-available-count', { cache: false });
+  }
+
+  /** The caller opened their Requests page; clears getUnseenAvailableCount. */
+  async markRequestsSeen(): Promise<{ success: boolean }> {
+    return this.request<{ success: boolean }>('POST', '/api/movie-requests/seen', { cache: false });
   }
 
   async createTVShowRequest(requestData: Partial<CreateTVShowRequestBody>): Promise<TVShowRequest> {
@@ -1028,6 +1074,19 @@ class APIClient {
     return this.request<APIResponse>('POST', '/api/putio/test', { 
       body: data,
       cache: false 
+    });
+  }
+
+  /**
+   * Connects to Radarr or Sonarr and returns its version and the options for
+   * the settings pickers. Unsaved `url` / `apiKey` are tried when given;
+   * otherwise the saved ones.
+   */
+  async testArr(app: ArrApp, data: { url?: string; apiKey?: string } = {}): Promise<ArrTestResult> {
+    return this.request<ArrTestResult>('POST', `/api/arr/${app}/test`, {
+      body: data,
+      cache: false,
+      retries: 0
     });
   }
 

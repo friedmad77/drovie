@@ -7,6 +7,7 @@ and the Plex account that owns that server.
 - [Quick start](#quick-start)
 - [Optional: bundled Jackett](#optional-bundled-jackett)
 - [Optional: NAS storage page](#optional-nas-storage-page)
+- [Radarr and Sonarr](radarr-sonarr.md)
 - [Reverse proxy and HTTPS](reverse-proxy.md)
 - [Upgrading](upgrading.md)
 - [Backups and restore](backups.md)
@@ -49,15 +50,20 @@ and the Plex account that owns that server.
    - **Public address**: the URL people use to open Drovie, used in email and
      push notification links.
    - **Email**: optional. SMTP or Resend, checked with a connection test.
+   - **Downloads**: optional. Choose Radarr and Sonarr (recommended) or put.io
+     (advanced), then connect them on the same cards as Settings › Downloads.
+     Movies and TV can use different clients. See
+     [Radarr and Sonarr](radarr-sonarr.md). Without one, requests are kept but
+     nothing downloads.
    - **Extras**: optional. Plex library sync (on by default) and keys for OMDb
      (Rotten Tomatoes scores), Fanart.tv (logos and backgrounds), Trakt
-     (curated lists), Anthropic (taste summaries), Jackett (release search) and
-     put.io (downloads). Each card says what it adds and where to get a key.
+     (curated lists), Anthropic (taste summaries) and Jackett (release search,
+     which put.io also needs). Each card says what it adds and where to get a key.
      If the [bundled Jackett](#optional-bundled-jackett) is running, its card
      fills in the address and key for you. The NAS storage card needs your
      [media folder mounted](#optional-nas-storage-page) first.
 
-   The address, email and extras steps can be skipped. Each skipped step
+   The address, email, downloads and extras steps can be skipped. Each skipped step
    leaves an orange dot on Settings until you set it up there.
 
    Once you finish, the wizard locks. Anyone else who signs in must have access

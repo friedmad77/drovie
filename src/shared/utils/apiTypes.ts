@@ -93,6 +93,8 @@ export interface MovieRequest {
   requestedBy: string;
   requestedAt: string;
   updatedAt?: string;
+  /** 'radarr' when Radarr downloads it (no release is picked by hand); null for put.io. */
+  acquisitionProvider?: 'putio' | 'radarr' | 'sonarr' | null;
   putioTransferId?: number;
   putioTransferStatus?: string;
   putioTransferProgress?: number;
@@ -115,6 +117,13 @@ export interface MovieRequest {
 // Plex API Types
 export interface PlexMovieUrlResponse {
   url: string;
+}
+
+/** GET /api/plex/server-info: the Plex server this backend talks to. */
+export interface PlexServerInfoResponse {
+  machineIdentifier: string;
+  /** The server's friendly name in Plex; null when Plex didn't report one. */
+  name: string | null;
 }
 
 export interface PlexStatusResponse {
@@ -325,8 +334,12 @@ export interface DownloadingMovieResponse {
   status: string;
   requestedAt: string;
   requesterName: string;
+  /** Which client is downloading it. Absent on servers before PLX-222. */
+  provider?: 'putio' | 'radarr';
+  /** Progress for every provider (the name predates Radarr). */
   putioTransfer: {
-    id: number;
+    /** put.io's transfer id; null for Radarr. */
+    id: number | null;
     status: string;
     progress: number;
     completionProgress: number | null;

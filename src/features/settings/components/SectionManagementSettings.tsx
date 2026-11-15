@@ -3,6 +3,18 @@ import { ToggleLeft, GripVertical, Edit2, Check, X, Settings, List, TrendingUp, 
 import { SettingsSection } from './SettingsSection';
 import { SettingsSectionProps } from '../../../shared/types/settings';
 import { usePendingSave } from '../save/PageSaveContext';
+import { shelfPage, ShelfPage } from '../../../shared/config/shelfPages';
+
+
+/**
+ * Shelves are listed under the page they appear on. The queue shelves (Requests › Queue)
+ * stay in `homepage_section_order` for older clients but aren't listed. Reordering works
+ * on ids, so their saved positions are kept, and a shelf can only move within its page.
+ */
+const SHELF_GROUPS: { page: ShelfPage; label: string; hint: string }[] = [
+  { page: 'home', label: 'Home', hint: 'Your requests, your Plex library and picks for you.' },
+  { page: 'discover', label: 'Discover', hint: 'Trending, in theaters, streaming, people and lists.' },
+];
 
 interface SectionManagementSettingsProps extends SettingsSectionProps {
   formData?: Record<string, string>;
@@ -13,7 +25,6 @@ interface HomepageSection {
   title: string;
   enabled: boolean;
   order: number;
-  pageType?: 'homepage' | 'discover';
 }
 
 export const SectionManagementSettings: React.FC<SectionManagementSettingsProps> = ({
@@ -42,15 +53,14 @@ export const SectionManagementSettings: React.FC<SectionManagementSettingsProps>
 
       if (response.ok) {
         const config = await response.json();
-        const { sectionOrder, sectionTitles, sectionEnabled, pageTypes } = config;
+        const { sectionOrder, sectionTitles, sectionEnabled } = config;
 
         // Create sections from API response
         const sectionList: HomepageSection[] = sectionOrder.map((sectionId: string, index: number) => ({
           id: sectionId,
           title: sectionTitles[sectionId] || sectionId.replace(/-/g, ' ').replace(/\b\w/g, l => l.toUpperCase()),
           enabled: sectionEnabled[sectionId] ?? true,
-          order: index,
-          pageType: pageTypes?.[sectionId] || (sectionId.startsWith('pinned-list-') ? 'discover' : 'homepage')
+          order: index
         }));
 
         setSections(sectionList);
@@ -156,7 +166,8 @@ export const SectionManagementSettings: React.FC<SectionManagementSettingsProps>
   const handleDragEnter = (e: React.DragEvent, targetSectionId: string) => {
     e.preventDefault();
     if (!draggedItem || draggedItem === targetSectionId) return;
-    
+    if (shelfPage(draggedItem) !== shelfPage(targetSectionId)) return;
+
     setDragOverItem(targetSectionId);
   };
 
@@ -179,7 +190,7 @@ export const SectionManagementSettings: React.FC<SectionManagementSettingsProps>
   const handleDrop = (e: React.DragEvent, targetSectionId: string) => {
     e.preventDefault();
     
-    if (!draggedItem || draggedItem === targetSectionId) {
+    if (!draggedItem || draggedItem === targetSectionId || shelfPage(draggedItem) !== shelfPage(targetSectionId)) {
       resetDragState();
       return;
     }
@@ -258,7 +269,7 @@ export const SectionManagementSettings: React.FC<SectionManagementSettingsProps>
       id="section_management"
       title="Section Management"
       icon={<ToggleLeft className="h-6 w-6 text-blue-400" />}
-      description="Drag to reorder, click a title to rename it, and use the switch to show or hide a shelf. Changes apply right away."
+      description="Shelves are grouped by the page they appear on. Drag to reorder within a page, click a title to rename it, and use the switch to show or hide a shelf. Changes apply right away."
       error={error}
       success={success}
       loading={loading || sectionConfigLoading}
@@ -266,9 +277,14 @@ export const SectionManagementSettings: React.FC<SectionManagementSettingsProps>
       <div className="space-y-6">
         {/* Section List */}
         <div className="space-y-3">
-          <h4 className="text-sm font-medium text-white mb-3">All shelves</h4>
-          
-          {sections.map((section) => (
+          {SHELF_GROUPS.map(group => (
+          <div key={group.page} className="space-y-3" data-testid={`shelf-group-${group.page}`}>
+          <div className="mb-3">
+            <h4 className="text-sm font-medium text-white">{group.label}</h4>
+            <p className="text-xs text-gray-400">{group.hint}</p>
+          </div>
+
+          {sections.filter(section => shelfPage(section.id) === group.page).map((section) => (
             <div key={section.id}>
               {/* Drop indicator above */}
               {dragOverItem === section.id && draggedItem !== section.id && (
@@ -338,24 +354,14 @@ export const SectionManagementSettings: React.FC<SectionManagementSettingsProps>
                           <Edit2 className="h-4 w-4" />
                         </button>
                       </div>
-                      <div className="flex items-center space-x-2 mt-0.5">
-                        {/* Page type badge */}
-                        {section.pageType === 'homepage' ? (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-900/40 text-blue-300 border border-blue-700/50">
-                            Homepage
-                          </span>
-                        ) : (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-900/40 text-purple-300 border border-purple-700/50">
-                            Discover
-                          </span>
-                        )}
-                        {/* Pinned list indicator */}
-                        {section.id.startsWith('pinned-list-') && (
+                      {/* Pinned list indicator (the page is shown by the group heading) */}
+                      {section.id.startsWith('pinned-list-') && (
+                        <div className="flex items-center space-x-2 mt-0.5">
                           <span className="text-[10px] px-1.5 py-0.5 rounded bg-plex-orange/20 text-plex-orange border border-plex-orange/50">
                             Pinned collection
                           </span>
-                        )}
-                      </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -390,6 +396,8 @@ export const SectionManagementSettings: React.FC<SectionManagementSettingsProps>
               </div>
               </div>
             </div>
+          ))}
+          </div>
           ))}
         </div>
 

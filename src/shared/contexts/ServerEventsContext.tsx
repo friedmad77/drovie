@@ -31,7 +31,10 @@ export interface RequestChangedEvent {
 export interface TransferProgressEvent {
   requestId: string;
   title: string;
-  transferId: number;
+  /** put.io's transfer id; null for Radarr and Sonarr. */
+  transferId: number | null;
+  /** 'radarr' or 'sonarr' for Arr downloads; absent for put.io. */
+  provider?: 'radarr' | 'sonarr';
   status: string;
   progress: number;
   // Post-download "Finishing" phase progress reported by put.io

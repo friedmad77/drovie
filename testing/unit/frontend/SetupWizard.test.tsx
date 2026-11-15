@@ -3,6 +3,15 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { SetupWizard } from '../../../src/features/setup/components/SetupWizard';
 import { IntegrationsStep } from '../../../src/features/setup/components/IntegrationsStep';
 import { EmailStep } from '../../../src/features/setup/components/EmailStep';
+import { DownloadsStep } from '../../../src/features/setup/components/DownloadsStep';
+
+const settingsApi = vi.hoisted(() => ({
+  getSettings: vi.fn(async () => [] as unknown[]),
+  updateSettings: vi.fn(),
+  testArr: vi.fn(),
+  testPutio: vi.fn(),
+}));
+vi.mock('../../../src/shared/utils/apiClient', () => ({ default: settingsApi }));
 
 /**
  * First-run setup wizard (PLX-212): walks the owner through server, TMDB,
@@ -92,6 +101,7 @@ describe('SetupWizard', () => {
 
     await screen.findByLabelText('SMTP server');
     fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Not now' }));
     await screen.findByText('Plex library sync');
     fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Finish setup' }));
@@ -100,7 +110,7 @@ describe('SetupWizard', () => {
     expect(calls.find(c => c.path === '/server')?.body).toEqual({ machineIdentifier: 'machine-1', uri: 'https://relay.plex.direct:8443' });
     expect(calls.find(c => c.path === '/tmdb')?.body).toEqual({ apiKey: 'abc123' });
     expect(calls.find(c => c.path === '/app-url')?.body).toEqual({ appUrl: 'https://requests.example.com' });
-    expect(calls.filter(c => c.path === '/skip').map(c => c.body)).toEqual([{ step: 'email' }, { step: 'integrations' }]);
+    expect(calls.filter(c => c.path === '/skip').map(c => c.body)).toEqual([{ step: 'email' }, { step: 'downloads' }, { step: 'integrations' }]);
     expect(calls.every(c => c.auth === 'Bearer session-jwt')).toBe(true);
   });
 
@@ -121,10 +131,11 @@ describe('SetupWizard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
     await screen.findByLabelText('SMTP server');
     fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Not now' }));
     await screen.findByText('Plex library sync');
     fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
 
-    expect(await screen.findByText(/Skipped for now: Public address, Email, Extras/)).toBeInTheDocument();
+    expect(await screen.findByText(/Skipped for now: Public address, Email, Downloads, Extras/)).toBeInTheDocument();
     expect(screen.queryByText(/Address:/)).not.toBeInTheDocument();
     expect(calls.some(c => c.path === '/app-url')).toBe(false);
   });
@@ -199,19 +210,20 @@ describe('SetupWizard', () => {
       });
     });
 
-    it('keeps a saved key when its field is left blank, and turns put.io on with the switch', async () => {
-      const saved = { ...integrations, putio: { enabled: false, tokenConfigured: true } };
+    it('keeps a saved key when its field is left blank, and no longer offers put.io', async () => {
+      const saved = { ...integrations, omdb: true };
       const { calls } = renderStep({
         'GET /integrations': () => ({ body: saved }),
-        'POST /integrations': () => ({ body: { ...saved, putio: { enabled: true, tokenConfigured: true } } }),
+        'POST /integrations': () => ({ body: saved }),
       });
 
-      fireEvent.click(await screen.findByLabelText('Use put.io downloads'));
+      expect(await screen.findByLabelText('Use OMDb')).toBeChecked();
+      expect(screen.queryByLabelText('Use put.io downloads')).not.toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
 
       await waitFor(() => expect(calls.some(c => c.method === 'POST')).toBe(true));
       expect(calls.find(c => c.method === 'POST')?.body).toEqual({
-        putioEnabled: true, plexSyncEnabled: true, plexSyncIntervalMinutes: 60,
+        plexSyncEnabled: true, plexSyncIntervalMinutes: 60,
       });
     });
 
@@ -347,6 +359,79 @@ describe('SetupWizard', () => {
       fireEvent.change(await screen.findByLabelText('Minutes between syncs'), { target: { value: '5' } });
 
       expect(screen.getByRole('button', { name: 'Save and continue' })).toBeDisabled();
+    });
+  });
+
+  describe('downloads step', () => {
+    const setting = (key: string, value: string, category = 'download_providers') =>
+      ({ id: 0, key, value, description: null, category, is_sensitive: false });
+    const base = [
+      setting('download_provider_movies', 'none'),
+      setting('download_provider_tv', 'none'),
+      setting('radarr_url', '', 'radarr_config'),
+      setting('radarr_api_key', '', 'radarr_config'),
+      setting('sonarr_url', '', 'sonarr_config'),
+      setting('sonarr_api_key', '', 'sonarr_config'),
+      setting('putio_oauth_token', '', 'putio_config'),
+    ];
+
+    beforeEach(() => {
+      settingsApi.getSettings.mockReset().mockResolvedValue(base);
+      settingsApi.updateSettings.mockReset().mockResolvedValue([]);
+    });
+
+    it('picks Radarr and Sonarr, shows their cards, and saves the choice', async () => {
+      const onDone = vi.fn();
+      render(<DownloadsStep onBack={vi.fn()} onDone={onDone} onSkip={vi.fn()} />);
+
+      const save = await screen.findByRole('button', { name: 'Save and continue' });
+      expect(save).toBeDisabled();
+      fireEvent.click(screen.getByLabelText('Radarr and Sonarr'));
+
+      expect(screen.getByTestId('download-client-radarr')).toBeInTheDocument();
+      expect(screen.getByTestId('download-client-sonarr')).toBeInTheDocument();
+      expect(screen.queryByTestId('download-client-putio')).not.toBeInTheDocument();
+      expect(screen.getByText(/Release rules \(Settings › Downloads\)/)).toBeInTheDocument();
+
+      fireEvent.click(save);
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith('Movies: Radarr, TV: Sonarr'));
+      expect(settingsApi.updateSettings).toHaveBeenCalledWith([
+        { key: 'download_provider_movies', value: 'radarr' },
+        { key: 'download_provider_tv', value: 'sonarr' },
+      ]);
+    });
+
+    it('shows the put.io card and the Jackett reminder for put.io', async () => {
+      render(<DownloadsStep onBack={vi.fn()} onDone={vi.fn()} onSkip={vi.fn()} />);
+
+      fireEvent.click(await screen.findByLabelText('put.io'));
+
+      expect(screen.getByTestId('download-client-putio')).toBeInTheDocument();
+      expect(screen.queryByTestId('download-client-radarr')).not.toBeInTheDocument();
+      expect(screen.getByText(/put.io needs Jackett/)).toBeInTheDocument();
+    });
+
+    it('lets each media type use a different client', async () => {
+      const onDone = vi.fn();
+      render(<DownloadsStep onBack={vi.fn()} onDone={onDone} onSkip={vi.fn()} />);
+
+      fireEvent.click(await screen.findByLabelText('Radarr and Sonarr'));
+      fireEvent.change(screen.getByLabelText('TV'), { target: { value: 'putio' } });
+
+      expect(screen.getByTestId('download-client-radarr')).toBeInTheDocument();
+      expect(screen.queryByTestId('download-client-sonarr')).not.toBeInTheDocument();
+      expect(screen.getByTestId('download-client-putio')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith('Movies: Radarr, TV: put.io'));
+    });
+
+    it('"Not now" saves nothing', async () => {
+      const onSkip = vi.fn();
+      render(<DownloadsStep onBack={vi.fn()} onDone={vi.fn()} onSkip={onSkip} />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Not now' }));
+      expect(onSkip).toHaveBeenCalledTimes(1);
+      expect(settingsApi.updateSettings).not.toHaveBeenCalled();
     });
   });
 

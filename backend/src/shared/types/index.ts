@@ -45,7 +45,7 @@ export interface MovieRequest {
   movie: Movie;
   requestedBy: string;
   requestedAt: Date;
-  status: 'wanted' | 'acquiring' | 'available' | 'rejected';
+  status: 'pending' | 'wanted' | 'acquiring' | 'available' | 'rejected';
   notes?: string;
   rejectionReason?: string | null;
   // Put.io transfer tracking

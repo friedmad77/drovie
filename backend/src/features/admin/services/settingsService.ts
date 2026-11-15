@@ -5,6 +5,81 @@ import { invalidateAppBaseUrl, APP_URL_SETTING_KEY } from './appBaseUrlService';
 
 const logger = createServiceLogger('Settings');
 
+/** Settings stored per Arr app, as `<app>_<suffix>`. */
+export const ARR_SETTING_SUFFIXES = [
+  'url',
+  'api_key',
+  'quality_profile_id',
+  'root_folder',
+  'tags',
+  'minimum_availability',
+  'series_type',
+  'season_folder',
+] as const;
+
+export interface ArrConfig {
+  url: string | null;
+  apiKey: string | null;
+  qualityProfileId: number | null;
+  rootFolder: string | null;
+  /** Tag ids applied to everything Drovie adds. */
+  tags: number[];
+  /** Radarr only: announced, inCinemas or released. */
+  minimumAvailability: string;
+  /** Sonarr only: standard, daily or anime. */
+  seriesType: string;
+  /** Sonarr only. */
+  seasonFolder: boolean;
+  /**
+   * Sonarr only: how anime shows are added. Null profile or folder means
+   * "same as other shows".
+   */
+  anime: { enabled: boolean; qualityProfileId: number | null; rootFolder: string | null };
+}
+
+/** "Download with": what acquires approved requests of each media type. */
+export type MovieDownloadProvider = 'radarr' | 'putio' | 'none';
+export type TvDownloadProvider = 'sonarr' | 'putio' | 'none';
+export type DownloadProvider = MovieDownloadProvider | TvDownloadProvider;
+
+export const DOWNLOAD_PROVIDER_KEYS = {
+  movie: 'download_provider_movies',
+  episode: 'download_provider_tv',
+} as const;
+
+const DOWNLOAD_PROVIDER_CHOICES: Record<'movie' | 'episode', readonly DownloadProvider[]> = {
+  movie: ['radarr', 'putio', 'none'],
+  episode: ['sonarr', 'putio', 'none'],
+};
+
+/** A valid "Download with" value for this media type, or null. */
+export function parseDownloadProvider(contentType: 'movie' | 'episode', raw: string | null | undefined): DownloadProvider | null {
+  const value = raw?.trim().toLowerCase() ?? '';
+  return (DOWNLOAD_PROVIDER_CHOICES[contentType] as readonly string[]).includes(value) ? value as DownloadProvider : null;
+}
+
+type Queryable = { query: (text: string, values?: unknown[]) => Promise<unknown> };
+
+/**
+ * putio_enabled follows "Download with": true when either media type uses
+ * put.io. The put.io poller, capabilities and the setup wizard still read it.
+ */
+async function syncPutioEnabled(db: Queryable): Promise<void> {
+  await db.query(`
+    UPDATE settings
+       SET value = CASE WHEN EXISTS (
+             SELECT 1 FROM settings
+              WHERE key IN ('download_provider_movies', 'download_provider_tv') AND value = 'putio'
+           ) THEN 'true' ELSE 'false' END,
+           updated_at = CURRENT_TIMESTAMP
+     WHERE key = 'putio_enabled'
+       AND EXISTS (SELECT 1 FROM settings WHERE key = 'download_provider_movies')
+  `);
+}
+
+const isDownloadProviderKey = (key: string) =>
+  key === DOWNLOAD_PROVIDER_KEYS.movie || key === DOWNLOAD_PROVIDER_KEYS.episode;
+
 export interface Setting {
   id: number;
   key: string;
@@ -73,6 +148,12 @@ class SettingsService {
 
   async updateSetting(key: string, value: string): Promise<Setting> {
     try {
+      if (isDownloadProviderKey(key)) {
+        const contentType = key === DOWNLOAD_PROVIDER_KEYS.movie ? 'movie' : 'episode';
+        if (!parseDownloadProvider(contentType, value)) {
+          throw new Error(`Invalid value for ${key}: ${value}`);
+        }
+      }
       const result = await pool.query(`
         UPDATE settings 
         SET value = $1, updated_at = CURRENT_TIMESTAMP
@@ -84,13 +165,14 @@ class SettingsService {
         throw new Error(`Setting not found: ${key}`);
       }
 
+      if (isDownloadProviderKey(key)) await syncPutioEnabled(pool);
       if (key === SERVER_NAME_SETTING_KEY) invalidateServerName();
       if (key === APP_URL_SETTING_KEY) invalidateAppBaseUrl();
       return result.rows[0];
     } catch (error) {
       logger.error(`Error updating setting ${key}:`, error);
       // Re-throw the original error if it's our specific "not found" error
-      if (error instanceof Error && error.message.includes('Setting not found:')) {
+      if (error instanceof Error && (error.message.includes('Setting not found:') || error.message.startsWith('Invalid value for'))) {
         throw error;
       }
       throw new Error(`Failed to update setting: ${key}`);
@@ -104,7 +186,16 @@ class SettingsService {
       await client.query('BEGIN');
       
       const updatedSettings: Setting[] = [];
-      
+
+      for (const update of updates) {
+        if (isDownloadProviderKey(update.key)) {
+          const contentType = update.key === DOWNLOAD_PROVIDER_KEYS.movie ? 'movie' : 'episode';
+          if (!parseDownloadProvider(contentType, update.value)) {
+            throw new Error(`Invalid value for ${update.key}: ${update.value}`);
+          }
+        }
+      }
+
       for (const update of updates) {
         const result = await client.query(`
           UPDATE settings 
@@ -118,6 +209,7 @@ class SettingsService {
         }
       }
       
+      if (updates.some(u => isDownloadProviderKey(u.key))) await syncPutioEnabled(client);
       await client.query('COMMIT');
       if (updates.some(u => u.key === SERVER_NAME_SETTING_KEY)) invalidateServerName();
       if (updates.some(u => u.key === APP_URL_SETTING_KEY)) invalidateAppBaseUrl();
@@ -125,6 +217,7 @@ class SettingsService {
     } catch (error) {
       await client.query('ROLLBACK');
       logger.error('Error updating multiple settings:', error);
+      if (error instanceof Error && error.message.startsWith('Invalid value for')) throw error;
       throw new Error('Failed to update settings');
     } finally {
       client.release();
@@ -294,6 +387,63 @@ class SettingsService {
     } catch (error) {
       logger.error('Error checking put.io configuration:', error);
       return false;
+    }
+  }
+
+  // Radarr / Sonarr helper methods
+  /**
+   * The saved connection and defaults for Radarr or Sonarr. Empty strings and
+   * unparseable numbers come back as null, so callers can tell "not chosen"
+   * apart from a real value.
+   */
+  async getArrConfig(app: 'radarr' | 'sonarr'): Promise<ArrConfig> {
+    const keys = ARR_SETTING_SUFFIXES.map(suffix => `${app}_${suffix}`);
+    const rows = await Promise.all(keys.map(key => this.getSetting(key)));
+    const value = (suffix: typeof ARR_SETTING_SUFFIXES[number]): string | null => {
+      const raw = rows[ARR_SETTING_SUFFIXES.indexOf(suffix)]?.value?.trim();
+      return raw ? raw : null;
+    };
+    const profile = Number.parseInt(value('quality_profile_id') ?? '', 10);
+    const anime = app === 'sonarr'
+      ? await Promise.all(['enabled', 'quality_profile_id', 'root_folder'].map(s => this.getSetting(`sonarr_anime_${s}`)))
+      : [];
+    const animeValue = (i: number): string | null => anime[i]?.value?.trim() || null;
+    const animeProfile = Number.parseInt(animeValue(1) ?? '', 10);
+    return {
+      url: value('url'),
+      apiKey: value('api_key'),
+      qualityProfileId: Number.isFinite(profile) ? profile : null,
+      rootFolder: value('root_folder'),
+      tags: (value('tags') ?? '')
+        .split(',')
+        .map(t => Number.parseInt(t.trim(), 10))
+        .filter(n => Number.isFinite(n)),
+      minimumAvailability: value('minimum_availability') ?? 'released',
+      seriesType: value('series_type') ?? 'standard',
+      seasonFolder: value('season_folder') !== 'false',
+      anime: {
+        enabled: app === 'sonarr' && animeValue(0) !== 'false',
+        qualityProfileId: Number.isFinite(animeProfile) ? animeProfile : null,
+        rootFolder: animeValue(2),
+      },
+    };
+  }
+
+  /**
+   * What acquires approved requests of this media type ("Download with").
+   * Falls back to put.io when the setting is missing and put.io is switched
+   * on, which is how every install behaved before the choice existed.
+   */
+  async getDownloadProvider(contentType: 'movie' | 'episode'): Promise<DownloadProvider> {
+    try {
+      const setting = await this.getSetting(DOWNLOAD_PROVIDER_KEYS[contentType]);
+      const parsed = parseDownloadProvider(contentType, setting?.value);
+      if (parsed) return parsed;
+      const putio = await this.getSetting('putio_enabled');
+      return putio?.value === 'true' ? 'putio' : 'none';
+    } catch (error) {
+      logger.error(`Error reading download provider for ${contentType}:`, error);
+      return 'none';
     }
   }
 

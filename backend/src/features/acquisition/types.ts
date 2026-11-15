@@ -1,14 +1,15 @@
 /**
  * The seam between request handling and whatever actually fetches media.
  *
- * Today the only provider is put.io. Radarr (movies) and Sonarr (episodes)
- * arrive next (PLX-219..222) and plug in here, so request routes never talk to
+ * put.io takes a release an admin picked (`AcquisitionProvider` below). Radarr
+ * takes a whole movie once its request is approved (`radarrProvider.ts`,
+ * `movieApproval.ts`); Sonarr follows (PLX-221). Request routes never talk to
  * a download system directly. Each request row records the provider that owns
  * it (`requests.acquisition_provider`), so changing the configured provider
  * later never orphans a request that is already in flight.
  */
 
-export type AcquisitionProviderId = 'putio';
+export type AcquisitionProviderId = 'putio' | 'radarr' | 'sonarr';
 
 /** The two kinds of request row that can be acquired. */
 export type AcquisitionContentType = 'movie' | 'episode';
@@ -56,6 +57,8 @@ export interface StartDownloadResult {
 export interface DeletedRequestRow {
   status?: string | null;
   putio_transfer_id?: number | string | null;
+  acquisition_provider?: string | null;
+  provider_item_id?: string | null;
 }
 
 export interface AcquisitionProvider {
