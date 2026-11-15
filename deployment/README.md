@@ -236,7 +236,7 @@ The application uses Server-Sent Events (SSE) for real-time updates from server 
    - **When incoming requests match**:
      - Field: `URI Path`
      - Operator: `equals`
-     - Value: `/plex/api/sse/events`
+     - Value: `/drovie/api/sse/events` (your base path + `/api/sse/events`; add one rule per base path you serve, e.g. a legacy `/plex/api/sse/events` kept for older app installs)
    - **Then**:
      - **Cache eligibility**: `Bypass cache`
      - **Origin Cache Control**: `ON`
@@ -245,7 +245,7 @@ The application uses Server-Sent Events (SSE) for real-time updates from server 
 
 **Alternative (Page Rules)**: If Cache Rules are unavailable on your plan:
 1. **Rules** → **Page Rules** → **Create Page Rule**
-2. **URL**: `yourdomain.com/plex/api/sse/events*`
+2. **URL**: `yourdomain.com/drovie/api/sse/events*` (one rule per base path)
 3. **Settings**: Cache Level: `Bypass`, Disable Performance
 
 #### 3. Verify Configuration

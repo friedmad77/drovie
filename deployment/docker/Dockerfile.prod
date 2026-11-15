@@ -1,4 +1,4 @@
-# Multi-stage build for production-ready React app with /plex base path
+# Multi-stage build for production-ready React app with /drovie base path
 FROM node:20-alpine AS build
 
 # Set working directory
@@ -32,9 +32,9 @@ RUN node -e "const fs = require('fs'); \
   fs.writeFileSync('public/sw.js', swContent); \
   console.log('Injected build hash into service worker');"
 
-# Build the application under the /plex base path (this image's nginx config
+# Build the application under the /drovie base path (this image's nginx config
 # serves it there). The app itself defaults to '/' when VITE_BASE_PATH is unset.
-ARG VITE_BASE_PATH=/plex/
+ARG VITE_BASE_PATH=/drovie/
 ENV VITE_BASE_PATH=${VITE_BASE_PATH}
 # The maintainer's install shows the iPhone app banner; self-hosted builds don't.
 ARG VITE_IOS_APP_PROMO=true

@@ -4,6 +4,7 @@ import { Input } from '../../../shared/components/ui/Input';
 import { useOAuthCallback } from '../hooks/useOAuthCallback';
 import LoginPosters from './LoginPosters';
 import { appUrl } from '../../../shared/utils/basePath';
+import { LegalLinks } from '../../legal/components/LegalLinks';
 
 // REMOVED: AutoLoginUser interface (security vulnerability)
 
@@ -351,6 +352,8 @@ export const Login: React.FC<LoginProps> = ({ onLogin, onPlexOAuthLogin, onCompl
           </Button>
           </form>
         )}
+
+        <LegalLinks className="pt-2" />
       </div>
     </div>
   );

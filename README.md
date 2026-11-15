@@ -133,8 +133,15 @@ tools/              # Maintenance and dev scripts
 - Testing: [docs/testing/TESTING.md](docs/testing/TESTING.md)
 - Architecture: [docs/architecture/](docs/architecture/)
 
+## Privacy, terms and credits
+- [Privacy Policy](docs/legal/privacy.md)
+- [Terms of Use](docs/legal/terms.md)
+- [Credits and attributions](docs/legal/attributions.md)
+
+A running server shows the same pages, without sign-in, at `/legal/privacy`, `/legal/terms` and `/legal/attributions`. Each Drovie server is run by its own administrator; Lowcontrast doesn't operate or have access to self-hosted servers.
+
 ## Contributing
 Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to set up, test and open a pull request. To report a security problem, follow [SECURITY.md](SECURITY.md) instead of opening an issue.
 
 ## License
-Licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only). If you run a modified version as a network service, the AGPL requires you to offer your users its source code.
+Copyright © Lowcontrast LLC. Licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only). If you run a modified version as a network service, the AGPL requires you to offer your users its source code.

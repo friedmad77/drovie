@@ -9,23 +9,9 @@ import './shared/events/eventDebug';
 import { configureLogger } from './shared/utils/logger';
 import { appUrl } from './shared/utils/basePath';
 
-// Sentry fallback DSN (used if settings not yet loaded or API unavailable)
-const SENTRY_DSN_FALLBACK = 'https://f5c724049af1ab2a6974fc57eb8a44aa@o4510757555208192.ingest.us.sentry.io/4510757561171968';
-
-// Initial Sentry initialization with defaults (will be updated from settings)
-// Note: Initially enabled in production, will be updated from DB settings
-Sentry.init({
-  dsn: SENTRY_DSN_FALLBACK,
-  environment: import.meta.env.MODE,
-  enabled: import.meta.env.PROD,
-  integrations: [
-    Sentry.browserTracingIntegration(),
-    Sentry.replayIntegration(),
-  ],
-  tracesSampleRate: 0.1,
-  replaysSessionSampleRate: 0.1,
-  replaysOnErrorSampleRate: 1.0,
-});
+// Sentry starts only when the server's admin has entered their own web app DSN in
+// Settings › Monitoring. There is deliberately no built-in DSN: a self-hosted server
+// must never report to anyone else's Sentry project (PLX-246, privacy policy).
 
 // Interface for Sentry configuration from API
 interface SentryFrontendConfig {
@@ -43,61 +29,39 @@ async function initializeSentryFromSettings(): Promise<void> {
   try {
     const response = await fetch(appUrl('api/settings/sentry/frontend'));
     if (!response.ok) {
-      console.warn('[Sentry] Could not fetch settings, using defaults');
+      console.warn('[Sentry] Could not fetch settings; not reporting');
       return;
     }
 
     const config: SentryFrontendConfig = await response.json();
 
+    const active = config.enabled && Boolean(config.dsn);
+
     // Update logger configuration
     configureLogger({
-      sentryEnabled: config.enabled,
+      sentryEnabled: active,
       sentryLogLevel: config.logLevel,
     });
 
-    // Re-initialize Sentry based on database settings
-    if (config.enabled) {
-      if (config.dsn) {
-        // Use custom DSN from database
-        Sentry.init({
-          dsn: config.dsn,
-          environment: config.environment,
-          enabled: true,
-          integrations: [
-            Sentry.browserTracingIntegration(),
-            Sentry.replayIntegration(),
-          ],
-          tracesSampleRate: config.tracesSampleRate,
-          replaysSessionSampleRate: config.replaySampleRate,
-          replaysOnErrorSampleRate: config.replayOnErrorRate,
-        });
-        console.log('[Sentry] Configured from database settings with custom DSN');
-      } else {
-        // Use fallback DSN (respecting database enabled setting)
-        Sentry.init({
-          dsn: SENTRY_DSN_FALLBACK,
-          environment: config.environment,
-          enabled: true,
-          integrations: [
-            Sentry.browserTracingIntegration(),
-            Sentry.replayIntegration(),
-          ],
-          tracesSampleRate: config.tracesSampleRate,
-          replaysSessionSampleRate: config.replaySampleRate,
-          replaysOnErrorSampleRate: config.replayOnErrorRate,
-        });
-        console.log('[Sentry] Enabled with fallback DSN (no custom DSN configured)');
-      }
-    } else {
-      // Disable Sentry if disabled in database settings
+    if (active && config.dsn) {
       Sentry.init({
-        dsn: '',
-        enabled: false,
+        dsn: config.dsn,
+        environment: config.environment,
+        enabled: true,
+        integrations: [
+          Sentry.browserTracingIntegration(),
+          Sentry.replayIntegration(),
+        ],
+        tracesSampleRate: config.tracesSampleRate,
+        replaysSessionSampleRate: config.replaySampleRate,
+        replaysOnErrorSampleRate: config.replayOnErrorRate,
       });
-      console.log('[Sentry] Monitoring disabled in settings');
+      console.log('[Sentry] Configured from database settings');
+    } else if (config.enabled) {
+      console.log('[Sentry] Enabled in settings but no web app DSN is set; not reporting');
     }
   } catch (error) {
-    console.warn('[Sentry] Failed to fetch settings, using defaults:', error);
+    console.warn('[Sentry] Failed to fetch settings; not reporting:', error);
   }
 }
 

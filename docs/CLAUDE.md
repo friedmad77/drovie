@@ -10,6 +10,9 @@ Project documentation. Use this as a map to find existing docs — don't duplica
 | [ONBOARDING.md](ONBOARDING.md) | New developer onboarding |
 | [PLX-8-TV-Show-Support-PRD.md](PLX-8-TV-Show-Support-PRD.md) | TV show feature PRD |
 
+## legal/
+Privacy policy, terms and credits (PLX-246). **The web app renders these files** at `/legal/*` (public, no sign-in) via `src/features/legal/`, so they only use the small Markdown subset `LegalMarkdown` supports: `#`–`###`, paragraphs, `- ` lists, `> ` callouts, `**bold**`, `` `code` ``, `[links](url)`. A relative link (`[Privacy Policy](privacy)`) becomes an in-app `/legal/privacy` link. `.dockerignore` re-includes `docs/legal/*.md` for the image builds; keep that line.
+
 ## architecture/
 Design records and migration plans.
 - `architecture-decisions.md` — ADR log

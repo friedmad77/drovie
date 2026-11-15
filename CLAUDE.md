@@ -278,7 +278,7 @@ Fanart.tv provides high-quality clearLogo and background images for movies and T
   - ⚠️ Vite does **not** set `strictPort`, so when 3000 is occupied it silently binds the next free port. **Start the backend before the frontend** — otherwise Vite takes **3001, the backend's port**, and `cd backend && npm run dev` then fails with `EADDRINUSE`.
   - The dev backend accepts *any* localhost port for CORS precisely because of that drift (`backend/src/shared/utils/corsOrigin.ts`). If API calls ever return no data with no visible network error, check the browser's actual port against the backend's allowed origins first — a rejected preflight is silent.
   - ⚠️ Vite binds `host: '::'` (IPv6 wildcard, dual-stack), **not** `0.0.0.0`. macOS resolves `localhost` to `::1` first, so an IPv4-only bind makes http://localhost:3000 connection-refused in the browser while http://127.0.0.1:3000 still works — the server looks dead even though it's running. Anything passing `--host 0.0.0.0` on the CLI overrides the config and reintroduces this.
-  - Use the trailing slash: `/plex/`. A dev-only middleware in `configs/build/vite.config.ts` 301s `/plex` → `/plex/` (nginx does this in production); without it Vite 404s with a "did you mean /plex/" hint.
+  - The app is served at `/` unless `VITE_BASE_PATH` is set (see `deployment/README.md`). Under a sub-path such as `/drovie/`, use the trailing slash: a dev-only middleware in `configs/build/vite.config.ts` 301s `/drovie` → `/drovie/`.
 - **Backend API**: http://localhost:3001 (Express.js dev server)
 - **Database**: localhost:5432 (PostgreSQL in Docker)
 - **Jackett**: http://localhost:9117 (Docker container)
@@ -324,7 +324,7 @@ Fanart.tv provides high-quality clearLogo and background images for movies and T
 ### Scheduler Service Implementation
 - **Service Location**: `backend/src/services/schedulerService.ts` (singleton pattern)
 - **Settings Endpoint**: `PUT /api/settings/scheduler` (specialized endpoint to avoid race conditions)
-- **Database Settings**: `scheduler_enabled` (boolean) and `scheduler_interval_minutes` (number ≥ 5)
+- **Database Settings**: `plex_auto_detection` (boolean) and `plex_detection_interval_minutes` (number ≥ 5), shown in Settings → System → Background jobs. The old `scheduler_enabled`/`scheduler_interval_minutes` keys were never read and were deleted in migration 199
 - **Auto-start**: Scheduler starts automatically on backend startup if enabled
 - **Race Condition Fix**: Frontend uses specialized endpoint that passes settings directly to avoid database timing issues
 - **Status Check**: `GET /api/settings/scheduler/status` shows current state (running, enabled, interval)

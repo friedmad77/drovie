@@ -30,6 +30,8 @@ backend/.env
 README.md
 CLAUDE.md
 *.md
+# ...except the legal pages, which the web app renders at /legal/* (PLX-246)
+!docs/legal/*.md
 
 # IDE files
 .vscode
