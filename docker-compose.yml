@@ -20,7 +20,7 @@
 # library): `cp downloader.env.example downloader.env`, fill it in, set the
 # folder paths under the downloader service, then add `--profile downloader`
 # (or COMPOSE_PROFILES=downloader in .env). In Settings › Download client ›
-# put.io, press "Use a Drovie folder" so new downloads land where it looks.
+# put.io, use Choose folder to pick the same folder as REMOTE in downloader.env.
 #
 # Optional NAS Storage page: uncomment the media mount under the app service.
 #
