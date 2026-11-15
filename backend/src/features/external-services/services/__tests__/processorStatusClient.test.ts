@@ -1,4 +1,4 @@
-import { resolveStatusdUrl, fetchProcessorStatus } from '../processorStatusClient';
+import { resolveStatusdUrl, fetchProcessorStatus, normalizeStatusdUrl } from '../processorStatusClient';
 import { isSnapshotUsable, PutioStatus } from '../../types/processorStatus';
 
 describe('resolveStatusdUrl', () => {
@@ -24,6 +24,30 @@ describe('resolveStatusdUrl', () => {
   it('does NOT consult DOCKER_CONTAINER (unset in prod compose)', () => {
     expect(resolveStatusdUrl({ DOCKER_CONTAINER: 'true' }, () => false))
       .toBe('http://127.0.0.1:9494');
+  });
+});
+
+describe('resolveStatusdUrl with a saved address', () => {
+  it('prefers the saved setting over PUTIO_STATUSD_URL', () => {
+    expect(resolveStatusdUrl({ PUTIO_STATUSD_URL: 'http://env:1' }, () => false, 'http://downloader:9494/'))
+      .toBe('http://downloader:9494');
+  });
+
+  it('ignores a blank or invalid saved value', () => {
+    expect(resolveStatusdUrl({ PUTIO_STATUSD_URL: 'http://env:1' }, () => false, '  ')).toBe('http://env:1');
+    expect(resolveStatusdUrl({}, () => false, 'not a url')).toBe('http://127.0.0.1:9494');
+  });
+});
+
+describe('normalizeStatusdUrl', () => {
+  it('trims and drops trailing slashes', () => {
+    expect(normalizeStatusdUrl(' https://dl.example/status-api// ')).toBe('https://dl.example/status-api');
+  });
+
+  it('refuses non-http schemes and garbage', () => {
+    expect(normalizeStatusdUrl('ftp://x')).toBeNull();
+    expect(normalizeStatusdUrl('downloader:9494x')).toBeNull();
+    expect(normalizeStatusdUrl(undefined)).toBeNull();
   });
 });
 

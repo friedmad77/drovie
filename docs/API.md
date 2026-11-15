@@ -114,6 +114,9 @@ Base path: **`/api/putio`**. All endpoints require Bearer auth and admin.
 |--------|------|------|-------------|---------|
 | POST | `/requests/:requestId/add` | Bearer (admin) | Add a torrent/magnet to Put.io and link it to a movie request (status → `acquiring`). Body: `{ url, torrentTitle? }`. `torrentTitle` is **optional**; when provided it drives screener auto-detection. When omitted, the server falls back to Put.io's resolved transfer name. Either way the request's `isScreener` flag is set/cleared two-way (a no-op when no usable title is available, preserving a manual admin flag). | Web (admin), PlexDrop (url-only) |
 
+| POST | `/folders/browse` | Bearer (admin) | The settings page's folder picker. Body `{ parentId?, oauthToken? }` (`parentId` defaults to 0, the account root; `oauthToken` is one typed but not saved). Returns `{ success: true, folder: { id, name }, path: [{ id, name }], folders: [{ id, name }] }`: the listed folder (name empty for the root), its path from the root (root excluded) and its subfolders sorted by name. **400** `not_configured` / `invalid_folder`; **502** `browse_failed` when put.io refuses. | Web (admin) |
+| POST | `/folders` | Bearer (admin) | Creates a folder. Body `{ name, parentId?, oauthToken? }`. Returns `{ success: true, folder: { id, name } }`. Does not save it as the download folder; the settings form does that. **400** `invalid_name` (empty, over 255 characters or containing `/`), `invalid_folder`, `not_configured`; **502** `create_failed`. | Web (admin) |
+
 PlexDrop currently posts only `{ url }`; the transfer-name fallback means downloads from the native client still auto-flag screeners without a client change. Passing `torrentTitle` makes detection more reliable.
 
 ---
@@ -131,7 +134,16 @@ Base path: **`/api/arr`**. Admin only. Web settings page only; PlexDrop does not
 
 ### GET /api/processor/status
 
-Admin only. Cached snapshot of the put.io processor (`putio-statusd`).
+Admin only. Cached snapshot of Drovie Downloader's status service
+(`putio-statusd`, formerly "the put.io processor").
+
+The address is resolved on every poll, in this order: the `processor_status_url`
+setting (Settings › Download client › put.io › Drovie Downloader status
+address), then the `PUTIO_STATUSD_URL` environment variable, then the old
+guess for a Downloader on the same machine (`http://host.docker.internal:9494`
+inside a container, `http://127.0.0.1:9494` outside). The self-host
+`docker-compose.yml` sets `PUTIO_STATUSD_URL=http://downloader:9494` for its
+`downloader` profile. Blank or non-http(s) values are skipped.
 
 Always returns 200. An unreachable daemon is a missing view, not an error —
 branch on `reachable`, and never treat `reachable: false` as a download problem.
@@ -145,6 +157,19 @@ branch on `reachable`, and never treat `reachable: false` as a download problem.
 
 `status` mirrors `STATUS_API.md` schema 1. Fields are added upstream without a
 schema bump, so treat unknown fields as ignorable.
+
+### POST /api/processor/test
+
+Admin only. One live request against a status address, for the Test button.
+Body: `{ url? }`: the address the admin typed but hasn't saved; omitted or
+blank tests the address Drovie would use now. Answers 200 either way:
+
+- reachable: `{ reachable: true, url, state, schedule, last_run, message }`
+- unreachable: `{ reachable: false, url, reason, message }`, `reason` as in
+  `unreachableReason` above, `message` written for the admin.
+
+**400** `{ reachable: false, reason: "invalid_url", message }` when `url` is
+not an http(s) URL.
 
 ---
 
@@ -696,6 +721,10 @@ Poster/backdrop URLs returned by the API may be:
 ---
 
 ## Changelog / versioning
+
+- **2026-11-15** — **Breaking for the web client only: put.io folder picker (PLX-268).** `POST /api/putio/drovie-folder` is removed (only the web settings page called it) and replaced by `POST /api/putio/folders/browse` and `POST /api/putio/folders`.
+
+- **2026-11-15** — **Additive: Drovie Downloader address and folder (PLX-238).** New setting `processor_status_url` (category `putio_config`) wins over `PUTIO_STATUSD_URL`; new admin routes `POST /api/processor/test` and `POST /api/putio/drovie-folder`. `GET /api/processor/status` is unchanged.
 
 - **2026-11-14** — **Additive: `GET /api/version` (PLX-224).** Public; version, commit, `apiVersion: 1` and a `features` list to gate on. Also additive: `'downloads'` in `GET /api/capabilities/reminders` and `POST /api/setup/skip` (setup wizard Downloads step, PLX-257).
 

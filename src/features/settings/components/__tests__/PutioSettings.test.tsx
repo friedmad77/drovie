@@ -4,9 +4,14 @@ import userEvent from '@testing-library/user-event';
 import type { Setting } from '../../../../shared/types/settings';
 
 const testPutio = vi.fn();
+const browsePutioFolders = vi.fn();
 vi.mock('../../../../shared/utils/apiClient', () => ({
   __esModule: true,
-  default: { testPutio: (...args: unknown[]) => testPutio(...args) },
+  default: {
+    testPutio: (...args: unknown[]) => testPutio(...args),
+    browsePutioFolders: (...args: unknown[]) => browsePutioFolders(...args),
+    createPutioFolder: vi.fn(),
+  },
 }));
 
 import { PutioSettings } from '../PutioSettings';
@@ -17,6 +22,8 @@ const setting = (key: string, value: string, isSensitive = false) =>
 
 beforeEach(() => {
   testPutio.mockReset();
+  testPutio.mockResolvedValue({ success: true });
+  browsePutioFolders.mockReset();
 });
 
 describe('PutioSettings card', () => {
@@ -73,5 +80,35 @@ describe('PutioSettings card', () => {
     );
     expect(screen.queryByDisplayValue('true')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'put.io' })).toBeInTheDocument();
+  });
+
+  it('shows the download folder as a picker, not an id field', () => {
+    render(
+      <PutioSettings
+        settings={[setting('putio_oauth_token', ''), setting('putio_download_folder', '0'), setting('processor_status_url', '')]}
+        onSettingChange={vi.fn()}
+        usedFor="movies"
+      />,
+    );
+    expect(screen.getByTestId('putio-folder-current')).toHaveTextContent('put.io');
+    expect(screen.getByRole('button', { name: 'Choose folder' })).toBeDisabled();
+    expect(screen.queryByDisplayValue('0')).not.toBeInTheDocument();
+    // The Downloader's settings live on their own card.
+    expect(screen.queryByText(/status address/i)).not.toBeInTheDocument();
+  });
+
+  it('lets the picker browse with a token typed but not saved', async () => {
+    browsePutioFolders.mockResolvedValue({ success: true, folder: { id: 0, name: '' }, path: [], folders: [] });
+    render(
+      <PutioSettings
+        settings={[setting('putio_oauth_token', 'saved'), setting('putio_download_folder', '0')]}
+        formData={{ putio_oauth_token: 'typed' }}
+        onSettingChange={vi.fn()}
+        usedFor="movies"
+      />,
+    );
+    testPutio.mockResolvedValue({ success: true });
+    await userEvent.click(screen.getByRole('button', { name: 'Choose folder' }));
+    await waitFor(() => expect(browsePutioFolders).toHaveBeenCalledWith(0, 'typed'));
   });
 });

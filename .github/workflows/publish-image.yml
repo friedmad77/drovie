@@ -3,14 +3,25 @@ name: Publish image
 # Builds the single app image (root Dockerfile) for linux/amd64 and linux/arm64
 # and publishes it to GHCR as ghcr.io/<owner>/drovie (PLX-214).
 #
+# Each platform builds natively on its own runner (ubuntu-24.04 for amd64,
+# ubuntu-24.04-arm for arm64), with no QEMU. Emulated arm64 builds crashed now
+# and then with "Illegal instruction" in npm ci and took ~15 minutes (PLX-262).
+# When publishing, each runner pushes its image by digest and the merge job
+# stitches the two digests into one multi-arch manifest carrying the tags.
+# A failed build step is retried once before the job fails.
+#
 # Publishing happens only in the public repository (named "drovie"). Anywhere
 # else, including the private development repo and pull requests, the same
-# multi-arch build runs without pushing, so an arm64 breakage shows up before
-# a release does.
+# per-platform builds run without pushing, so an arm64 breakage shows up
+# before a release does.
 #
 # Tags:
 #   push to main  → edge, sha-<short>
 #   tag vX.Y.Z    → X.Y.Z, X.Y, latest (latest only for non-prerelease tags)
+#
+# Cost: ARM standard runners are free in public repos. In a private repo they
+# draw on the plan's included Actions minutes, at a slightly lower per-minute
+# rate than x64.
 
 on:
   push:
@@ -27,26 +38,32 @@ concurrency:
   group: publish-image-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  PUBLISH: ${{ github.event.repository.name == 'drovie' && github.event_name != 'pull_request' }}
+
 jobs:
-  image:
-    name: Multi-arch image
+  build:
+    name: Image (${{ matrix.arch }})
     # Outside the public repo, pushes to main skip this: PR runs already cover
-    # the build, and each emulated arm64 build costs ~15 runner minutes.
+    # the build.
     if: github.event.repository.name == 'drovie' || github.event_name != 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     permissions:
       contents: read
       packages: write
-    env:
-      PUBLISH: ${{ github.event.repository.name == 'drovie' && github.event_name != 'pull_request' }}
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -63,7 +80,106 @@ jobs:
         id: name
         run: echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/drovie" >> "$GITHUB_OUTPUT"
 
-      - name: Tags and labels
+      # The merge job applies the tags. Here the metadata only supplies the
+      # APP_VERSION build-arg and the OCI labels.
+      - name: Labels and version
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.name.outputs.image }}
+          tags: |
+            type=edge,branch=main
+            type=semver,pattern={{version}}
+          labels: |
+            org.opencontainers.image.title=Drovie
+            org.opencontainers.image.description=Self-hosted movie and TV requests for Plex
+            org.opencontainers.image.licenses=AGPL-3.0-only
+
+      - name: Build (and push by digest when publishing)
+        id: build
+        continue-on-error: true
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          platforms: linux/${{ matrix.arch }}
+          labels: ${{ steps.meta.outputs.labels }}
+          outputs: ${{ env.PUBLISH == 'true' && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', steps.name.outputs.image) || 'type=cacheonly' }}
+          build-args: |
+            APP_VERSION=${{ steps.meta.outputs.version }}
+            GIT_SHA=${{ github.sha }}
+          cache-from: type=gha,scope=image-${{ matrix.arch }}
+          cache-to: type=gha,scope=image-${{ matrix.arch }},mode=max
+
+      # Same inputs as above. Runs only if the first attempt failed; a second
+      # failure fails the job.
+      - name: Retry build once
+        id: retry
+        if: steps.build.outcome == 'failure'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          platforms: linux/${{ matrix.arch }}
+          labels: ${{ steps.meta.outputs.labels }}
+          outputs: ${{ env.PUBLISH == 'true' && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', steps.name.outputs.image) || 'type=cacheonly' }}
+          build-args: |
+            APP_VERSION=${{ steps.meta.outputs.version }}
+            GIT_SHA=${{ github.sha }}
+          cache-from: type=gha,scope=image-${{ matrix.arch }}
+          cache-to: type=gha,scope=image-${{ matrix.arch }},mode=max
+
+      - name: Export digest
+        if: env.PUBLISH == 'true'
+        env:
+          DIGEST: ${{ steps.retry.outputs.digest || steps.build.outputs.digest }}
+        run: |
+          test -n "$DIGEST" || { echo "::error::No image digest from the build"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/digests"
+          touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
+
+      - name: Upload digest
+        if: env.PUBLISH == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: digest-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  merge:
+    name: Multi-arch manifest
+    needs: build
+    if: github.event.repository.name == 'drovie' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Download digests
+        uses: actions/download-artifact@v4
+        with:
+          path: ${{ runner.temp }}/digests
+          pattern: digest-*
+          merge-multiple: true
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image name
+        id: name
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/drovie" >> "$GITHUB_OUTPUT"
+
+      - name: Tags
         id: meta
         uses: docker/metadata-action@v5
         with:
@@ -75,38 +191,33 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
           flavor: |
             latest=auto
-          labels: |
-            org.opencontainers.image.title=Drovie
-            org.opencontainers.image.description=Self-hosted movie and TV requests for Plex
-            org.opencontainers.image.licenses=AGPL-3.0-only
 
-      - name: Build (and push when publishing)
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: ${{ env.PUBLISH == 'true' }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          build-args: |
-            APP_VERSION=${{ steps.meta.outputs.version }}
-            GIT_SHA=${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+      - name: Create and push manifest
+        working-directory: ${{ runner.temp }}/digests
+        env:
+          IMAGE: ${{ steps.name.outputs.image }}
+        run: |
+          count=$(find . -maxdepth 1 -type f | wc -l)
+          test "$count" -eq 2 || { echo "::error::Expected 2 platform digests, found $count"; exit 1; }
+          # shellcheck disable=SC2046
+          docker buildx imagetools create \
+            $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
+            $(printf "$IMAGE@sha256:%s " *)
+
+      - name: Inspect
+        env:
+          REF: ${{ steps.name.outputs.image }}:${{ steps.meta.outputs.version }}
+        run: docker buildx imagetools inspect "$REF"
 
       - name: Summary
-        if: always()
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
         run: |
           {
             echo "## 📦 Multi-arch image"
             echo ""
-            echo "Platforms: linux/amd64, linux/arm64"
+            echo "Platforms: linux/amd64 (ubuntu-24.04), linux/arm64 (ubuntu-24.04-arm), built natively"
             echo ""
-            if [ "$PUBLISH" = "true" ]; then
-              echo "Published:"
-              echo '${{ steps.meta.outputs.tags }}' | sed 's/^/- `/; s/$/`/'
-            else
-              echo "Build only (publishing runs in the public drovie repo, outside pull requests)."
-            fi
+            echo "Published:"
+            printf '%s\n' "$TAGS" | sed 's/^/- `/; s/$/`/'
           } >> "$GITHUB_STEP_SUMMARY"

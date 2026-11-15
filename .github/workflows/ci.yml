@@ -477,7 +477,8 @@ jobs:
         id: smoke_compose
         run: |
           set -euo pipefail
-          image=$(sed -n 's/^ *image: \(ghcr\.io\/[^:]*\):.*/\1/p' docker-compose.yml)
+          # The app image only: the optional downloader profile has its own.
+          image=$(sed -n 's/^ *image: \(ghcr\.io\/[^:]*\/drovie\):.*/\1/p' docker-compose.yml)
           docker tag plex-request-app:ci "$image:ci"
           if docker compose config -q 2>/dev/null; then
             echo "❌ compose config passed without POSTGRES_PASSWORD"; exit 1

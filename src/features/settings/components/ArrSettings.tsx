@@ -5,6 +5,10 @@ import { ArrApp, ArrTestResult, Setting } from '../../../shared/types/settings';
 import { DownloadClientCard, ClientConnection } from './DownloadClientCard';
 
 const APP_NAMES: Record<ArrApp, string> = { radarr: 'Radarr', sonarr: 'Sonarr' };
+const APP_LINKS: Record<ArrApp, { href: string; label: string }> = {
+  radarr: { href: 'https://radarr.video', label: 'Get Radarr' },
+  sonarr: { href: 'https://sonarr.tv', label: 'Get Sonarr' },
+};
 
 const SUMMARIES: Record<ArrApp, string> = {
   radarr: 'Downloads movies. Drovie adds each approved movie to Radarr, which finds and downloads a release.',
@@ -130,6 +134,7 @@ export const ArrServerSettings: React.FC<ArrServerSettingsProps> = ({ app, setti
       id={app}
       name={name}
       summary={SUMMARIES[app]}
+      link={APP_LINKS[app]}
       usedFor={usedFor}
       connection={cardConnection}
       onTest={handleTest}

@@ -20,12 +20,33 @@ type EnvLike = Record<string, string | undefined>;
  */
 export function resolveStatusdUrl(
   env: EnvLike = process.env,
-  fileExists: (p: string) => boolean = existsSync
+  fileExists: (p: string) => boolean = existsSync,
+  saved?: string | null
 ): string {
-  const explicit = env.PUTIO_STATUSD_URL?.trim();
+  // Order: the saved setting (processor_status_url), then the environment,
+  // then the guess. A saved value wins over env, as for every setting.
+  const fromSetting = normalizeStatusdUrl(saved);
+  if (fromSetting) return fromSetting;
+  const explicit = normalizeStatusdUrl(env.PUTIO_STATUSD_URL);
   if (explicit) return explicit;
   const host = fileExists('/.dockerenv') ? 'host.docker.internal' : '127.0.0.1';
   return `http://${host}:${DEFAULT_PORT}`;
+}
+
+/**
+ * Trim, drop trailing slashes (callers append `/status`), and refuse anything
+ * that isn't an http(s) URL. Returns null for blank or invalid input.
+ */
+export function normalizeStatusdUrl(raw: string | null | undefined): string | null {
+  const value = raw?.trim();
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    return value.replace(/\/+$/, '');
+  } catch {
+    return null;
+  }
 }
 
 function classify(error: unknown): ProcessorFetchResult {

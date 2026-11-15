@@ -16,6 +16,12 @@
 # address and API key; add your indexers on Jackett's own page at
 # http://<this-host>:9117.
 #
+# Optional Drovie Downloader (copies finished put.io downloads into your
+# library): `cp downloader.env.example downloader.env`, fill it in, set the
+# folder paths under the downloader service, then add `--profile downloader`
+# (or COMPOSE_PROFILES=downloader in .env). In Settings › Download client ›
+# put.io, press "Use a Drovie folder" so new downloads land where it looks.
+#
 # Optional NAS Storage page: uncomment the media mount under the app service.
 #
 # This file is for self-hosters. The maintainer's own deployment does not use
@@ -57,6 +63,10 @@ services:
       SONARR_API_KEY: ${SONARR_API_KEY:-}
       # Where the optional Jackett's page is published, for the wizard's link.
       JACKETT_UI_PORT: ${JACKETT_PORT:-9117}
+      # Drovie Downloader's status service. The default reaches the optional
+      # downloader service below; point it elsewhere for a Downloader on
+      # another machine. The address in Settings › put.io wins over this.
+      PUTIO_STATUSD_URL: ${PUTIO_STATUSD_URL:-http://downloader:9494}
     volumes:
       # Read-only view of the optional Jackett's config, so the wizard can pick
       # up its API key. Empty (and harmless) when Jackett isn't running.
@@ -98,6 +108,38 @@ services:
     volumes:
       - jackett-config:/config
 
+  downloader:
+    profiles: [downloader]
+    image: ghcr.io/friedmad77/drovie-downloader:${DOWNLOADER_VERSION:-latest}
+    container_name: drovie-downloader
+    restart: unless-stopped
+    # Its own settings file: put.io token, TMDB key, Plex token and so on.
+    # See downloader.env.example.
+    env_file:
+      - path: downloader.env
+        required: false
+    environment:
+      # Tells Drovie to check Plex as soon as a file lands. Set
+      # DROVIE_WEBHOOK_KEY in downloader.env to Drovie's webhook key.
+      DROVIE_WEBHOOK_URL: ${DROVIE_WEBHOOK_URL:-http://app:3001/api/webhooks/plex-check}
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-UTC}
+    extra_hosts:
+      # Lets PLEX_URL=http://host.docker.internal:32400 reach a Plex on this
+      # machine.
+      - "host.docker.internal:host-gateway"
+    # The status service on 9494 is reachable by Drovie on the compose
+    # network and is not published: it has no login of its own.
+    volumes:
+      - downloader-config:/config
+      # Set these to your folders. Plex must see the same Movies and TV
+      # folders. The downloads folder is scratch space for files in flight.
+      - ${DOWNLOADER_DOWNLOADS_DIR:-./downloads}:/downloads
+      - ${MEDIA_MOVIES_DIR:-./media/Movies}:/media/Movies
+      - ${MEDIA_TV_DIR:-./media/TV}:/media/TV
+
 volumes:
   db-data:
   jackett-config:
+  downloader-config:

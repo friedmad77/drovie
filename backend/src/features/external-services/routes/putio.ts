@@ -76,6 +76,81 @@ const testPutio = async (req: Request, res: Response) => {
 router.get('/test', testPutio);
 router.post('/test', testPutio);
 
+/** A token the admin typed but hasn't saved; the masked placeholder means "the saved one". */
+const typedToken = (body: unknown): string | undefined => {
+  const raw = (body as { oauthToken?: unknown } | undefined)?.oauthToken;
+  const typed = typeof raw === 'string' ? raw.trim() : '';
+  return typed && typed !== MASKED_VALUE ? typed : undefined;
+};
+
+const folderIdFrom = (value: unknown): number | null => {
+  if (value === undefined || value === null || value === '') return 0;
+  const id = Number(value);
+  return Number.isInteger(id) && id >= 0 ? id : null;
+};
+
+/**
+ * POST /api/putio/folders/browse  { parentId?, oauthToken? }
+ *
+ * The settings page's folder picker. Lists the folders inside `parentId`
+ * (0, the default, is the account root) with that folder's name and its
+ * path from the root. POST rather than GET so a token typed into the form
+ * but not yet saved can be used, the same as Test connection.
+ */
+router.post('/folders/browse', async (req: Request, res: Response) => {
+  const parentId = folderIdFrom(req.body?.parentId);
+  if (parentId === null) {
+    return res.status(400).json({ success: false, error: 'invalid_folder', message: 'That is not a put.io folder id.' });
+  }
+  const token = typedToken(req.body);
+  try {
+    if (!token && !(await putioService.isConfigured())) {
+      return res.status(400).json({ success: false, error: 'not_configured', message: 'Add your put.io OAuth token first.' });
+    }
+    const listing = await putioService.listFolders(parentId, token);
+    res.json({ success: true, ...listing });
+  } catch (error) {
+    logger.error('put.io folder listing error:', error);
+    res.status(502).json({
+      success: false,
+      error: 'browse_failed',
+      message: error instanceof Error ? error.message : 'Could not list your put.io folders.'
+    });
+  }
+});
+
+/**
+ * POST /api/putio/folders  { name, parentId?, oauthToken? }
+ *
+ * Creates a folder for the picker and returns it. Saving it as the
+ * download folder is left to the settings form, like any other field.
+ */
+router.post('/folders', async (req: Request, res: Response) => {
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  const parentId = folderIdFrom(req.body?.parentId);
+  if (!name || name.length > 255 || name.includes('/')) {
+    return res.status(400).json({ success: false, error: 'invalid_name', message: 'Give the folder a name without slashes.' });
+  }
+  if (parentId === null) {
+    return res.status(400).json({ success: false, error: 'invalid_folder', message: 'That is not a put.io folder id.' });
+  }
+  const token = typedToken(req.body);
+  try {
+    if (!token && !(await putioService.isConfigured())) {
+      return res.status(400).json({ success: false, error: 'not_configured', message: 'Add your put.io OAuth token first.' });
+    }
+    const folder = await putioService.createFolder(name, parentId, token);
+    res.json({ success: true, folder: { id: folder.id, name: folder.name } });
+  } catch (error) {
+    logger.error('put.io create folder error:', error);
+    res.status(502).json({
+      success: false,
+      error: 'create_failed',
+      message: error instanceof Error ? error.message : 'Could not create the folder on put.io.'
+    });
+  }
+});
+
 // Get put.io configuration status
 router.get('/status', async (_req, res) => {
   try {

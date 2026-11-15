@@ -4,6 +4,8 @@ import { SettingsSection } from './SettingsSection';
 import { Setting } from '../../../shared/types/settings';
 import { ArrServerSettings } from './ArrSettings';
 import { PutioSettings } from './PutioSettings';
+import { isDownloaderSetting } from '../utils/drovieDownloader';
+import { DrovieDownloaderSettings } from './DrovieDownloaderSettings';
 import { DownloadProviders, usedForLabel } from '../utils/downloadProviders';
 
 interface DownloadClientsSettingsProps {
@@ -18,7 +20,7 @@ interface DownloadClientsSettingsProps {
 }
 
 /**
- * Radarr, Sonarr and put.io as three cards of the same design. Which one
+ * Radarr, Sonarr, put.io and Drovie Downloader as cards of the same design. Which one
  * handles movies and which handles TV is chosen under "Download with"
  * above; each card says what it is used for.
  */
@@ -30,7 +32,10 @@ export const DownloadClientsSettings: React.FC<DownloadClientsSettingsProps> = (
   error,
   success,
   providers,
-}) => (
+}) => {
+  const putioUsedFor = usedForLabel(providers?.movies === 'putio', providers?.tv === 'putio');
+  const putioSettings = settings.filter(s => s.category === 'putio_config');
+  return (
   <SettingsSection
     id="download-clients"
     title="Download clients"
@@ -58,14 +63,22 @@ export const DownloadClientsSettings: React.FC<DownloadClientsSettingsProps> = (
         usedFor={usedForLabel(false, providers?.tv === 'sonarr')}
       />
       <PutioSettings
-        settings={settings.filter(s => s.category === 'putio_config')}
+        settings={putioSettings.filter(s => !isDownloaderSetting(s.key))}
         formData={formData}
         onSettingChange={onSettingChange}
         loading={loading}
-        usedFor={usedForLabel(providers?.movies === 'putio', providers?.tv === 'putio')}
+        usedFor={putioUsedFor}
+      />
+      <DrovieDownloaderSettings
+        settings={putioSettings.filter(s => isDownloaderSetting(s.key))}
+        formData={formData}
+        onSettingChange={onSettingChange}
+        loading={loading}
+        usedFor={putioUsedFor}
       />
     </div>
   </SettingsSection>
-);
+  );
+};
 
 DownloadClientsSettings.displayName = 'DownloadClientsSettings';

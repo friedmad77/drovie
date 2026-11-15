@@ -20,7 +20,6 @@ import { DatabaseSettings } from './DatabaseSettings';
 import { DownloadClientsSettings } from './DownloadClientsSettings';
 import { DownloadProviderSettings } from './DownloadProviderSettings';
 import { DownloadProviders, readDownloadProviders } from '../utils/downloadProviders';
-import { ProcessorStatusPanel } from './ProcessorStatusPanel';
 import { PutioOnly } from './PutioOnly';
 import { NotificationEventsSettings } from './NotificationEventsSettings';
 import { PushNotificationSettings } from './PushNotificationSettings';
@@ -164,7 +163,6 @@ export const SettingsSectionRenderer: React.FC<SettingsSectionRendererProps> = (
             formData={formData}
             providers={readDownloadProviders(settings, formData)}
           />
-          <ProcessorStatusPanel />
         </div>
       );
 
