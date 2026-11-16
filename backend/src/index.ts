@@ -59,6 +59,7 @@ import pushRoutes from './features/external-services/routes/push';
 import notificationsRoutes from './features/notifications/routes/notifications';
 import userPreferencesRoutes from './features/authentication/routes/user-preferences';
 import personalizationRoutes from './features/personalization/routes';
+import plexWatchHistoryRefreshJob from './features/personalization/services/plexWatchHistoryRefreshJob';
 import listsRoutes from './features/external-services/routes/lists';
 import auditRoutes from './features/admin/routes/audit';
 import webhookRoutes from './features/webhooks/routes/webhook';
@@ -453,6 +454,10 @@ if (process.env.NODE_ENV !== 'test') {
   // Timed health checks for the admin Home card and Status page (PLX-295).
   // First run is 30s after boot, so it never delays startup.
   healthCheckService.start();
+
+  // Nightly re-scan of each user's Plex watch history into taste signals
+  // (PLX-342). First pass 15 minutes after boot, then daily.
+  plexWatchHistoryRefreshJob.start();
 
   // Initialize and start the Plex availability service (before scheduler, which depends on it)
   try {

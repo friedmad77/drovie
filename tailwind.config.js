@@ -84,6 +84,24 @@ export default {
           '0%': { transform: 'scale(1.05)' },
           '100%': { transform: 'scale(1.18)' },
         },
+        // "Sharpen your picks" thank-you banner (PLX-337)
+        'celebrate-in': {
+          '0%': { opacity: '0', transform: 'translateY(14px) scale(0.97)' },
+          '100%': { opacity: '1', transform: 'translateY(0) scale(1)' },
+        },
+        'celebrate-sweep': {
+          '0%': { transform: 'translateX(0)' },
+          '100%': { transform: 'translateX(450%)' },
+        },
+        'check-pop': {
+          '0%': { opacity: '0', transform: 'scale(0.3)' },
+          '60%': { opacity: '1', transform: 'scale(1.18)' },
+          '100%': { transform: 'scale(1)' },
+        },
+        'celebrate-poster': {
+          '0%': { opacity: '0', translate: '0 18px' },
+          '100%': { opacity: '1', translate: '0 0' },
+        },
         'thumb-wiggle': {
           '0%, 100%': { transform: 'rotate(0deg) scale(1)' },
           '20%': { transform: 'rotate(-18deg) scale(1.15)' },
@@ -103,6 +121,10 @@ export default {
         'shimmer': 'shimmer 2s infinite',
         'kenburns': 'kenburns 18s ease-out forwards',
         'thumb-wiggle': 'thumb-wiggle 0.55s ease-in-out',
+        'celebrate-in': 'celebrate-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both',
+        'celebrate-sweep': 'celebrate-sweep 1.1s ease-out 0.25s both',
+        'check-pop': 'check-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) 0.1s both',
+        'celebrate-poster': 'celebrate-poster 0.45s cubic-bezier(0.22, 1, 0.36, 1) both',
       },
       zIndex: {
         'card-badge': '5',

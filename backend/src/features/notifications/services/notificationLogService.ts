@@ -67,6 +67,29 @@ function rowToInbox(row: {
   };
 }
 
+// Id fields clients decode as integers. iOS decodes the inbox as one list, so a
+// single row with `"request_id": "1098"` empties the whole inbox there (PLX-346):
+// the TV-episode available path passed `request.id.toString()` for weeks. This is
+// the only writer of inbox rows, so ids are normalized here rather than trusted
+// from every caller.
+const NUMERIC_ID_KEYS = ['request_id', 'media_id'] as const;
+
+export function normalizeInboxData(data: Record<string, unknown> | undefined): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...(data ?? {}) };
+  for (const key of NUMERIC_ID_KEYS) {
+    const value = out[key];
+    if (value === undefined || value === null || typeof value === 'number') continue;
+    const n = typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value.trim()) : NaN;
+    if (Number.isSafeInteger(n)) {
+      out[key] = n;
+    } else {
+      // Not an id a client can use; drop it rather than ship a row that breaks decoding.
+      delete out[key];
+    }
+  }
+  return out;
+}
+
 async function insertOne(args: RecordArgs): Promise<InboxNotificationRow | null> {
   try {
     const result = await pool.query(
@@ -75,7 +98,7 @@ async function insertOne(args: RecordArgs): Promise<InboxNotificationRow | null>
        RETURNING id, type, title, message, data, read,
                  (read_at AT TIME ZONE 'UTC') AS read_at,
                  (created_at AT TIME ZONE 'UTC') AS created_at`,
-      [args.userId, args.type, args.title, args.body, JSON.stringify(args.data ?? {})]
+      [args.userId, args.type, args.title, args.body, JSON.stringify(normalizeInboxData(args.data))]
     );
     if (result.rows.length === 0) return null;
     const row = rowToInbox(result.rows[0]);
@@ -94,7 +117,7 @@ export async function record(args: RecordArgs): Promise<InboxNotificationRow | n
 
 export async function recordForAdmins(args: RecordForAdminsArgs): Promise<number> {
   try {
-    const params: unknown[] = [args.type, args.title, args.body, JSON.stringify(args.data ?? {})];
+    const params: unknown[] = [args.type, args.title, args.body, JSON.stringify(normalizeInboxData(args.data))];
     let adminFilter = 'is_admin = true';
     if (args.excludeUserId !== undefined) {
       params.push(args.excludeUserId);

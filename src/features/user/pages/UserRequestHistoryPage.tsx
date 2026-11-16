@@ -14,6 +14,9 @@ import { BottomDrawer } from '../../../shared/components/ui/BottomDrawer';
 import { useUI } from '../../../shared/contexts/UIContext';
 import { REQUEST_STATUS_LABELS, requestStatusLabel } from '../../../shared/utils/requestStatusLabels';
 import { EmptyState } from '../../../shared/components/ui/EmptyState';
+import { ReadyBadge } from '../../../shared/components/ui/ReadyBadge';
+import { useEpisodeRequests } from '../../tv-shows/hooks/useEpisodeRequests';
+import { movieReadySources, showReadySources, type ReadySources } from '../../../shared/utils/readySources';
 
 // Status badge helper functions
 const getStatusIcon = (status: string) => {
@@ -117,6 +120,8 @@ type UnifiedRequest = {
   notes?: string;
   archivedAt?: Date | null;
   availableAt?: Date | null;
+  /** Set when wanted and a source is found: the card shows the Ready pill (PLX-345). */
+  readySources?: ReadySources | null;
   // TV show specific fields
   requestedSeasons?: number[] | 'all';
   requestedEpisodes?: { [seasonNumber: number]: number[] };
@@ -203,6 +208,8 @@ export const UserRequestHistoryContent: React.FC<{ inDrawer?: boolean }> = ({ in
   const { user } = useAuth();
   const { requests: movieRequests, loading: moviesLoading } = useUserRequests();
   const { requests: tvShowRequests, loading: tvShowsLoading } = useUserTVShowRequests();
+  // Show-level rows carry no source count; their episodes do.
+  const { episodeRequests } = useEpisodeRequests();
   const { navigateToMovie, navigateToTVShow } = useDetailsNavigation();
   const { isMobile, isTablet } = useViewportDetection();
   const { modals: { closeRequestHistoryDrawer }, state: { modals } } = useUI();
@@ -265,6 +272,7 @@ export const UserRequestHistoryContent: React.FC<{ inDrawer?: boolean }> = ({ in
       notes: req.notes,
       archivedAt: req.archivedAt,
       availableAt: req.availableAt,
+      readySources: movieReadySources(req),
       movie: req.movie,
     }));
 
@@ -285,11 +293,12 @@ export const UserRequestHistoryContent: React.FC<{ inDrawer?: boolean }> = ({ in
       availableAt: req.availableAt,
       requestedSeasons: req.requestedSeasons,
       requestedEpisodes: req.requestedEpisodes,
+      readySources: showReadySources(req.status, req.tvshow.id, episodeRequests, user?.username),
       tvShow: req.tvshow,
     }));
 
     return [...movieUnified, ...tvShowUnified];
-  }, [movieRequests, tvShowRequests]);
+  }, [movieRequests, tvShowRequests, episodeRequests, user?.username]);
 
   // Filter and sort requests (default sort: newest first)
   const filteredAndSortedRequests = useMemo(() => {
@@ -768,10 +777,14 @@ export const UserRequestHistoryContent: React.FC<{ inDrawer?: boolean }> = ({ in
 
                   {/* Status badge - Responsive sizing */}
                   <div className="absolute top-1 sm:top-2 right-1 sm:right-2 z-10">
-                    <div className={`flex items-center px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs font-medium ${getStatusColor(request.status)}`}>
-                      {getStatusIcon(request.status)}
-                      <span className="ml-1 hidden sm:inline">{getStatusText(request.status)}</span>
-                    </div>
+                    {request.readySources ? (
+                      <ReadyBadge count={request.readySources.count} healthScore={request.readySources.healthScore} />
+                    ) : (
+                      <div className={`flex items-center px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs font-medium ${getStatusColor(request.status)}`}>
+                        {getStatusIcon(request.status)}
+                        <span className="ml-1 hidden sm:inline">{getStatusText(request.status)}</span>
+                      </div>
+                    )}
                   </div>
 
                   {/* Archived badge - Responsive sizing */}
@@ -987,10 +1000,14 @@ export const UserRequestHistoryContent: React.FC<{ inDrawer?: boolean }> = ({ in
                     {/* Request Status */}
                     <td className="px-1.5 sm:px-4 py-2 sm:py-3">
                       <div className="flex flex-col space-y-0.5 sm:space-y-1">
-                        <div className={`flex items-center px-1 sm:px-2 py-0.5 sm:py-1 rounded text-[10px] sm:text-xs font-medium ${getStatusColor(request.status)} w-fit`}>
-                          <span className="text-[10px] sm:text-xs">{getStatusIcon(request.status)}</span>
-                          <span className="ml-0.5 sm:ml-1 whitespace-nowrap text-[10px] sm:text-xs">{getStatusText(request.status)}</span>
-                        </div>
+                        {request.readySources ? (
+                          <ReadyBadge className="w-fit" count={request.readySources.count} healthScore={request.readySources.healthScore} />
+                        ) : (
+                          <div className={`flex items-center px-1 sm:px-2 py-0.5 sm:py-1 rounded text-[10px] sm:text-xs font-medium ${getStatusColor(request.status)} w-fit`}>
+                            <span className="text-[10px] sm:text-xs">{getStatusIcon(request.status)}</span>
+                            <span className="ml-0.5 sm:ml-1 whitespace-nowrap text-[10px] sm:text-xs">{getStatusText(request.status)}</span>
+                          </div>
+                        )}
                         {request.archivedAt && (
                           <span className="text-[9px] sm:text-xs text-gray-500">(Archived)</span>
                         )}

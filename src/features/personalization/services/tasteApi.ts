@@ -11,6 +11,7 @@ import type {
   SurveyStatus,
   TasteProfileResponse,
   AdminTasteProfileResponse,
+  RateQueueResponse,
 } from '../types';
 
 export async function postTasteSignals(signals: TasteSignal[]): Promise<{ accepted: number }> {
@@ -54,6 +55,16 @@ export async function getForYouShelves(
   const params = new URLSearchParams({ limit: String(limit) });
   if (options.force) params.set('refresh', '1');
   return apiClient.get<ForYouResponse>(`/api/discover/for-you?${params.toString()}`);
+}
+
+/**
+ * Watched-but-unrated titles for the "Sharpen your picks" shelf. `skip` holds
+ * `${mediaType}:${tmdbId}` keys the user has passed on (kept client-side).
+ */
+export async function getRateQueue(limit = 12, skip: string[] = []): Promise<RateQueueResponse> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (skip.length > 0) params.set('skip', skip.join(','));
+  return apiClient.get<RateQueueResponse>(`/api/taste/rate-queue?${params.toString()}`, { cache: false });
 }
 
 export async function getSurveyPair(): Promise<SurveyNextResponse> {

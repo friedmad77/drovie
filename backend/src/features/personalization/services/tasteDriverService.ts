@@ -48,16 +48,23 @@ class TasteDriverService {
    * user's taste. Only the genre line carried information a viewer could act on.
    */
   build(vector: TasteVector): string | null {
-    if (!vector.personalizationEnabled || vector.totalSignals === 0) return null;
+    const labels = this.topGenreLabels(vector);
+    if (labels.length === 0) return null;
+    return `These picks lean ${this.joinList(labels)}.`;
+  }
 
-    // Unmapped ids are dropped rather than rendered as "Genre 123" — this is
-    // prose, not a debug label.
-    const labels = topGenreIds(vector, 3)
+  /**
+   * The user's top genres as display labels, strongest first — the chips on
+   * the web For You taste hero (PLX-337). Same merge and filtering as
+   * `build`, so the chips and the sentence can never disagree. Empty when
+   * personalization is off or there are no signals yet.
+   */
+  topGenreLabels(vector: TasteVector, n = 3): string[] {
+    if (!vector.personalizationEnabled || vector.totalSignals === 0) return [];
+    // Unmapped ids are dropped rather than rendered as "Genre 123".
+    return topGenreIds(vector, n)
       .map(id => TMDB_GENRES[id])
       .filter((label): label is string => Boolean(label));
-    if (labels.length === 0) return null;
-
-    return `These picks lean ${this.joinList(labels)}.`;
   }
 
   private joinList(labels: string[]): string {

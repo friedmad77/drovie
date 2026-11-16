@@ -8,6 +8,12 @@
 //
 // Marked one-shot via `user_taste_preferences.watch_history_warmed_at`.
 // Concurrent calls are de-duped via an in-process inflight set.
+//
+// PLX-342: the one-shot left everything watched after the first warm-up
+// invisible to personalization. `refresh` re-runs the same scan without the
+// stamp, plus anything viewed on the server in the last few days, and is
+// called nightly by plexWatchHistoryRefreshJob. Live scrobbles arrive
+// through plexScrobbleSignalService.
 
 import { pool } from '../../../shared/database/db';
 import { createServiceLogger } from '../../../utils/logger';
@@ -23,6 +29,10 @@ const WARMUP_MOVIE_LIMIT = 200;
 // 5 simultaneous /library/metadata fetches keeps the PMS happy and bounds
 // total wall-clock to (limit/concurrency) × per-call latency.
 const WARMUP_FETCH_CONCURRENCY = 5;
+// Nightly refresh also scans titles viewed by anyone on the server this
+// recently (`plex_movies.last_viewed_at`, set by the scrobble webhook), so a
+// long-synced film watched yesterday is not missed by the synced_at cap.
+export const REFRESH_RECENT_VIEW_DAYS = 7;
 
 interface PlexMovieRow {
   tmdb_id: number;
@@ -47,6 +57,27 @@ class PlexHistoryWarmupService {
     this.inflight.add(userId);
     try {
       await this.runWarmup(userId);
+    } finally {
+      this.inflight.delete(userId);
+    }
+  }
+
+  /**
+   * Nightly re-scan (PLX-342). Ignores the one-shot stamp, never sets it,
+   * and on a repeat watch moves the signal's occurred_at forward. Returns
+   * the number of signals written or refreshed.
+   */
+  async refresh(userId: number): Promise<number> {
+    if (this.inflight.has(userId)) return 0;
+    this.inflight.add(userId);
+    try {
+      const plexToken = await this.getUserPlexToken(userId);
+      if (!plexToken) return 0;
+      const movies = await this.getCandidateMovies({ includeRecentlyViewed: true });
+      if (movies.length === 0) return 0;
+      const signals = await this.fetchAndDeriveSignals(movies, plexToken);
+      if (signals.length === 0) return 0;
+      return await this.insertSignals(userId, signals, { refreshOccurredAt: true });
     } finally {
       this.inflight.delete(userId);
     }
@@ -113,16 +144,28 @@ class PlexHistoryWarmupService {
     return result.rows[0]?.plex_token ?? null;
   }
 
-  private async getCandidateMovies(): Promise<PlexMovieRow[]> {
+  private async getCandidateMovies(
+    { includeRecentlyViewed = false }: { includeRecentlyViewed?: boolean } = {},
+  ): Promise<PlexMovieRow[]> {
+    const recent = includeRecentlyViewed
+      ? `UNION
+         SELECT tmdb_id, plex_rating_key
+         FROM plex_movies
+         WHERE tmdb_id IS NOT NULL
+           AND plex_rating_key IS NOT NULL
+           AND is_active = true
+           AND last_viewed_at > NOW() - make_interval(days => $2)`
+      : '';
     const result = await pool.query(
-      `SELECT tmdb_id, plex_rating_key
-       FROM plex_movies
-       WHERE tmdb_id IS NOT NULL
-         AND plex_rating_key IS NOT NULL
-         AND is_active = true
-       ORDER BY synced_at DESC
-       LIMIT $1`,
-      [WARMUP_MOVIE_LIMIT]
+      `(SELECT tmdb_id, plex_rating_key
+        FROM plex_movies
+        WHERE tmdb_id IS NOT NULL
+          AND plex_rating_key IS NOT NULL
+          AND is_active = true
+        ORDER BY synced_at DESC
+        LIMIT $1)
+       ${recent}`,
+      includeRecentlyViewed ? [WARMUP_MOVIE_LIMIT, REFRESH_RECENT_VIEW_DAYS] : [WARMUP_MOVIE_LIMIT]
     );
     return result.rows as PlexMovieRow[];
   }
@@ -164,7 +207,11 @@ class PlexHistoryWarmupService {
     return out;
   }
 
-  private async insertSignals(userId: number, signals: DerivedSignal[]): Promise<void> {
+  private async insertSignals(
+    userId: number,
+    signals: DerivedSignal[],
+    { refreshOccurredAt = false }: { refreshOccurredAt?: boolean } = {},
+  ): Promise<number> {
     // Single multi-row INSERT mirrors tasteSignalService.writeBatch but uses
     // ON CONFLICT DO NOTHING (warmup is opportunistic — never overwrite a
     // signal the user has already provided explicitly).
@@ -179,13 +226,22 @@ class PlexHistoryWarmupService {
       p += 4;
     }
 
-    await pool.query(
+    // A refresh moves a rewatch's occurred_at forward (never back), so
+    // recency-ordered readers like the rate queue see it as recent. The
+    // conflict target is the primary key; weight and kind stay as they were.
+    const onConflict = refreshOccurredAt
+      ? `ON CONFLICT (user_id, tmdb_id, media_type, kind, source) DO UPDATE
+           SET occurred_at = GREATEST(taste_signals.occurred_at, EXCLUDED.occurred_at)
+           WHERE EXCLUDED.occurred_at > taste_signals.occurred_at`
+      : 'ON CONFLICT DO NOTHING';
+    const result = await pool.query(
       `INSERT INTO taste_signals
          (user_id, tmdb_id, media_type, kind, source, weight, occurred_at)
        VALUES ${valueClauses.join(', ')}
-       ON CONFLICT DO NOTHING`,
+       ${onConflict}`,
       params,
     );
+    return result.rowCount ?? 0;
   }
 
   private async stampWarmedAt(userId: number): Promise<void> {

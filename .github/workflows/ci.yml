@@ -3,10 +3,11 @@ name: CI/CD Pipeline
 on:
   push:
     branches: [main]
-    # Skip the whole pipeline when a push touches ONLY docs. The filter starts
-    # a run if ANY changed file is still included after the last matching pattern, so a mixed
-    # code+docs push still runs. docs/legal/** is re-included: those files are compiled into the
-    # web app's legal pages. MUST equal DOCS_FILTER in tools/ci/docs-only.mjs (a unit test checks).
+    # Skip the whole pipeline when a push touches ONLY docs or the drovie.app
+    # site. The filter starts a run if ANY changed file is still included after the last matching
+    # pattern, so a mixed push still runs. docs/legal/** is re-included (the credits are compiled
+    # into the web app), then the site's own files are dropped again: Cloudflare Pages deploys
+    # drovie.app itself (PLX-335). MUST equal DEPLOY_FILTER in tools/ci/docs-only.mjs (a unit test checks).
     # Push only: a pull_request always starts, so required status checks never wait on a run that
     # never began; docs-only PRs skip their gates inside the run instead (prior-pass.docs_only).
     paths:
@@ -17,6 +18,10 @@ on:
       - '!.claude/**'
       - '!LICENSE'
       - 'docs/legal/**'
+      - '!site/**'
+      - '!public/app/**'
+      - '!docs/legal/privacy.md'
+      - '!docs/legal/terms.md'
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -49,6 +54,7 @@ jobs:
       tree: ${{ steps.tree.outputs.tree }}
       verified: ${{ steps.prior.outputs.verified }}
       docs_only: ${{ steps.docs.outputs.docs_only }}
+      site_only: ${{ steps.docs.outputs.site_only }}
 
     steps:
       - name: Checkout code
@@ -416,13 +422,14 @@ jobs:
     timeout-minutes: 35
     # Needs only prior-pass (seconds, for docs_only), not the unit tests: it starts
     # alongside them. It was the slowest PR job and gated nothing but Record Pass,
-    # so waiting on the tests only added ~2.5 min to every PR. Skipped on docs-only PRs.
+    # so waiting on the tests only added ~2.5 min to every PR. Skipped on docs-only PRs, and on
+    # drovie.app site-only PRs, which never reach an image (PLX-335).
     # PR-only: on push to main the deploy job's own candidate-build-then-promote
     # is the real Dockerfile gate (and builds on the prod runner), so this would
     # just double-build. On PRs the deploy doesn't run, so this is the sole
     # pre-merge signal that the production Dockerfiles still build.
     needs: prior-pass
-    if: github.event_name == 'pull_request' && needs.prior-pass.outputs.docs_only != 'true'
+    if: github.event_name == 'pull_request' && needs.prior-pass.outputs.docs_only != 'true' && needs.prior-pass.outputs.site_only != 'true'
 
     steps:
       - name: Checkout code

@@ -17,8 +17,9 @@
  * `traktService` (list items, `testConnection`, `searchLists`,
  * `getPopularLists`), `movies/routes/discovery.ts` and
  * `tv-shows/routes/tvDetails.ts`. None sent a User-Agent, and only the
- * list-items path had 429 handling. `backend/src/CLAUDE.md` flagged building
- * this client with "the first cluster of Trakt 429s" as the trigger; a
+ * list-items path had 429 handling. The backend guide (Trakt rules now in
+ * `backend/src/shared/trakt/CLAUDE.md`) flagged building this client with
+ * "the first cluster of Trakt 429s" as the trigger; a
  * sustained cluster of edge 403s is the same argument.
  *
  * Four guarantees, all covered by `__tests__/traktClient.test.ts`:

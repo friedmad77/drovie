@@ -260,6 +260,7 @@ const MovieCard: React.FC<MovieCardProps> = ({
         
         <PlexAvailabilityBadge
           variant="earmark"
+          isWatched={!!watchStatus.isWatched}
           isAvailableOnPlex={!!enrichedMovie.isAvailableOnPlex}
           isManualOverride={enrichedMovie.isManualOverride}
         />

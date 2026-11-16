@@ -211,6 +211,7 @@ export const TVShowCard: React.FC<TVShowCardProps> = ({
           {/* On Plex earmark badge */}
           <PlexAvailabilityBadge
             variant="earmark"
+            isWatched={!!watchStatus.isFullyWatched}
             availability={showAvailability}
             isAvailableOnPlex={!!enrichedTVShow.isAvailableOnPlex}
             isManualOverride={!!enrichedTVShow.isManualOverride}

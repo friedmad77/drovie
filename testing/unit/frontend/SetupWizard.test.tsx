@@ -194,6 +194,37 @@ describe('SetupWizard', () => {
       expect(screen.getByRole('button', { name: 'Save and continue' })).toBeDisabled();
     });
 
+    it('turns the Plex webhook on and shows the URL to paste into Plex once (PLX-343)', async () => {
+      const url = 'https://drovie.example/api/webhooks/plex-event?api_key=secret';
+      const { calls, onDone } = renderStep({
+        'GET /integrations': () => ({ body: integrations }),
+        'GET /plex-webhook': () => ({ body: { enabled: false, keyConfigured: false } }),
+        'POST /plex-webhook': () => ({ body: { enabled: true, keyConfigured: true, url } }),
+        'POST /integrations': () => ({ body: integrations }),
+      });
+
+      expect(await screen.findByText(/Needs Plex Pass/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Turn on and show the URL' }));
+
+      expect(await screen.findByLabelText('Plex webhook URL')).toHaveTextContent(url);
+      expect(calls.find(c => c.path === '/plex-webhook' && c.method === 'POST')?.body)
+        .toEqual({ fallbackAppUrl: window.location.origin });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith(['Plex webhook']));
+    });
+
+    it('shows the server\'s reason when the webhook cannot be turned on', async () => {
+      renderStep({
+        'GET /integrations': () => ({ body: integrations }),
+        'GET /plex-webhook': () => ({ body: { enabled: false, keyConfigured: false } }),
+        'POST /plex-webhook': () => ({ status: 400, body: { error: 'Set Drovie\'s address first' } }),
+      });
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Turn on and show the URL' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('Set Drovie\'s address first');
+    });
+
     it('sends only the ticked integrations and the sync schedule', async () => {
       const { calls, onDone } = renderStep({
         'GET /integrations': () => ({ body: integrations }),

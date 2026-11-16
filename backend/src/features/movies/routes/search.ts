@@ -625,7 +625,7 @@ router.get('/person/popular', requireAuthToBypassPopularPeopleCache, async (req,
     // Must be handleExternalAPIError, not a bare 500: getQualityPopularPeople
     // rethrows the underlying TMDB rejection when every page in the window
     // fails, and a 429 answered with 500 strips the Retry-After header that
-    // PlexDrop reads to back off (backend/src/CLAUDE.md, TMDB rule 6).
+    // PlexDrop reads to back off (backend/src/shared/tmdb/CLAUDE.md, TMDB rule 6).
     return handleExternalAPIError(error, res, 'TMDB', logger);
   }
 });

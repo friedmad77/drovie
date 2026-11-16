@@ -1,7 +1,5 @@
 # Terms of Use
 
-> **Draft for review.** This text is not legal advice. Lowcontrast should have it reviewed before publishing.
-
 **Effective date:** November 14, 2026
 
 These terms apply to Drovie, which is made by Lowcontrast LLC ("Lowcontrast", "we", "us"). By using Drovie you agree to them. Drovie includes the self-hosted Drovie server and web app, and the Drovie for Plex app for iOS, iPadOS and tvOS.

@@ -61,6 +61,11 @@ export interface ForYouResponse {
   sections: PersonalizedSection[];
   /** One-line "why am I seeing these?" rendered inline in the profile bar. */
   tasteDriver?: string | null;
+  /**
+   * Top genres as display labels, strongest first (at most 3). Drives the
+   * genre chips on the web For You taste hero. Empty with no signals.
+   */
+  tasteGenres?: string[];
   promptSurvey: boolean;
   generatedAt: string;
 }
@@ -92,6 +97,23 @@ export interface SurveyNextResponse {
 
 export interface SurveyStatus {
   lastPairSeenAt: string | null;
+}
+
+// ============================================================================
+// Rate queue — the "Sharpen your picks" shelf (PLX-337)
+// ============================================================================
+
+/** A title the user watched on Plex but hasn't rated. */
+export interface RateQueueItem {
+  tmdbId: number;
+  mediaType: 'movie' | 'tv';
+  title: string;
+  year: number | null;
+  posterPath: string | null;
+}
+
+export interface RateQueueResponse {
+  items: RateQueueItem[];
 }
 
 // ============================================================================

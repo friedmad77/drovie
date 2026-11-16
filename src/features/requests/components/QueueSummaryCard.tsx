@@ -29,7 +29,9 @@ export const QueueSummaryCard: React.FC = () => {
     >
       <div className="min-w-0">
         <div className="text-sm font-semibold text-white">Requests need you</div>
-        <div className="text-sm text-gray-400 truncate">{parts.join(' · ')}</div>
+        <div className="text-sm truncate text-shimmer" data-testid="queue-summary-items">
+          {parts.join(' · ')}
+        </div>
       </div>
       <span className="flex items-center gap-1 text-sm font-medium text-plex-orange shrink-0">
         Open queue <ChevronRight className="h-4 w-4" />

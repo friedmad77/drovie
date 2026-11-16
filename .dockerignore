@@ -33,7 +33,7 @@ push-relay
 README.md
 CLAUDE.md
 *.md
-# ...except the legal pages, which the web app renders at /legal/* (PLX-246)
+# ...except the legal pages: the web app renders the credits at /legal/attributions (PLX-246, PLX-335)
 !docs/legal/*.md
 
 # IDE files

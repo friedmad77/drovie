@@ -30,7 +30,8 @@ export interface TMDBCacheItem {
   overview?: string;
   poster_path?: string;
   backdrop_path?: string;
-  release_date?: string;
+  /** A string from a fresh TMDB fetch, a Date when read back from `tmdb_cache` (a `date` column). */
+  release_date?: string | Date;
   vote_average?: number;
   vote_count?: number;
   popularity?: number;

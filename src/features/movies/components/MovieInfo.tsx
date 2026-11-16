@@ -631,7 +631,7 @@ export const MovieInfo: React.FC<MovieInfoProps> = ({
         </div>
       )}
 
-      {/* Show Submit Request when movie is not available and not requested */}
+      {/* Show the + Request button when movie is not available and not requested */}
       {!isAvailable && !isRequestedByAnyone && onSubmitRequest && (
         <div className="lg:hidden flex justify-center mb-4">
           <Button
@@ -642,7 +642,7 @@ export const MovieInfo: React.FC<MovieInfoProps> = ({
             {isSubmitting ? (
               <Loader2 className="h-4 w-4 mr-2 animate-spin" />
             ) : null}
-            {isSubmitting ? 'Submitting...' : 'Submit Request'}
+            {isSubmitting ? 'Submitting...' : '+ Request'}
           </Button>
         </div>
       )}
@@ -705,7 +705,7 @@ export const MovieInfo: React.FC<MovieInfoProps> = ({
           {heroActive && !isAvailable && !isRequestedByAnyone && onSubmitRequest && (
             <Button onClick={onSubmitRequest} disabled={isSubmitting} className="hidden lg:inline-flex px-5">
               {isSubmitting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
-              {isSubmitting ? 'Submitting...' : 'Submit Request'}
+              {isSubmitting ? 'Submitting...' : '+ Request'}
             </Button>
           )}
           {heroActive && !isAvailable && isRequestedByAnyone && !userRequest && enrichedMovie?.id && (
@@ -812,7 +812,7 @@ export const MovieInfo: React.FC<MovieInfoProps> = ({
         </div>
       )}
 
-      {/* Show Submit Request when movie is not available and not requested */}
+      {/* Show the + Request button when movie is not available and not requested */}
       {!heroActive && !isAvailable && !isRequestedByAnyone && onSubmitRequest && (
         <div className={`hidden lg:block ${heroActive ? 'mt-1' : 'mt-4'}`}>
           <Button
@@ -823,7 +823,7 @@ export const MovieInfo: React.FC<MovieInfoProps> = ({
             {isSubmitting ? (
               <Loader2 className="h-4 w-4 mr-2 animate-spin" />
             ) : null}
-            {isSubmitting ? 'Submitting...' : 'Submit Request'}
+            {isSubmitting ? 'Submitting...' : '+ Request'}
           </Button>
         </div>
       )}

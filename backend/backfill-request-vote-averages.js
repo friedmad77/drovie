@@ -83,8 +83,8 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * fail identically and the loop should stop rather than burn the whole list.
  */
 async function fetchMovieFromTMDB(tmdbId, apiKey) {
-  // Key kept out of any log/error string — see the api_key redaction rule in
-  // backend/src/CLAUDE.md.
+  // Key kept out of any log/error string — see the api_key redaction rule (TMDB rule 2)
+  // in backend/src/shared/tmdb/CLAUDE.md.
   const url = `https://api.themoviedb.org/3/movie/${tmdbId}?api_key=${apiKey}`;
   const response = await fetch(url);
 
@@ -124,7 +124,7 @@ async function bulkUpdateFromCache() {
   // Deliberately ignores tmdb_cache.expires_at: even a stale cached rating is
   // strictly better than the frozen pre-release 0 being repaired, and step 2
   // re-queries anything the cache can't improve. Do not copy this omission into
-  // request-path code — see the tmdb_cache trap in backend/src/CLAUDE.md.
+  // request-path code — see the tmdb_cache trap in backend/src/features/movies/CLAUDE.md.
   const MATCH = `
       c.tmdb_id = r.tmdb_id
       AND c.media_type = 'movie'

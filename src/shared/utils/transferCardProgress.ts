@@ -10,7 +10,7 @@
  * putio-plex-processor's work STARTS — the file is still in put.io's cloud and
  * has to be pulled to local disk (rclone), copied to the media share, and
  * indexed by Plex. Since the availability flip was delayed to wait for that
- * (see backend/src/CLAUDE.md), the card sat at a green checkmark and a
+ * (see backend/src/features/external-services/CLAUDE.md), the card sat at a green checkmark and a
  * "Downloaded" badge for up to 30 minutes while the file did not yet exist on
  * the server. The stage caption added alongside it explained the wait but the
  * ring itself still lied.

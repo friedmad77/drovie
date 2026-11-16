@@ -426,6 +426,7 @@ export const TVShowDetailsPage: React.FC = () => {
               titleRef={titleRef}
               onPlayTrailer={() => setShowTrailerModal(true)}
               backgroundSquareRef={backgroundSquareRef}
+              user={user}
               onPersonClick={handlePersonClick}
               onPersonSearch={handlePersonSearch}
               seasons={enrichedSeasons.length > 0 ? enrichedSeasons : enhancedTVShow.seasons}

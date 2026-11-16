@@ -145,7 +145,7 @@ router.get('/events', authenticateSSE, (req: AuthenticatedRequest, res: Response
   // by ordinary client disconnect (tab close, reload, navigation). Those are not
   // faults: `logStreamError` drops them to DEBUG so they stop reaching Sentry, and
   // keeps ERROR for the genuinely unexpected — which is what you need visible when
-  // SSE actually breaks (see the Cloudflare/HTTP-3 fragility in backend/src/CLAUDE.md).
+  // SSE actually breaks (see the Cloudflare/HTTP-3 fragility in backend/src/shared/services/CLAUDE.md).
   req.on('error', (error) => {
     clearInterval(heartbeatInterval);
     sseManager.removeClient(clientId);

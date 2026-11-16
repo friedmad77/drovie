@@ -12,12 +12,17 @@
 //
 // Marked one-shot via `user_taste_preferences.tv_watch_history_warmed_at`.
 // Concurrent calls are de-duped via an in-process inflight set.
+//
+// PLX-342: `refresh` is the nightly re-scan (see plexHistoryWarmupService).
+// It also checks, for every show with an episode viewed on the server in the
+// last few days, that most recently viewed episode rather than the pilot.
 
 import { pool } from '../../../shared/database/db';
 import { createServiceLogger } from '../../../utils/logger';
 import plexSearchService from '../../plex/services/plexSearchService';
 import { MediaType } from '../types';
 import { deriveSignal, DerivedSignal } from './plexWatchSignal';
+import { REFRESH_RECENT_VIEW_DAYS } from './plexHistoryWarmupService';
 
 const logger = createServiceLogger('Personalization-TvWarmup');
 
@@ -44,6 +49,34 @@ class PlexTvHistoryWarmupService {
     this.inflight.add(userId);
     try {
       await this.runWarmup(userId);
+    } finally {
+      this.inflight.delete(userId);
+    }
+  }
+
+  /** Nightly re-scan (PLX-342); see plexHistoryWarmupService.refresh. */
+  async refresh(userId: number): Promise<number> {
+    if (this.inflight.has(userId)) return 0;
+    this.inflight.add(userId);
+    try {
+      const plexToken = await this.getUserPlexToken(userId);
+      if (!plexToken) return 0;
+      const candidates = [
+        ...(await this.getCandidates()),
+        ...(await this.getRecentlyViewedCandidates()),
+      ];
+      if (candidates.length === 0) return 0;
+      const signals = await this.fetchAndDeriveSignals(candidates, plexToken);
+      // Several sampled episodes of one show collapse onto one show signal;
+      // keep the latest so occurred_at reflects the newest watch.
+      const byShow = new Map<number, DerivedSignal>();
+      for (const s of signals) {
+        if (s.kind !== 'watched') continue;
+        const prev = byShow.get(s.tmdbId);
+        if (!prev || s.occurredAt > prev.occurredAt) byShow.set(s.tmdbId, s);
+      }
+      if (byShow.size === 0) return 0;
+      return await this.insertSignals(userId, [...byShow.values()], { refreshOccurredAt: true });
     } finally {
       this.inflight.delete(userId);
     }
@@ -129,6 +162,25 @@ class PlexTvHistoryWarmupService {
     return result.rows as TvWarmupCandidate[];
   }
 
+  /** For each show with an episode viewed recently, that latest episode. */
+  private async getRecentlyViewedCandidates(): Promise<TvWarmupCandidate[]> {
+    const result = await pool.query(
+      `SELECT DISTINCT ON (s.plex_rating_key)
+              s.tmdb_id,
+              s.plex_rating_key AS show_rating_key,
+              e.plex_rating_key AS episode_rating_key
+       FROM plex_tv_episodes e
+       JOIN plex_tv_shows s ON s.plex_rating_key = e.show_rating_key
+       WHERE s.tmdb_id IS NOT NULL
+         AND s.is_active = true
+         AND e.is_active = true
+         AND e.last_viewed_at > NOW() - make_interval(days => $1)
+       ORDER BY s.plex_rating_key, e.last_viewed_at DESC`,
+      [REFRESH_RECENT_VIEW_DAYS]
+    );
+    return result.rows as TvWarmupCandidate[];
+  }
+
   private async fetchAndDeriveSignals(
     candidates: TvWarmupCandidate[],
     plexToken: string,
@@ -164,7 +216,11 @@ class PlexTvHistoryWarmupService {
     return out;
   }
 
-  private async insertSignals(userId: number, signals: DerivedSignal[]): Promise<void> {
+  private async insertSignals(
+    userId: number,
+    signals: DerivedSignal[],
+    { refreshOccurredAt = false }: { refreshOccurredAt?: boolean } = {},
+  ): Promise<number> {
     const valueClauses: string[] = [];
     const params: unknown[] = [userId, MEDIA_TYPE];
     let p = 3;
@@ -176,13 +232,19 @@ class PlexTvHistoryWarmupService {
       p += 4;
     }
 
-    await pool.query(
+    const onConflict = refreshOccurredAt
+      ? `ON CONFLICT (user_id, tmdb_id, media_type, kind, source) DO UPDATE
+           SET occurred_at = GREATEST(taste_signals.occurred_at, EXCLUDED.occurred_at)
+           WHERE EXCLUDED.occurred_at > taste_signals.occurred_at`
+      : 'ON CONFLICT DO NOTHING';
+    const result = await pool.query(
       `INSERT INTO taste_signals
          (user_id, tmdb_id, media_type, kind, source, weight, occurred_at)
        VALUES ${valueClauses.join(', ')}
-       ON CONFLICT DO NOTHING`,
+       ${onConflict}`,
       params,
     );
+    return result.rowCount ?? 0;
   }
 
   private async stampWarmedAt(userId: number): Promise<void> {

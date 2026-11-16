@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parse } from 'yaml';
 import { describe, expect, it } from 'vitest';
-import { DOCS_FILTER, globToRegExp, isCodePath, isDocsOnly } from '../docs-only.mjs';
+import { DEPLOY_FILTER, DOCS_FILTER, globToRegExp, isCodePath, isDeployPath, isDocsOnly, isSiteOnly } from '../docs-only.mjs';
 
 const repoRoot = path.resolve(__dirname, '../../../');
 const workflow = (name: string) => parse(readFileSync(path.join(repoRoot, '.github/workflows', name), 'utf8'));
@@ -38,11 +38,12 @@ describe('isCodePath', () => {
   });
 
   it.each([
-    // Imported with ?raw into the web app's legal pages.
+    // Rendered by the drovie.app site, so its tests must run.
     'docs/legal/privacy.md',
     'docs/legal/terms.md',
-    // The drovie.app site, also served by the production nginx.
+    'docs/legal/attributions.md',
     'public/app/index.html',
+    'site/legal.mjs',
     'src/App.tsx',
     'backend/src/index.ts',
     '.github/workflows/ci.yml',
@@ -65,12 +66,52 @@ describe('isDocsOnly', () => {
   });
 });
 
-// One definition of "docs": the push filters cannot import DOCS_FILTER, so pin them to it.
-describe('workflow push filters match DOCS_FILTER', () => {
+// PLX-335: the drovie.app site is deployed by Cloudflare Pages, not by this pipeline.
+describe('isDeployPath', () => {
+  it.each(['site/legal.mjs', 'site/_headers', 'public/app/index.html', 'docs/legal/privacy.md', 'docs/legal/terms.md', 'README.md'])(
+    '%s needs no deploy',
+    (file) => {
+      expect(isDeployPath(file)).toBe(false);
+    },
+  );
+
+  it.each(['docs/legal/attributions.md', 'public/sw.js', 'src/App.tsx', 'backend/src/index.ts', '.github/workflows/ci.yml'])(
+    '%s needs a deploy',
+    (file) => {
+      expect(isDeployPath(file)).toBe(true);
+    },
+  );
+});
+
+describe('isSiteOnly', () => {
+  it('is true when only site files (and maybe docs) change', () => {
+    expect(isSiteOnly(['docs/legal/privacy.md'])).toBe(true);
+    expect(isSiteOnly(['public/app/index.html', 'site/build.sh', 'README.md'])).toBe(true);
+  });
+  it('is false when anything needs a deploy', () => {
+    expect(isSiteOnly(['docs/legal/privacy.md', 'src/App.tsx'])).toBe(false);
+    expect(isSiteOnly(['docs/legal/attributions.md'])).toBe(false);
+  });
+  it('is false for a docs-only or empty change', () => {
+    expect(isSiteOnly(['README.md'])).toBe(false);
+    expect(isSiteOnly([])).toBe(false);
+  });
+});
+
+// One definition of what deploys: the push filters cannot import DEPLOY_FILTER, so pin them to it.
+describe('workflow push filters match DEPLOY_FILTER', () => {
+  it('DEPLOY_FILTER extends DOCS_FILTER', () => {
+    expect(DEPLOY_FILTER.slice(0, DOCS_FILTER.length)).toEqual(DOCS_FILTER);
+  });
+
   it.each(['ci.yml', 'publish-image.yml'])('%s on.push.paths', (name) => {
     const push = workflow(name).on.push;
     expect(push['paths-ignore'], `${name} must not also set paths-ignore`).toBeUndefined();
-    expect(push.paths).toEqual(DOCS_FILTER);
+    expect(push.paths).toEqual(DEPLOY_FILTER);
+  });
+
+  it('ci.yml skips the Docker build on site-only PRs', () => {
+    expect(workflow('ci.yml').jobs['docker-build'].if).toContain("needs.prior-pass.outputs.site_only != 'true'");
   });
 
   it('ci.yml pull_request has no path filter, so required checks always report', () => {
