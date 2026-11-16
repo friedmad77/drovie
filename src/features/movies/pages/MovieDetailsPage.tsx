@@ -9,6 +9,7 @@ import { RelatedMovies } from '../components/RelatedMovies';
 import { FeaturedInLists } from '../../../shared/components/FeaturedInLists';
 import { CastSection } from '../../../shared/components/layout/CastSection';
 import { ExtrasSection } from '../../../shared/components/layout/ExtrasSection';
+import { HeroCredits, DetailLinks } from '../../../shared/components/detail-hero';
 import { ActorMovies } from '../components/ActorMovies';
 import { TrailerModal } from '../../../shared/components/modals/TrailerModal';
 import { PlexPlayerModal, useStreamingEnabled } from '../../streaming';
@@ -380,7 +381,7 @@ export const MovieDetailsPage: React.FC = () => {
   // Handle escape key to go back like the X button
   useEffect(() => {
     const handleEscapeKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !document.fullscreenElement) {
         handleBack();
       }
     };
@@ -686,6 +687,18 @@ export const MovieDetailsPage: React.FC = () => {
         }}
         origin={state?.origin}
         isEnriched={isEnriched}
+        heroPaused={showTrailerModal || isPlayerOpen}
+        heroAside={
+          <HeroCredits
+            leadLabel="Director"
+            leads={movieDetails?.directorInfo
+              ? [{ id: movieDetails.directorInfo.id, name: movieDetails.directorInfo.name }]
+              : movieDetails?.director ? [{ name: movieDetails.director }] : []}
+            cast={cast.slice(0, 4).map((c) => ({ id: c.id, name: c.name }))}
+            onPersonClick={handlePersonClick}
+            onPersonSearch={handlePersonSearch}
+          />
+        }
       >
       {/* Title with ref for sticky banner detection */}
       <div ref={titleRef}>
@@ -788,19 +801,29 @@ export const MovieDetailsPage: React.FC = () => {
 
       {/* Cast Section - First section if it exists */}
       {cast.length > 0 && (
-        <div className={`w-auto -mx-4 sm:-mx-6 lg:mx-auto lg:w-full lg:max-w-7xl pl-4 sm:pl-6 lg:pl-6 xl:pl-8 pr-0 relative z-10 lg:pt-8 pt-6 ${(movieId && isRelatedMoviesEnabled) ? 'pb-0' : 'pb-2'} flex flex-col`}>
+        <div className={`w-auto -mx-4 sm:-mx-6 lg:mx-auto lg:w-full lg:max-w-[1680px] pl-4 sm:pl-6 lg:pl-6 xl:pl-8 pr-0 relative z-10 lg:pt-4 pt-6 ${(movieId && isRelatedMoviesEnabled) ? 'pb-0' : 'pb-2'} flex flex-col`}>
           <CastSection cast={cast} />
         </div>
       )}
 
       {/* Extras Section - Videos (trailers, clips, featurettes, behind the scenes) */}
       {movieId && (
-        <div className="w-auto -mx-4 sm:-mx-6 lg:mx-auto lg:w-full lg:max-w-7xl pl-4 sm:pl-6 lg:pl-6 xl:pl-8 pr-0 relative z-10 pt-4 pb-4">
+        <div className="w-auto -mx-4 sm:-mx-6 lg:mx-auto lg:w-full lg:max-w-[1680px] pl-4 sm:pl-6 lg:pl-6 xl:pl-8 pr-0 relative z-10 pt-4 pb-4">
           <ExtrasSection
             contentId={movieId.toString()}
             contentTitle={enrichedMovie?.title || movieDetails?.title || ''}
             contentType="movie"
             clearLogo={enrichedMovie?.clearLogo || movieDetails?.clearLogo}
+            // Desktop moves the links and networks out of the hero to here.
+            footer={!isSmallOrMedium ? (
+              <DetailLinks
+                mediaType="movie"
+                tmdbId={movieId}
+                imdbId={enrichedMovie?.imdb_id || movieDetails?.imdb_id}
+                title={enrichedMovie?.title || movieDetails?.title || ''}
+                networks={enrichedMovie?.watch_providers}
+              />
+            ) : undefined}
           />
         </div>
       )}
@@ -830,28 +853,28 @@ export const MovieDetailsPage: React.FC = () => {
 
       {/* Related Movies Section */}
       {movieId && isRelatedMoviesEnabled && (
-        <div className={`w-auto -mx-4 sm:-mx-6 lg:mx-auto lg:w-full lg:max-w-7xl pl-4 sm:pl-6 lg:pl-6 xl:pl-8 pr-0 relative z-10 ${cast.length > 0 ? 'pt-4 pb-4 [&>div]:mb-0' : 'pt-4 pb-4'}`}>
+        <div className={`w-auto -mx-4 sm:-mx-6 lg:mx-auto lg:w-full lg:max-w-[1680px] pl-4 sm:pl-6 lg:pl-6 xl:pl-8 pr-0 relative z-10 ${cast.length > 0 ? 'pt-4 pb-4 [&>div]:mb-0' : 'pt-4 pb-4'}`}>
           <RelatedMovies movieId={movieId} />
         </div>
       )}
 
       {/* First Actor Movies Section */}
       {cast.length > 0 && (
-        <div className={`w-auto -mx-4 sm:-mx-6 lg:mx-auto lg:w-full lg:max-w-7xl pl-4 sm:pl-6 lg:pl-6 xl:pl-8 pr-0 relative z-10 pt-4 pb-4`}>
+        <div className={`w-auto -mx-4 sm:-mx-6 lg:mx-auto lg:w-full lg:max-w-[1680px] pl-4 sm:pl-6 lg:pl-6 xl:pl-8 pr-0 relative z-10 pt-4 pb-4`}>
           <ActorMovies actor={cast[0]} excludeContentId={movieId} />
         </div>
       )}
 
       {/* Second Actor Movies Section */}
       {cast.length > 1 && (
-        <div className={`w-auto -mx-4 sm:-mx-6 lg:mx-auto lg:w-full lg:max-w-7xl pl-4 sm:pl-6 lg:pl-6 xl:pl-8 pr-0 relative z-10 pt-4 pb-4`}>
+        <div className={`w-auto -mx-4 sm:-mx-6 lg:mx-auto lg:w-full lg:max-w-[1680px] pl-4 sm:pl-6 lg:pl-6 xl:pl-8 pr-0 relative z-10 pt-4 pb-4`}>
           <ActorMovies actor={cast[1]} excludeContentId={movieId} />
         </div>
       )}
 
       {/* Featured In Lists Section */}
       {movieId && (
-        <div className="w-auto -mx-4 sm:-mx-6 lg:mx-auto lg:w-full lg:max-w-7xl pl-4 sm:pl-6 lg:pl-6 xl:pl-8 pr-0 relative z-10 pt-4 pb-8">
+        <div className="w-auto -mx-4 sm:-mx-6 lg:mx-auto lg:w-full lg:max-w-[1680px] pl-4 sm:pl-6 lg:pl-6 xl:pl-8 pr-0 relative z-10 pt-4 pb-8">
           <FeaturedInLists tmdbId={movieId} mediaType="movie" />
         </div>
       )}

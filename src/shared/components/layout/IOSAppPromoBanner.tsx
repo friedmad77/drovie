@@ -4,7 +4,10 @@ import { appUrl } from '../../utils/basePath';
 const STORAGE_KEY = 'plex_app_promo_dismissed_v1';
 const DISMISS_WINDOW_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 // Compared against window.location.pathname, so it carries the base path.
+// Dev still serves the site at /app/; production 301s it to drovie.app.
 const MARKETING_PATH = appUrl('app');
+// The product site. Link straight to it rather than through /app/'s redirect.
+const MARKETING_URL = 'https://drovie.app/';
 // Header.tsx and SideNavigation.tsx read this var to shift their fixed
 // positioning down when the banner is visible.
 const HEIGHT_VAR = '--promo-banner-h';
@@ -22,8 +25,8 @@ const isRecentlyDismissed = (): boolean => {
 };
 
 /**
- * The banner advertises the maintainer's iPhone app and its landing page at
- * /app, neither of which ships with a self-hosted install. It only renders in
+ * The banner advertises the maintainer's iPhone app, Drovie for Plex, and its
+ * landing page at drovie.app, neither of which ships with a self-hosted install. It only renders in
  * builds made with VITE_IOS_APP_PROMO=true (deployment/docker/Dockerfile.prod).
  */
 const isPromoEnabled = (): boolean => import.meta.env.VITE_IOS_APP_PROMO === 'true';
@@ -83,14 +86,19 @@ export const IOSAppPromoBanner = () => {
     <div ref={ref} className="fixed top-0 left-0 right-0 z-[201] bg-plex-orange-light text-plex-black text-sm font-medium shadow-sm">
       <div className="max-w-screen-xl mx-auto px-4 py-2 flex items-center justify-between gap-3">
         <a
-          href={appUrl('app/')}
+          href={MARKETING_URL}
           target="_blank"
           rel="noopener noreferrer"
           className="flex items-center gap-2 hover:underline flex-1 min-w-0"
         >
-          <span aria-hidden="true">📱</span>
+          <img
+            src={appUrl('static/images/logos/drovie-icon.svg')}
+            alt=""
+            aria-hidden="true"
+            className="w-5 h-5 flex-shrink-0"
+          />
           <span className="truncate">
-            PlexDrop is here — your Plex night, on iPhone.
+            Drovie for Plex is here — your Plex night, on iPhone.
           </span>
           <span className="font-semibold whitespace-nowrap">Get the app →</span>
         </a>

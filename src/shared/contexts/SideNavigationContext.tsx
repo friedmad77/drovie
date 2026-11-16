@@ -12,8 +12,6 @@ interface SideNavigationContextType {
   /** True while the edge is being dragged, so width transitions can be switched off. */
   isResizing: boolean;
   setIsResizing: (resizing: boolean) => void;
-  isHoverExpanded: boolean;
-  setIsHoverExpanded: (expanded: boolean) => void;
 }
 
 const SideNavigationContext = createContext<SideNavigationContextType | undefined>(undefined);
@@ -61,9 +59,6 @@ export const SideNavigationProvider: React.FC<SideNavigationProviderProps> = ({ 
   );
   const [isResizing, setIsResizing] = useState(false);
 
-  // Hover state for temporary expansion
-  const [isHoverExpanded, setIsHoverExpanded] = useState<boolean>(false);
-
   // Persist state to localStorage whenever it changes
   useEffect(() => {
     writeStorage(STORAGE_KEY, String(isExpanded));
@@ -79,7 +74,6 @@ export const SideNavigationProvider: React.FC<SideNavigationProviderProps> = ({ 
     [],
   );
 
-  // Only use persistent expanded state for sidebar width (not hover)
   const sidebarWidth = isExpanded ? expandedWidth : COLLAPSED_WIDTH;
 
   // Memoize context value to prevent unnecessary re-renders of all consumers
@@ -91,9 +85,7 @@ export const SideNavigationProvider: React.FC<SideNavigationProviderProps> = ({ 
     setExpandedWidth,
     isResizing,
     setIsResizing,
-    isHoverExpanded,
-    setIsHoverExpanded
-  }), [isExpanded, sidebarWidth, expandedWidth, setExpandedWidth, isResizing, isHoverExpanded]);
+  }), [isExpanded, sidebarWidth, expandedWidth, setExpandedWidth, isResizing]);
 
   return (
     <SideNavigationContext.Provider value={contextValue}>

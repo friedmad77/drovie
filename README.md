@@ -1,147 +1,118 @@
-# Drovie
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/images/logos/drovie-wordmark.svg">
+    <img alt="Drovie" src="assets/images/logos/drovie-wordmark-light.svg" width="260">
+  </picture>
+</p>
 
-Drovie is a full-stack movie and TV request platform that combines a modern React UI with an Express + PostgreSQL backend. It helps users discover content, submit requests, and track availability on a Plex server, while giving admins the tools to manage requests, automate updates, and monitor the system.
+<p align="center"><strong>The request app for your Plex.</strong><br>
+Everyone who shares your server can find something to watch, ask for what's missing, and follow it until it's ready to play, on the web and on iPhone.</p>
 
-The web app is served at `/` by default; set `VITE_BASE_PATH` at build time for a sub-path.
+<p align="center">
+  <a href="https://github.com/friedmad77/drovie/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/friedmad77/drovie/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-orange"></a>
+  <a href="https://github.com/friedmad77/drovie/pkgs/container/drovie"><img alt="Docker image: amd64 and arm64" src="https://img.shields.io/badge/docker-amd64%20%7C%20arm64-blue"></a>
+</p>
 
-## Self-hosting
+<p align="center"><img alt="Drovie's home page: your requests, and what was just added to Plex" src="docs/images/readme/hero.jpg" width="820"></p>
 
-Run it with Docker Compose: one app container plus Postgres, and a setup wizard
-on first sign-in. See [docs/self-hosting](docs/self-hosting/README.md) for the
-quick start, reverse proxy setup, upgrades, backups and troubleshooting.
+## Up in two minutes
 
-## Feature and capability overview
-This evaluation reflects the current product surface area across end users, administrators, automation, and operations.
+You need a machine with Docker that can reach your Plex Media Server, and the Plex account that owns it. Then run:
 
-### Core user experience
-- Search movies and TV shows with rich TMDB metadata (cast, crew, ratings, artwork)
-- Curated discovery sections (trending, in theaters, streaming, recently added from Plex)
-- Dedicated discover page with browsable content categories
-- Request submission with notes, plus season/episode selection for TV shows
-- Personal request history with status filters and notifications
-- Watchlist for saving movies and shows to watch later
-- Plex collections browsing with drawer and full-page views
-- Person/actor detail pages with filmography
-- Responsive, mobile-friendly UI
-
-### Admin and operations
-- Request queue with approvals, rejections, and status updates
-- Configurable homepage sections and feature toggles
-- Plex-linked user management and admin roles
-- Torrent tooling via Jackett, including availability checks and bulk search (optional)
-- Manual overrides and admin notes for availability and status
-
-### Automation and real-time updates
-- Background scheduler that checks Plex and updates request status
-- Server-sent events for live UI refreshes without polling
-- Auto-archiving of older items (configurable)
-
-### Integrations and enrichment
-- Plex Media Server integration for availability and recently added content
-- TMDB search and caching (required)
-- Optional: OMDb ratings, Fanart artwork, Trakt recommendations, Jackett torrent search
-- Trailers: the iOS and tvOS apps play YouTube trailers natively through [yt-dlp](https://github.com/yt-dlp/yt-dlp), which ships in the Docker image
-- Email and push notifications for request and availability events (optional)
-
-### Security and observability
-- JWT auth with refresh tokens and role-based access
-- Audit logging for user activity and admin actions
-- Structured logging, health checks, and optional Grafana/Loki monitoring
-
-## Request lifecycle
-Status definitions (not every deployment uses every status):
-
-- pending: submitted and awaiting review
-- approved: approved by admin (if manual review is enabled)
-- wanted: queued for acquisition
-- acquiring: download in progress
-- downloaded: download completed
-- available: detected on Plex
-- rejected: denied by admin
-
-## Tech stack
-- Frontend: React 18, TypeScript, Vite, Tailwind CSS
-- Backend: Express.js, TypeScript, Node.js
-- Data: PostgreSQL with SQL migrations, GraphQL (Plex API queries with codegen)
-- Infrastructure: Docker, Nginx, GitHub Actions CI/CD
-- Testing: Vitest (frontend), Jest (backend)
-
-## Getting started (local development)
-Prerequisites:
-- Node.js 18+
-- Docker (for Postgres and optional Jackett)
-- TMDB API key (required)
-
-1. Install dependencies:
 ```bash
-npm install
-cd backend && npm install
+curl -fsSL https://raw.githubusercontent.com/friedmad77/drovie/main/install.sh | sh
 ```
 
-2. Configure environment:
-```bash
-cp environments/.env.example .env
-npm run setup:env
-cp .env backend/.env.local
-```
+It makes a `drovie` folder, starts Drovie and Postgres, and prints the address to open. There is nothing to fill in first. Sign in with Plex: the first sign-in becomes the admin and opens a setup wizard, which asks for a free TMDB key and finds your Plex server.
 
-3. Start local services:
-```bash
-npm run dev:db              # starts postgres + jackett in docker
-npm run dev:backend         # starts backend API server
-```
+Prefer to see every step, or put it behind a reverse proxy? The [self-hosting guide](docs/self-hosting/README.md) covers the by-hand install, upgrades, backups and troubleshooting. To update later, run the same command again.
 
-4. Start the frontend:
-```bash
-npm run dev
-```
+## What you get
 
-5. Open http://localhost:3000/ (or your `VITE_BASE_PATH`, if you set one)
+| For the household | For whoever runs the server |
+|---|---|
+| Browse what's trending, what's on Plex and picks based on what you watch | Approve each request, or let trusted people's requests go straight through, with separate switches for movies and TV |
+| Request a film, a whole show, or just a few episodes | Send movies to Radarr and shows to Sonarr, or use put.io with Drovie Downloader, chosen per media type |
+| Follow each request live: downloading, copied into the library, ready on Plex | Sign-in with Plex, so only people with access to your server get in |
+| Get told when it's actually on Plex, by email or browser push, not just when it's approved | A setup wizard on first sign-in, and settings you can come back to later |
+| Press play and stream from your Plex without leaving the app, picking up where you left off | Nothing leaves your server: no account with us and no telemetry by default |
+| A watchlist, cast and crew pages, and Plex collections | Choose whether Play streams in the browser or opens Plex Web |
 
-For more details, see the [getting started guide](docs/development/getting-started.md).
+<details>
+<summary><strong>Screenshots</strong></summary>
 
-## Common scripts
-- `npm run dev` - Start the frontend (Vite)
-- `npm run dev:db` - Start Postgres + Jackett (Docker)
-- `npm run dev:backend` - Start backend API
-- `npm run build` - Build production bundle
-- `npm run lint` - Run ESLint
-- `npm test` - Run frontend tests
-- `cd backend && npm test` - Run backend tests
-- `npm run codegen` - Generate TypeScript types from GraphQL schema
-- `npm run setup:env` - Configure API keys interactively
-- `npm run test:circular` - Check for circular dependencies
+<p><img alt="Discover: in theaters, popular on streaming and trending, with what's already on Plex ticked" src="docs/images/readme/discover.jpg"></p>
+<p><img alt="A movie page: ratings, where to watch, cast and trailers, with Play when it's on Plex" src="docs/images/readme/detail.jpg"></p>
+<p><img alt="Drovie for Plex on iPhone: Discover, a movie on Plex, a movie to request, and a show page" src="docs/images/readme/app.jpg"></p>
+<p><img alt="Drovie for Plex on iPhone: your requests, and a taste portrait built from what you watch" src="docs/images/readme/app-requests-taste.jpg" width="500"></p>
+<p><img alt="A walk through Drovie for Plex on iPhone: flipping the Discover carousel, opening a movie and a show, and the Requests tab" src="docs/images/readme/walkthrough.gif" width="300"></p>
 
-## Project structure
-```
-src/                # React frontend
-backend/            # Express API + migrations
-configs/            # Build, database, and indexer configuration
-deployment/         # Docker, nginx, monitoring
-docs/               # Architecture and ops guides
-environments/       # Environment templates (.env.example)
-security/           # Security documentation
-testing/            # Test helpers and fixtures
-tools/              # Maintenance and dev scripts
-```
+</details>
 
-## Documentation
-- Getting started: [docs/development/getting-started.md](docs/development/getting-started.md)
-- Development: [docs/development/DEVELOPMENT.md](docs/development/DEVELOPMENT.md)
-- Deployment: [deployment/README.md](deployment/README.md)
-- Security: [security/README.md](security/README.md)
-- Testing: [docs/testing/TESTING.md](docs/testing/TESTING.md)
-- Architecture: [docs/architecture/](docs/architecture/)
+## The app
 
-## Privacy, terms and credits
-- [Privacy Policy](docs/legal/privacy.md)
-- [Terms of Use](docs/legal/terms.md)
-- [Credits and attributions](docs/legal/attributions.md)
+**Drovie for Plex** is the iPhone app for your Drovie server. Point it at your server's address and sign in with Plex: discover, request, follow progress, and play what's already on Plex. Playback streams straight from your Plex server inside the app, so there's no switching over to Plex, and your progress syncs back to Plex. It's in beta on [TestFlight](https://testflight.apple.com/join/6DvgzVx9) now, and free. An Apple TV app is in development.
 
-A running server shows the same pages, without sign-in, at `/legal/privacy`, `/legal/terms` and `/legal/attributions`. Each Drovie server is run by its own administrator; Lowcontrast doesn't operate or have access to self-hosted servers.
+## Works with
+
+- **Plex Media Server**: sign-in, library availability, recently added, collections, and in-app playback
+- **Radarr** and **Sonarr**: one of each, for movies and TV
+- **put.io** with [Drovie Downloader](https://github.com/friedmad77/drovie-downloader), which copies finished downloads into your library and reports progress back
+- **Jackett**, for searching indexers when using put.io
+- **TMDB** for search and artwork (the only key you need), plus optional OMDb (Rotten Tomatoes scores), Fanart.tv and Trakt
+
+Runs with Docker on Linux, macOS or Windows, on Intel or ARM. It's light: the app image is about 125 MB, and a fresh install idles at about 110 MB of memory (the app about 80 MB, Postgres about 35 MB), measured by CI on every pull request.
+
+## Not yet
+
+- **Jellyfin and Emby.** Drovie is built around Plex: sign-in, availability and playback all come from your Plex server.
+- **Music, books and other media.** Movies and TV only.
+
+## FAQ
+
+<details>
+<summary><strong>Is it free?</strong></summary>
+
+Yes. The server is open source under the AGPL-3.0, and the iPhone beta is free on TestFlight.
+</details>
+
+<details>
+<summary><strong>Does it download things by itself?</strong></summary>
+
+No. Drovie takes the requests and follows them. Downloading is done by Radarr and Sonarr, or by put.io with Drovie Downloader. Without one, requests are kept and nothing downloads.
+</details>
+
+<details>
+<summary><strong>Do I need Plex Pass?</strong></summary>
+
+No. Drovie needs a Plex Media Server and the Plex account that owns it.
+</details>
+
+<details>
+<summary><strong>Can anyone see my server or my library?</strong></summary>
+
+No. Each Drovie server is run by its own owner. Lowcontrast LLC doesn't operate self-hosted servers or have access to them. See the [privacy policy](docs/legal/privacy.md).
+</details>
+
+<details>
+<summary><strong>How do requests move along?</strong></summary>
+
+A request starts as **pending** (waiting for approval) or **wanted** (approved and queued), becomes **acquiring** while it downloads, and **available** once the file has been acquired. Drovie then watches Plex and notifies the requester when Plex has the item ready to play. A request can also be **rejected**.
+</details>
 
 ## Contributing
-Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to set up, test and open a pull request. To report a security problem, follow [SECURITY.md](SECURITY.md) instead of opening an issue.
+
+Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers local development, the checks to run and how to open a pull request; the [docs](docs/) folder has the architecture, API and testing guides. To report a security problem, follow [SECURITY.md](SECURITY.md) instead of opening an issue.
+
+## Privacy, terms and credits
+
+[Privacy Policy](docs/legal/privacy.md) · [Terms of Use](docs/legal/terms.md) · [Credits and attributions](docs/legal/attributions.md)
+
+A running server shows the same pages, without sign-in, at `/legal/privacy`, `/legal/terms` and `/legal/attributions`.
 
 ## License
+
 Copyright © Lowcontrast LLC. Licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only). If you run a modified version as a network service, the AGPL requires you to offer your users its source code.
+
+Drovie is not affiliated with or endorsed by Plex, Inc.

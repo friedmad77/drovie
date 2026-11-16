@@ -150,10 +150,11 @@ const QueueView: React.FC = () => {
         </button>
       </div>
 
+      {/* Most actionable first: sources are picked and waiting on the admin (PLX-308). */}
+      <ReadyForDownload title="Ready to download" layout="grid" />
       <ApprovalQueue />
       <TvApprovalQueue />
       <PendingApprovals title="Needs a source" layout="grid" />
-      <ReadyForDownload title="Ready to download" layout="grid" />
 
       <PlexAvailabilityModal
         isOpen={isModalOpen}

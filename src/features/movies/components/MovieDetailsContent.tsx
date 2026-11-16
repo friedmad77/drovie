@@ -366,7 +366,7 @@ export const MovieDetailsContent: React.FC<MovieDetailsContentProps> = ({
     if (isInDrawer) return; // Drawer handles its own escape key
 
     const handleEscapeKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !document.fullscreenElement) {
         handleBack();
       }
     };
@@ -630,7 +630,7 @@ export const MovieDetailsContent: React.FC<MovieDetailsContentProps> = ({
   if (loading && !movie) {
     return (
       <div className={isInDrawer ? "h-full bg-plex-black" : "min-h-screen bg-plex-black"}>
-        <SkeletonLoader />
+        <SkeletonLoader isInDrawer={isInDrawer} />
       </div>
     );
   }

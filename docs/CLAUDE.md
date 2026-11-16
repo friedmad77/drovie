@@ -24,6 +24,7 @@ Production deployment, CI/CD, Docker.
 - `production-deployment.md` — Current production deploy process
 - `github-actions.md` — Self-hosted runner CI/CD pipeline
 - `docker-setup.md` — Container configuration
+- `drovie-site.md` — The Drovie product site (`public/app/`): served at drovie.app by Cloudflare Pages via `site/build.sh` (coming-soon page until launch; nginx 301s `/drovie/app/` there); one-time DNS/Pages/Access setup (PLX-287, PLX-288, PLX-305)
 - `DEPLOYMENT.md`, `DEPLOYMENT_UPDATES.md`, `GIT_DEPLOYMENT.md`, `GITHUB_ACTIONS_SETUP.md`, `PRODUCTION_MIGRATIONS.md` — Historical deployment notes (keep for context, prefer the lowercase files above for current procedure)
 
 ## development/

@@ -667,3 +667,64 @@ body.sidebar-resizing * {
   user-select: none !important;
   transition: none !important;
 }
+
+/*
+  Shelf section headers (Home, Discover): iOS-style sticky headers.
+  Each header is `position: sticky` inside its own shelf, so it scrolls up
+  with the page, sticks under the app header, and is pushed out by its
+  shelf's bottom edge as the next shelf's header arrives.
+
+  A sticky element's margin box is held inside its shelf's CONTENT box, so
+  for the outgoing header to be pushed by the incoming one (rather than leave
+  a gap before it arrives) nothing between them may be a margin or padding:
+  the header has no margin-bottom (the gap under the title is the next
+  element's margin-top), and the space after a shelf is an in-flow ::after
+  spacer, not padding-bottom. `.shelf-stack` replaces `space-y-8` on the page,
+  so shelves touch and non-shelf children (cards, skeletons) keep 2rem below.
+
+  `data-stuck` is set by useStuckShelfHeaders while a header is pinned, so
+  the backdrop only appears once content can scroll underneath it.
+*/
+.shelf-stack > :not(.shelf-section) {
+  margin-bottom: 2rem;
+}
+
+.shelf-section {
+  /* The page gutter, so a pinned header's backdrop can bleed into it. */
+  --shelf-gutter: 1rem;
+}
+
+.shelf-section::after {
+  content: '';
+  display: block;
+  height: 2rem;
+}
+
+.shelf-sticky-header {
+  position: sticky;
+  top: var(--app-header-offset);
+  z-index: 40;
+  margin-left: calc(-1 * var(--shelf-gutter, 0px));
+  padding: 0.5rem 0 0.5rem var(--shelf-gutter, 0px);
+  transition: background-color 150ms ease;
+}
+
+/* Same total space under the title as the old mb-4 sm:mb-6. */
+.shelf-sticky-header + :not(.shelf-subtitle) {
+  margin-top: 0.5rem;
+}
+
+@media (min-width: theme('screens.sm')) {
+  .shelf-section { --shelf-gutter: 1.5rem; }
+  .shelf-sticky-header + :not(.shelf-subtitle) { margin-top: 1rem; }
+}
+
+@media (min-width: theme('screens.lg')) {
+  .shelf-section { --shelf-gutter: 2rem; }
+}
+
+.shelf-sticky-header[data-stuck='true'] {
+  background-color: rgb(0 0 0 / 0.7);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}

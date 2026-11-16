@@ -7,6 +7,7 @@ import { FadeInPoster } from '../../../shared/components/ui/FadeInPoster';
 import { WatchedIndicator } from '../../../shared/components/ui/WatchedIndicator';
 import { useSeasonWatchStatus } from '../hooks/useSeasonWatchStatus';
 import { useTVShowRequests } from '../../../shared/contexts/TVShowRequestContext';
+import { REQUEST_STATUS_LABELS } from '../../../shared/utils/requestStatusLabels';
 
 interface SeasonCardsProps {
   tvShowId: number;
@@ -81,9 +82,9 @@ const SeasonCard: React.FC<SeasonCardProps> = ({ season, tvShowId, availabilityS
                 {requestStatus === 'acquiring' && <Download className="h-2.5 w-2.5" />}
                 {requestStatus === 'rejected' && <X className="h-2.5 w-2.5" />}
                 <span className="text-xs font-medium">
-                  {requestStatus === 'downloaded' ? 'Downloaded' :
-                   requestStatus === 'acquiring' ? 'Downloading' :
-                   requestStatus === 'rejected' ? 'Rejected' :
+                  {requestStatus === 'downloaded' ? REQUEST_STATUS_LABELS.downloaded :
+                   requestStatus === 'acquiring' ? REQUEST_STATUS_LABELS.acquiring :
+                   requestStatus === 'rejected' ? REQUEST_STATUS_LABELS.rejected :
                    requestStatus}
                 </span>
               </div>

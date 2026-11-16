@@ -1,15 +1,16 @@
-import React, { useEffect, useRef, useMemo } from 'react';
+import React, { useMemo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useViewportDetection } from '../../hooks/useViewportDetection';
 import { useSettings } from '../../contexts/SettingsContext';
 import { useSideNavigation } from '../../contexts/SideNavigationContext';
 import { useAuth } from '../../../features/authentication/AuthContext';
-import { navItems, getActiveTab, filterNavItems, NAV_GROUP_LABELS, NavItem } from '../../config/navigation';
+import { navItems, getActiveTab, filterNavItems, navItemTarget, NAV_GROUP_LABELS, NavItem } from '../../config/navigation';
 import { useRequestsBadgeCount } from '../../hooks/useRequestsBadgeCount';
 import { useSetupReminders } from '../../hooks/useSetupReminders';
 import { ReminderDot } from '../ui/ReminderDot';
 import { Server } from '../ui/icons';
 import { usePlexServerName } from '../../hooks/usePlexServerName';
+import { useHealthChecks } from '../../hooks/useHealthChecks';
 import {
   SIDEBAR_WIDTH_DEFAULT,
   SIDEBAR_WIDTH_MAX,
@@ -28,6 +29,21 @@ const groupHeadingFor = (items: NavItem[], index: number): string | null | undef
   return NAV_GROUP_LABELS[items[index].group];
 };
 
+/**
+ * The label shown beside a nav item while the sidebar is collapsed to icons. It appears only
+ * while that item (the nearest `group`) is hovered or keyboard-focused. Hidden from assistive
+ * tech because the item's own label is still in the accessibility tree.
+ */
+const NavTooltip: React.FC<{ label: string }> = ({ label }) => (
+  <span
+    aria-hidden
+    data-testid="nav-tooltip"
+    className="pointer-events-none absolute left-full top-1/2 z-[160] ml-3 -translate-y-1/2 whitespace-nowrap rounded-md border border-white/10 bg-gray-900/95 px-2.5 py-1 text-xs font-medium text-white shadow-lg shadow-black/40 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-hover:delay-150 group-focus-visible:opacity-100"
+  >
+    {label}
+  </span>
+);
+
 export const SideNavigation: React.FC = React.memo(() => {
   const location = useLocation();
   const { isDesktop } = useViewportDetection();
@@ -35,8 +51,6 @@ export const SideNavigation: React.FC = React.memo(() => {
   const {
     isExpanded,
     setIsExpanded,
-    isHoverExpanded,
-    setIsHoverExpanded,
     expandedWidth,
     setExpandedWidth,
     isResizing,
@@ -47,16 +61,7 @@ export const SideNavigation: React.FC = React.memo(() => {
   const requestsBadgeCount = useRequestsBadgeCount();
   const { reminders } = useSetupReminders(isAdmin);
   const plexServerName = usePlexServerName();
-  const hoverTimeoutRef = useRef<number | null>(null);
-
-  // Cleanup timeout on unmount
-  useEffect(() => {
-    return () => {
-      if (hoverTimeoutRef.current) {
-        clearTimeout(hoverTimeoutRef.current);
-      }
-    };
-  }, []);
+  const { report: health, problemCount } = useHealthChecks(isAdmin);
 
   // Memoize active tab calculation based on pathname (must be before early return)
   const activeTab = useMemo(() => getActiveTab(location.pathname), [location.pathname]);
@@ -76,38 +81,12 @@ export const SideNavigation: React.FC = React.memo(() => {
     return null;
   }
 
-  // Determine if sidebar should appear expanded (persistent or hover)
-  const isActuallyExpanded = isExpanded || isHoverExpanded;
-
-  // Handle mouse enter with 400ms delay
-  const handleMouseEnter = () => {
-    // Clear any existing timeout
-    if (hoverTimeoutRef.current) {
-      clearTimeout(hoverTimeoutRef.current);
-    }
-
-    // Only expand on hover if currently collapsed
-    if (!isExpanded) {
-      hoverTimeoutRef.current = window.setTimeout(() => {
-        setIsHoverExpanded(true);
-      }, 800); // 800ms delay before expanding
-    }
-  };
-
-  // Handle mouse leave - collapse immediately
-  const handleMouseLeave = () => {
-    // Clear the timeout if user leaves before 1 second
-    if (hoverTimeoutRef.current) {
-      clearTimeout(hoverTimeoutRef.current);
-      hoverTimeoutRef.current = null;
-    }
-
-    // Collapse hover expansion immediately
-    setIsHoverExpanded(false);
-  };
+  // The sidebar only opens through the header toggle. Hovering it never expands it: collapsed to
+  // icons, each item shows its label in a tooltip while that item is hovered or focused.
+  const isActuallyExpanded = isExpanded;
 
   // Drag the right edge to resize. Pointer capture keeps the drag on the handle even when the
-  // pointer leaves it, so the nav's hover handlers don't fire mid-drag. Dragged well past the
+  // pointer leaves it. Dragged well past the
   // minimum, the sidebar collapses to icons and keeps its width for when it reopens.
   const handleResizeStart = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
@@ -153,8 +132,6 @@ export const SideNavigation: React.FC = React.memo(() => {
 
   return (
     <nav
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
       className={`fixed left-0 top-0 h-full z-[150] ${
         isResizing ? '' : 'transition-all duration-300 ease-in-out'
       } bg-plex-dark/80 supports-[backdrop-filter]:bg-plex-dark/60 backdrop-blur-xl border-r border-white/10 shadow-lg shadow-black/20 flex flex-col`}
@@ -195,6 +172,7 @@ export const SideNavigation: React.FC = React.memo(() => {
           const groupLabel = groupHeadingFor(visibleNavItems, index);
           const isActive = activeTab === item.id;
           const isSettingsItem = item.id === 'settings';
+          const target = navItemTarget(item, { isAdmin, requestsBadgeCount });
 
           return (
             <React.Fragment key={item.id}>
@@ -209,10 +187,10 @@ export const SideNavigation: React.FC = React.memo(() => {
               </div>
             )}
             <Link
-              to={item.path}
+              to={target}
               onClick={(e) => {
                 // Only reload if we're on the exact same page as the nav item links to
-                if (location.pathname === item.path) {
+                if (location.pathname === target) {
                   e.preventDefault();
                   window.location.reload();
                 }
@@ -256,6 +234,7 @@ export const SideNavigation: React.FC = React.memo(() => {
                   {item.label}
                 </span>
               </div>
+              {!isActuallyExpanded && <NavTooltip label={item.label} />}
             </Link>
             </React.Fragment>
           );
@@ -263,19 +242,29 @@ export const SideNavigation: React.FC = React.memo(() => {
       </div>
 
       {/* The Plex server this app is connected to, pinned to the bottom. Collapsed to icons it
-          is just the server icon; the name is in its tooltip and accessible label. */}
-      {plexServerName && (
-        <div
-          className="mt-auto flex-shrink-0 border-t border-white/10 pt-3 pb-4 relative z-10"
-          title={isActuallyExpanded ? undefined : `Plex server: ${plexServerName}`}
-          data-testid="sidebar-plex-server"
-        >
-          <div className="flex items-center mx-2 px-4 text-gray-400">
+          is just the server icon; the name is in its tooltip and accessible label. For admins
+          the dot is overall server health and the row opens Settings › System › Status
+          (PLX-323); everyone else sees the plain connected server. */}
+      {plexServerName && (() => {
+        const hasProblems = isAdmin && problemCount > 0;
+        const healthLabel = !isAdmin || !health?.checkedAt
+          ? null
+          : hasProblems
+            ? (problemCount === 1 ? '1 problem' : `${problemCount} problems`)
+            : 'All good';
+        const rowClass = `group relative flex items-center mx-2 px-4 ${
+          isAdmin ? 'rounded-lg py-1 hover:bg-white/5 hover:text-white' : ''
+        } text-gray-400`;
+        const content = (
+          <>
             <div className="relative flex-shrink-0">
               <Server className="w-6 h-6" aria-hidden />
               <span
                 aria-hidden
-                className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full bg-green-500 ring-2 ring-plex-dark"
+                data-testid="sidebar-plex-server-dot"
+                className={`absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full ring-2 ring-plex-dark ${
+                  hasProblems ? 'bg-red-500' : 'bg-green-500'
+                }`}
               />
             </div>
             <div
@@ -285,15 +274,42 @@ export const SideNavigation: React.FC = React.memo(() => {
             >
               <p className="text-[11px] uppercase tracking-wide text-gray-500 leading-tight whitespace-nowrap">
                 Plex server
+                {healthLabel && (
+                  <span className={`normal-case tracking-normal ${hasProblems ? 'text-red-400' : ''}`}> · {healthLabel}</span>
+                )}
               </p>
-              <p className="text-sm font-medium text-gray-200 truncate leading-tight" title={plexServerName}>
+              <p
+                className="text-sm font-medium text-gray-200 truncate leading-tight"
+                title={isActuallyExpanded ? plexServerName : undefined}
+              >
                 <span className="sr-only">Connected to Plex server </span>
                 {plexServerName}
               </p>
             </div>
+            {!isActuallyExpanded && (
+              <NavTooltip label={`Plex server: ${plexServerName}${healthLabel ? ` (${healthLabel})` : ''}`} />
+            )}
+          </>
+        );
+        return (
+          <div
+            className="mt-auto flex-shrink-0 border-t border-white/10 pt-3 pb-4 relative z-10"
+            data-testid="sidebar-plex-server"
+          >
+            {isAdmin ? (
+              <Link
+                to="/settings/system/status"
+                className={rowClass}
+                aria-label={`Server status: ${plexServerName}${healthLabel ? `, ${healthLabel}` : ''}`}
+              >
+                {content}
+              </Link>
+            ) : (
+              <div className={rowClass}>{content}</div>
+            )}
           </div>
-        </div>
-      )}
+        );
+      })()}
     </nav>
   );
 });

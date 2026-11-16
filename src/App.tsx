@@ -38,6 +38,8 @@ import { ListDetailPage } from './features/search/pages/ListDetailPage';
 import { DiscoverPage } from './features/discover/pages/DiscoverPage';
 import { BottomNavigation } from './shared/components/layout/BottomNavigation';
 import { SideNavigation } from './shared/components/layout/SideNavigation';
+import { BootSkeleton } from './shared/components/layout/BootSkeleton';
+import { bootSkeletonVariant } from './shared/utils/bootSkeleton';
 import { SearchDrawer } from './shared/components/drawers/SearchDrawer';
 import { RequestHistoryDrawer } from './shared/components/drawers/RequestHistoryDrawer';
 import { WatchlistDrawer } from './shared/components/drawers/WatchlistDrawer';
@@ -65,11 +67,20 @@ import { useSetupStatus } from './features/setup/hooks/useSetupStatus';
 import { LegalPage } from './features/legal/pages/LegalPage';
 import { isLegalPath } from './features/legal/legalPaths';
 
+/** Whether a login was saved on this device; the check that it is still good comes after. */
+const hasStoredLogin = (): boolean => {
+  try {
+    return !!(localStorage.getItem('authToken') || localStorage.getItem('refreshToken'));
+  } catch {
+    return false;
+  }
+};
+
 const AppContent = () => {
   const { user, isAuthenticated, login, plexOAuthLogin, completeAutoLogin, autoLoginUser, loading, error, logout } = useAuth();
   const { status: setupStatus, refresh: refreshSetupStatus } = useSetupStatus();
   const { state, modals } = useUI();
-  const { marginStyle } = useSidebarLayout();
+  const { marginStyle, isDesktop } = useSidebarLayout();
   const { pathname } = useLocation();
   
   const { hasNewVersion, reloadApp } = useVersionCheck({
@@ -128,6 +139,11 @@ const AppContent = () => {
 
   // Show loading spinner during initial authentication check
   if (loading && !isAuthenticated) {
+    // A desktop detail page opened by refresh or link, with a saved login, gets its
+    // skeleton instead (PLX-316): the login check and the page's own fetch run one
+    // after the other, so the skeleton would otherwise barely show.
+    const bootVariant = isDesktop && hasStoredLogin() ? bootSkeletonVariant(pathname) : null;
+    if (bootVariant) return <BootSkeleton variant={bootVariant} />;
     return (
       <div className="min-h-screen bg-plex-black flex items-center justify-center">
         <div className="text-center">

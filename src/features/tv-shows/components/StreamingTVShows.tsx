@@ -4,7 +4,6 @@ import { Whatshot } from '../../../shared/components/ui/icons';
 import { RichTVShowListSection } from './RichTVShowListSection';
 import { PlexPlayerModal } from '../../streaming/components/PlexPlayerModal';
 import { TVShow } from '../../../shared/types';
-import { useSectionDetection } from '../../../shared/hooks/useSectionDetection';
 import { useTVShowCache } from '../../../shared/contexts/TVShowCacheContext';
 import { usePlexAvailabilityEvents } from '../../../shared/hooks/usePlexAvailabilityEvents';
 import { useServerEvents } from '../../../shared/contexts/ServerEventsContext';
@@ -22,7 +21,6 @@ export const StreamingTVShows = forwardRef<StreamingTVShowsRef, Props>(({ title 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [playerTVShow, setPlayerTVShow] = useState<TVShow | null>(null);
-  const { sectionRef } = useSectionDetection('streaming-tv');
   const { getStreamingTVShows, getCachedStreamingTVShows, bustStreamingTVShowsCache } = useTVShowCache();
   const { subscribe } = useServerEvents();
 
@@ -105,7 +103,7 @@ export const StreamingTVShows = forwardRef<StreamingTVShowsRef, Props>(({ title 
         tvShows={tvShows}
         loading={loading}
         error={error}
-        sectionRef={sectionRef}
+        stickyHeader
         sectionId="streaming-tv"
         navigationContext="streaming-tv"
         showRank={true}

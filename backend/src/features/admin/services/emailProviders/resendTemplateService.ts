@@ -131,7 +131,7 @@ class ResendTemplateService {
     return {
       name: 'plex-request-media-available',
       alias: 'plex-request-media-available',
-      subject: '{{{MEDIA_EMOJI}}} {{{MEDIA_TITLE}}}{{{MEDIA_YEAR}}} is now available!',
+      subject: '{{{MEDIA_EMOJI}}} {{{MEDIA_TITLE}}}{{{MEDIA_YEAR}}} is ready to watch',
       html: this.buildMediaAvailableHtml(),
       variables: this.getCommonVariables(),
     };

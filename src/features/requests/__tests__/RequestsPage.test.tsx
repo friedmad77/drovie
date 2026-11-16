@@ -78,6 +78,15 @@ describe('RequestsPage', () => {
     expect(screen.getByRole('button', { name: 'Check Plex now' })).toBeInTheDocument();
   });
 
+  it('puts Ready to download first in the queue', () => {
+    renderAt('/requests/queue');
+    const queue = screen.getByTestId('requests-queue');
+    const order = ['Ready to download', 'approval-queue', 'tv-approval-queue', 'Needs a source'];
+    const positions = order.map((t) => queue.textContent!.indexOf(t));
+    expect(positions.every((p) => p >= 0)).toBe(true);
+    expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+  });
+
   it('keeps non-admins out of the queue and hides the tab bar', () => {
     user = { isAdmin: false };
     renderAt('/requests/queue');

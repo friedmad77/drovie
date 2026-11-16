@@ -17,7 +17,6 @@ import { FadeInPoster } from '../../../shared/components/ui/FadeInPoster';
 import { useCachedEnrichment } from '../../../features/movies/hooks/useCachedEnrichment';
 import { useCachedTVShowEnrichment } from '../../../features/tv-shows/hooks/useCachedTVShowEnrichment';
 import { formatTmdbRatingAsPercentage, isValidTmdbRating } from '../../../shared/utils/ratingUtils';
-import { useSectionDetection } from '../../../shared/hooks/useSectionDetection';
 import { useHorizontalScroll } from '../../../shared/hooks/useHorizontalScroll';
 import { REQUEST_CARD_GRID, REQUEST_CARD_SHELF } from '../../../shared/components/ui/mediaGridClasses';
 import { MovieRequest } from '../../../shared/utils/apiTypes';
@@ -1001,7 +1000,6 @@ export const ReadyForDownload: React.FC<ReadyForDownloadProps> = ({ title = 'Rea
   const { episodeRequests, refetch: refetchEpisodeRequests } = useEpisodeRequests();
   const { user } = useAuth();
   const { navigateToMovie, navigateToTVShow, navigateToSeason } = useDetailsNavigation();
-  const { sectionRef } = useSectionDetection('ready-for-download');
   const { subscribe } = useServerEvents();
 
   // State for managing expanded groups
@@ -1131,7 +1129,7 @@ export const ReadyForDownload: React.FC<ReadyForDownloadProps> = ({ title = 'Rea
   // Calculate total count for display and scrolling
   const episodeCount = consolidatedGroups.length + individualEpisodes.length;
   const totalReadyCount = readyMovieRequests.length + episodeCount;
-  const { scrollPosition, scrollbarWidth, scrollContainerRef } = useHorizontalScroll(totalReadyCount);
+  const { scrollPosition, scrollbarWidth, scrollContainerRef } = useHorizontalScroll(totalReadyCount, { restoreKey: 'ready-for-download' });
 
   // Handle expansion toggle for episode groups
   const handleToggleExpansion = useCallback((groupId: string) => {
@@ -1171,7 +1169,7 @@ export const ReadyForDownload: React.FC<ReadyForDownloadProps> = ({ title = 'Rea
 
 
   return (
-    <div ref={sectionRef} className="mb-8">
+    <div className="mb-8">
         <div className="flex items-center space-x-2 sm:space-x-3 mb-4 sm:mb-6">
           <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0">
             <Download className="h-5 w-5 sm:h-6 sm:w-6 text-green-400 flex-shrink-0" />

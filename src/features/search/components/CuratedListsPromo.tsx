@@ -4,7 +4,6 @@ import { api } from '../../../shared/utils/api';
 import { Card } from '../../../shared/components/ui/Card';
 import { ChevronRight, List, Trophy, Calendar, Film } from '../../../shared/components/ui/icons';
 import { DevelopmentBadge } from '../../../shared/components/ui/DevelopmentBadge';
-import { useSectionDetection } from '../../../shared/hooks/useSectionDetection';
 import { useDetailsNavigation } from '../../../shared/hooks/useDetailsNavigation';
 import { useViewportDetection } from '../../../shared/hooks/useViewportDetection';
 import { useUI } from '../../../shared/contexts/UIContext';
@@ -52,7 +51,6 @@ export const CuratedListsPromo: React.FC<CuratedListsPromoProps> = ({ title = 'C
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [posterPaths, setPosterPaths] = useState<Record<number, string>>({});
-  const { sectionRef } = useSectionDetection('curated-lists-promo');
   const isMobileOrTablet = isMobile || isTablet;
 
   useEffect(() => {
@@ -136,8 +134,8 @@ export const CuratedListsPromo: React.FC<CuratedListsPromoProps> = ({ title = 'C
 
   if (loading) {
     return (
-      <div ref={sectionRef} className="mb-8">
-        <div className="flex items-center space-x-2 sm:space-x-3 mb-4 sm:mb-6">
+      <div className="shelf-section">
+        <div className="shelf-sticky-header flex items-center space-x-2 sm:space-x-3">
           <div className="flex items-center space-x-2 sm:space-x-3 min-w-0">
             <List className="h-5 w-5 sm:h-6 sm:w-6 text-plex-orange flex-shrink-0" />
             {headerTitleElement}
@@ -160,9 +158,9 @@ export const CuratedListsPromo: React.FC<CuratedListsPromoProps> = ({ title = 'C
   }
 
   return (
-    <div ref={sectionRef} className="mb-8">
+    <div className="shelf-section">
       {/* Section Header */}
-      <div className="flex items-center space-x-2 sm:space-x-3 mb-4 sm:mb-6">
+      <div className="shelf-sticky-header flex items-center space-x-2 sm:space-x-3">
         <div className="flex items-center space-x-2 sm:space-x-3 min-w-0">
           <List className="h-5 w-5 sm:h-6 sm:w-6 text-plex-orange flex-shrink-0" />
           {headerTitleElement}

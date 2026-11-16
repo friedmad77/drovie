@@ -12,6 +12,7 @@ import { useHorizontalScroll } from '../../../shared/hooks/useHorizontalScroll';
 import { formatTmdbRatingAsPercentage, isValidTmdbRating } from '../../utils/ratingUtils';
 import { ShelfHeader } from './ShelfHeader';
 import { getEpisodeCountdownText, isEpisodeUpcoming } from '../../utils/dateUtils';
+import { ShelfRowSkeleton } from './ShelfSkeleton';
 
 interface TVShowListSectionProps {
   /** Section title displayed in header */
@@ -33,7 +34,8 @@ interface TVShowListSectionProps {
   error: string | null;
 
   /** Optional section reference for scroll detection */
-  sectionRef?: React.RefObject<HTMLDivElement>;
+  /** Pin the header under the app header as the page scrolls (Home/Discover shelves). */
+  stickyHeader?: boolean;
 
   /** Navigation context for TV show clicks */
   navigationContext: string;
@@ -325,7 +327,7 @@ export const TVShowListSection: React.FC<TVShowListSectionProps> = ({
   tvShows,
   loading,
   error,
-  sectionRef,
+  stickyHeader = false,
   navigationContext,
   onTVShowClick,
   showRank = false,
@@ -341,7 +343,7 @@ export const TVShowListSection: React.FC<TVShowListSectionProps> = ({
   onPlayClick
 }) => {
   const { navigateToTVShow } = useDetailsNavigation();
-  const { scrollPosition, scrollbarWidth, scrollContainerRef } = useHorizontalScroll(tvShows.length);
+  const { scrollPosition, scrollbarWidth, scrollContainerRef } = useHorizontalScroll(tvShows.length, { restoreKey: sectionId ?? title });
 
   const headerBlock = (
     <ShelfHeader
@@ -351,6 +353,7 @@ export const TVShowListSection: React.FC<TVShowListSectionProps> = ({
       sectionId={sectionId}
       onRefresh={onRefresh}
       isRefreshing={isRefreshing}
+      sticky={stickyHeader}
     />
   );
 
@@ -368,25 +371,17 @@ export const TVShowListSection: React.FC<TVShowListSectionProps> = ({
 
   if (loading) {
     return (
-      <div ref={sectionRef} className="mb-8">
+      <div className={stickyHeader ? 'shelf-section' : 'mb-8'}>
           {headerBlock}
 
-          <div className="flex gap-3 sm:gap-4 overflow-x-auto scrollbar-hide pb-2">
-            {Array.from({ length: skeletonCount }).map((_, i) => (
-              <div key={i} className="animate-pulse flex-shrink-0 w-36 sm:w-44">
-                <div className="bg-plex-gray rounded-lg aspect-[2/3] mb-2"></div>
-                <div className="h-4 bg-plex-gray rounded mb-1"></div>
-                <div className="h-3 bg-plex-gray rounded w-3/4"></div>
-              </div>
-            ))}
-          </div>
+          <ShelfRowSkeleton count={skeletonCount} />
         </div>
     );
   }
 
   if (error) {
     return (
-      <div ref={sectionRef} className="mb-8">
+      <div className={stickyHeader ? 'shelf-section' : 'mb-8'}>
           {headerBlock}
 
           <Card className="p-6 bg-red-900/20 border-red-600/30">
@@ -402,7 +397,7 @@ export const TVShowListSection: React.FC<TVShowListSectionProps> = ({
   // Show empty state if no TV shows
   if (!loading && tvShows.length === 0) {
     return (
-      <div ref={sectionRef} className="mb-8">
+      <div className={stickyHeader ? 'shelf-section' : 'mb-8'}>
           {headerBlock}
           <div className="text-center py-8 text-gray-400">
             <Icon className="h-12 w-12 mx-auto mb-4 text-gray-600" />
@@ -414,7 +409,7 @@ export const TVShowListSection: React.FC<TVShowListSectionProps> = ({
   }
 
   return (
-    <div ref={sectionRef} className="mb-8">
+    <div className={stickyHeader ? 'shelf-section' : 'mb-8'}>
         {headerBlock}
 
       <div>

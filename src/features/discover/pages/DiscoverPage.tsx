@@ -1,23 +1,23 @@
-import React, { useState, useRef, useCallback, useMemo } from 'react';
-import { FeaturedMovies, FeaturedMoviesRef } from '../../movies/components/FeaturedMovies';
-import { FeaturedTVShows, FeaturedTVShowsRef } from '../../tv-shows/components/FeaturedTVShows';
-import { InTheatersMovies, InTheatersMoviesRef } from '../../movies/components/InTheatersMovies';
-import StreamingMovies, { StreamingMoviesRef } from '../../movies/components/StreamingMovies';
-import StreamingTVShows, { StreamingTVShowsRef } from '../../tv-shows/components/StreamingTVShows';
+import React, { useMemo } from 'react';
+import { FeaturedMovies } from '../../movies/components/FeaturedMovies';
+import { FeaturedTVShows } from '../../tv-shows/components/FeaturedTVShows';
+import { InTheatersMovies } from '../../movies/components/InTheatersMovies';
+import StreamingMovies from '../../movies/components/StreamingMovies';
+import StreamingTVShows from '../../tv-shows/components/StreamingTVShows';
 import { CuratedListsPromo } from '../../search/components/CuratedListsPromo';
-import { PinnedListSection, PinnedListSectionRef } from '../components/PinnedListSection';
-import { PopularPeopleSection, PopularPeopleSectionRef } from '../components/PopularPeopleSection';
+import { PinnedListSection } from '../components/PinnedListSection';
+import { PopularPeopleSection } from '../components/PopularPeopleSection';
 import { DISCOVER_SHELVES, shelvesForPage } from '../../../shared/config/shelfPages';
 import { PageSearchResults } from '../../search/unified/PageSearch';
 import { useDesktopSearch } from '../../search/unified/DesktopSearchContext';
 import { useSettings } from '../../../shared/contexts/SettingsContext';
 import { useSectionConfig } from '../../settings/hooks/useSectionConfig';
-import { StickyHeaderProvider, useStickyHeaderContext } from '../../../shared/contexts/StickyHeaderContext';
-import { StickyHeader } from '../../../shared/components/ui/StickyHeader';
-import { Film, LocalActivity, TvGen, List, Search, Pin, Users } from '../../../shared/components/ui/icons';
-import { ChartBarIcon as BarChart3 } from '@heroicons/react/24/outline';
+import { useStuckShelfHeaders } from '../../../shared/hooks/useStuckShelfHeaders';
 import { useViewportDetection } from '../../../shared/hooks/useViewportDetection';
-import { useUI } from '../../../shared/contexts/UIContext';
+import { EmptyState } from '../../../shared/components/ui/EmptyState';
+import { useAuth } from '../../authentication/AuthContext';
+import { sectionPath } from '../../settings/config/categories';
+import { ShelfPageSkeleton } from '../../../shared/components/ui/ShelfSkeleton';
 
 /**
  * Discover Page - Shows discovery sections for browsing movies and TV shows
@@ -32,156 +32,9 @@ import { useUI } from '../../../shared/contexts/UIContext';
  * Uses the same layout pattern as the homepage for consistency.
  */
 
-interface PinnedListInfo {
-  id: number;
-  name: string;
-  sectionId: string;
-}
-
-interface DiscoverStickyHeadersProps {
-  onRefreshFeaturedMovies: () => Promise<void>;
-  onRefreshFeaturedTV: () => Promise<void>;
-  onRefreshPopularPeople: () => Promise<void>;
-  onRefreshInTheaters: () => Promise<void>;
-  onRefreshStreamingMovies: () => Promise<void>;
-  onRefreshStreamingTV: () => Promise<void>;
-  isRefreshingFeaturedMovies: boolean;
-  isRefreshingFeaturedTV: boolean;
-  isRefreshingPopularPeople: boolean;
-  isRefreshingInTheaters: boolean;
-  isRefreshingStreamingMovies: boolean;
-  isRefreshingStreamingTV: boolean;
-  hasSearchResults: boolean;
-  pinnedLists: PinnedListInfo[];
-  onRefreshPinnedList: (listId: number) => Promise<void>;
-  refreshingPinnedLists: Set<number>;
-}
-
-const DiscoverStickyHeaders: React.FC<DiscoverStickyHeadersProps> = ({
-  onRefreshFeaturedMovies,
-  onRefreshFeaturedTV,
-  onRefreshPopularPeople,
-  onRefreshInTheaters,
-  onRefreshStreamingMovies,
-  onRefreshStreamingTV,
-  isRefreshingFeaturedMovies,
-  isRefreshingFeaturedTV,
-  isRefreshingPopularPeople,
-  isRefreshingInTheaters,
-  isRefreshingStreamingMovies,
-  isRefreshingStreamingTV,
-  hasSearchResults,
-  pinnedLists,
-  onRefreshPinnedList,
-  refreshingPinnedLists
-}) => {
-  const { activeSection } = useStickyHeaderContext();
-  const { getSectionTitle } = useSectionConfig();
-  const { isMobile, isTablet } = useViewportDetection();
-  const { modals: { openCollectionsDrawer } } = useUI();
-  const isMobileOrTablet = isMobile || isTablet;
-
-  return (
-    <>
-      {/* Search Results Sticky Header */}
-      <StickyHeader
-        icon={Search}
-        title="Search Results"
-        isSticky={activeSection === 'search-results'}
-        shouldShow={hasSearchResults && activeSection === 'search-results'}
-        headerRef={{ current: null }}
-        sectionId="search-results"
-      />
-      <StickyHeader
-        icon={LocalActivity}
-        title={getSectionTitle('featured-movies')}
-        isSticky={activeSection === 'featured-movies'}
-        shouldShow={activeSection === 'featured-movies'}
-        headerRef={{ current: null }}
-        onRefresh={onRefreshFeaturedMovies}
-        isRefreshing={isRefreshingFeaturedMovies}
-        sectionId="featured-movies"
-      />
-      <StickyHeader
-        icon={TvGen}
-        title={getSectionTitle('featured-tv')}
-        isSticky={activeSection === 'featured-tv'}
-        shouldShow={activeSection === 'featured-tv'}
-        headerRef={{ current: null }}
-        onRefresh={onRefreshFeaturedTV}
-        isRefreshing={isRefreshingFeaturedTV}
-        sectionId="featured-tv"
-      />
-      <StickyHeader
-        icon={Users}
-        title={getSectionTitle('popular-people')}
-        isSticky={activeSection === 'popular-people'}
-        shouldShow={activeSection === 'popular-people'}
-        headerRef={{ current: null }}
-        onRefresh={onRefreshPopularPeople}
-        isRefreshing={isRefreshingPopularPeople}
-        sectionId="popular-people"
-      />
-      <StickyHeader
-        icon={Film}
-        title={getSectionTitle('in-theaters')}
-        isSticky={activeSection === 'in-theaters'}
-        shouldShow={activeSection === 'in-theaters'}
-        headerRef={{ current: null }}
-        onRefresh={onRefreshInTheaters}
-        isRefreshing={isRefreshingInTheaters}
-        sectionId="in-theaters"
-      />
-      <StickyHeader
-        icon={BarChart3}
-        title={getSectionTitle('streaming-movies')}
-        isSticky={activeSection === 'streaming-movies'}
-        shouldShow={activeSection === 'streaming-movies'}
-        headerRef={{ current: null }}
-        onRefresh={onRefreshStreamingMovies}
-        isRefreshing={isRefreshingStreamingMovies}
-        sectionId="streaming-movies"
-      />
-      <StickyHeader
-        icon={BarChart3}
-        title={getSectionTitle('streaming-tv')}
-        isSticky={activeSection === 'streaming-tv'}
-        shouldShow={activeSection === 'streaming-tv'}
-        headerRef={{ current: null }}
-        onRefresh={onRefreshStreamingTV}
-        isRefreshing={isRefreshingStreamingTV}
-        sectionId="streaming-tv"
-      />
-      <StickyHeader
-        icon={List}
-        title={getSectionTitle('curated-lists-promo')}
-        isSticky={activeSection === 'curated-lists-promo'}
-        shouldShow={activeSection === 'curated-lists-promo'}
-        headerRef={{ current: null }}
-        to={isMobileOrTablet ? undefined : "/list"}
-        onClick={isMobileOrTablet ? openCollectionsDrawer : undefined}
-        sectionId="curated-lists-promo"
-      />
-      {/* Dynamic Pinned List Sticky Headers */}
-      {pinnedLists.map((pinnedList) => (
-        <StickyHeader
-          key={pinnedList.sectionId}
-          icon={Pin}
-          title={pinnedList.name}
-          isSticky={activeSection === pinnedList.sectionId}
-          shouldShow={activeSection === pinnedList.sectionId}
-          headerRef={{ current: null }}
-          to={`/list/${pinnedList.id}`}
-          onRefresh={() => onRefreshPinnedList(pinnedList.id)}
-          isRefreshing={refreshingPinnedLists.has(pinnedList.id)}
-          sectionId={pinnedList.sectionId}
-        />
-      ))}
-    </>
-  );
-};
-
 export const DiscoverPage: React.FC = () => {
+  useStuckShelfHeaders();
+  const { user } = useAuth();
   const {
     isTrendingMoviesEnabled,
     isFeaturedTVShowsEnabled,
@@ -205,165 +58,14 @@ export const DiscoverPage: React.FC = () => {
   const search = useDesktopSearch();
   const hasSearchResults = isDesktop && search.isActive;
 
-  // Refs for component refresh methods
-  const featuredMoviesRef = useRef<FeaturedMoviesRef>(null);
-  const featuredTVRef = useRef<FeaturedTVShowsRef>(null);
-  const popularPeopleRef = useRef<PopularPeopleSectionRef>(null);
-  const inTheatersRef = useRef<InTheatersMoviesRef>(null);
-  const streamingMoviesRef = useRef<StreamingMoviesRef>(null);
-  const streamingTVRef = useRef<StreamingTVShowsRef>(null);
-
-  // Refs for pinned list sections (stored in a Map by list ID)
-  const pinnedListRefsMap = useRef<Map<number, PinnedListSectionRef>>(new Map());
-
-  // Refresh state
-  const [isRefreshingFeaturedMovies, setIsRefreshingFeaturedMovies] = useState(false);
-  const [isRefreshingFeaturedTV, setIsRefreshingFeaturedTV] = useState(false);
-  const [isRefreshingPopularPeople, setIsRefreshingPopularPeople] = useState(false);
-  const [isRefreshingInTheaters, setIsRefreshingInTheaters] = useState(false);
-  const [isRefreshingStreamingMovies, setIsRefreshingStreamingMovies] = useState(false);
-  const [isRefreshingStreamingTV, setIsRefreshingStreamingTV] = useState(false);
-  const [refreshingPinnedLists, setRefreshingPinnedLists] = useState<Set<number>>(new Set());
-
-  // Refresh handlers
-  const handleRefreshFeaturedMovies = useCallback(async () => {
-    setIsRefreshingFeaturedMovies(true);
-    try {
-      const minimumDuration = new Promise(resolve => setTimeout(resolve, 750));
-      const refreshPromise = featuredMoviesRef.current?.refresh() || Promise.resolve();
-      await Promise.all([refreshPromise, minimumDuration]);
-    } catch (error) {
-      console.error('Failed to refresh featured movies:', error);
-    } finally {
-      setIsRefreshingFeaturedMovies(false);
-    }
-  }, []);
-
-  const handleRefreshFeaturedTV = useCallback(async () => {
-    setIsRefreshingFeaturedTV(true);
-    try {
-      const minimumDuration = new Promise(resolve => setTimeout(resolve, 750));
-      const refreshPromise = featuredTVRef.current?.refresh() || Promise.resolve();
-      await Promise.all([refreshPromise, minimumDuration]);
-    } catch (error) {
-      console.error('Failed to refresh featured TV:', error);
-    } finally {
-      setIsRefreshingFeaturedTV(false);
-    }
-  }, []);
-
-  const handleRefreshPopularPeople = useCallback(async () => {
-    setIsRefreshingPopularPeople(true);
-    try {
-      const minimumDuration = new Promise(resolve => setTimeout(resolve, 750));
-      const refreshPromise = popularPeopleRef.current?.refresh() || Promise.resolve();
-      await Promise.all([refreshPromise, minimumDuration]);
-    } catch (error) {
-      console.error('Failed to refresh popular people:', error);
-    } finally {
-      setIsRefreshingPopularPeople(false);
-    }
-  }, []);
-
-  const handleRefreshInTheaters = useCallback(async () => {
-    setIsRefreshingInTheaters(true);
-    try {
-      const minimumDuration = new Promise(resolve => setTimeout(resolve, 750));
-      const refreshPromise = inTheatersRef.current?.refresh() || Promise.resolve();
-      await Promise.all([refreshPromise, minimumDuration]);
-    } catch (error) {
-      console.error('Failed to refresh in theaters:', error);
-    } finally {
-      setIsRefreshingInTheaters(false);
-    }
-  }, []);
-
-  const handleRefreshStreamingMovies = useCallback(async () => {
-    setIsRefreshingStreamingMovies(true);
-    try {
-      const minimumDuration = new Promise(resolve => setTimeout(resolve, 750));
-      const refreshPromise = streamingMoviesRef.current?.refresh() || Promise.resolve();
-      await Promise.all([refreshPromise, minimumDuration]);
-    } catch (error) {
-      console.error('Failed to refresh streaming movies:', error);
-    } finally {
-      setIsRefreshingStreamingMovies(false);
-    }
-  }, []);
-
-  const handleRefreshStreamingTV = useCallback(async () => {
-    setIsRefreshingStreamingTV(true);
-    try {
-      const minimumDuration = new Promise(resolve => setTimeout(resolve, 750));
-      const refreshPromise = streamingTVRef.current?.refresh() || Promise.resolve();
-      await Promise.all([refreshPromise, minimumDuration]);
-    } catch (error) {
-      console.error('Failed to refresh streaming TV:', error);
-    } finally {
-      setIsRefreshingStreamingTV(false);
-    }
-  }, []);
-
-  const handleRefreshPinnedList = useCallback(async (listId: number) => {
-    setRefreshingPinnedLists(prev => new Set(prev).add(listId));
-    try {
-      const minimumDuration = new Promise(resolve => setTimeout(resolve, 750));
-      const pinnedListRef = pinnedListRefsMap.current.get(listId);
-      const refreshPromise = pinnedListRef?.refresh() || Promise.resolve();
-      await Promise.all([refreshPromise, minimumDuration]);
-    } catch (error) {
-      console.error(`Failed to refresh pinned list ${listId}:`, error);
-    } finally {
-      setRefreshingPinnedLists(prev => {
-        const next = new Set(prev);
-        next.delete(listId);
-        return next;
-      });
-    }
-  }, []);
-
   // Discover is the catalog; personal shelves (For You, Plex, requests) live on Home.
   const discoverSectionOrder = useMemo(
     () => sectionConfig?.sectionOrder ? shelvesForPage(sectionConfig.sectionOrder, 'discover') : [...DISCOVER_SHELVES],
     [sectionConfig?.sectionOrder]
   );
 
-  // Extract pinned list info for sticky headers
-  const pinnedLists = useMemo((): PinnedListInfo[] => {
-    if (!sectionConfig?.sectionOrder || !sectionConfig?.sectionTitles) return [];
-
-    return sectionConfig.sectionOrder
-      .filter(sectionId => sectionId.startsWith('pinned-list-'))
-      .map(sectionId => ({
-        id: parseInt(sectionId.replace('pinned-list-', '')),
-        name: sectionConfig.sectionTitles[sectionId] || 'Pinned List',
-        sectionId
-      }));
-  }, [sectionConfig?.sectionOrder, sectionConfig?.sectionTitles]);
-
   return (
-    <StickyHeaderProvider>
       <div className="min-h-screen pb-32 sm:pb-24">
-        {/* Centralized Sticky Headers */}
-        <DiscoverStickyHeaders
-          onRefreshFeaturedMovies={handleRefreshFeaturedMovies}
-          onRefreshFeaturedTV={handleRefreshFeaturedTV}
-          onRefreshPopularPeople={handleRefreshPopularPeople}
-          onRefreshInTheaters={handleRefreshInTheaters}
-          onRefreshStreamingMovies={handleRefreshStreamingMovies}
-          onRefreshStreamingTV={handleRefreshStreamingTV}
-          isRefreshingFeaturedMovies={isRefreshingFeaturedMovies}
-          isRefreshingFeaturedTV={isRefreshingFeaturedTV}
-          isRefreshingPopularPeople={isRefreshingPopularPeople}
-          isRefreshingInTheaters={isRefreshingInTheaters}
-          isRefreshingStreamingMovies={isRefreshingStreamingMovies}
-          isRefreshingStreamingTV={isRefreshingStreamingTV}
-          hasSearchResults={hasSearchResults}
-          pinnedLists={pinnedLists}
-          onRefreshPinnedList={handleRefreshPinnedList}
-          refreshingPinnedLists={refreshingPinnedLists}
-        />
-
         {/* Top spacer for fixed header */}
         <div className="w-full" style={{ paddingTop: 'calc(var(--app-header-offset) + 1rem)' }} />
 
@@ -379,7 +81,7 @@ export const DiscoverPage: React.FC = () => {
 
             {/* Only show discovery sections if no search results */}
             {!hasSearchResults && (
-              <div className="space-y-8">
+              <div className="shelf-stack">
                 {/* Render sections in order */}
                 {!settingsLoading && !sectionConfigLoading && sectionConfig &&
                   discoverSectionOrder.map((sectionId) => {
@@ -419,13 +121,6 @@ export const DiscoverPage: React.FC = () => {
                       return (
                         <PinnedListSection
                           key={sectionId}
-                          ref={(ref) => {
-                            if (ref) {
-                              pinnedListRefsMap.current.set(listId, ref);
-                            } else {
-                              pinnedListRefsMap.current.delete(listId);
-                            }
-                          }}
                           listId={listId}
                           listName={listName}
                         />
@@ -435,17 +130,17 @@ export const DiscoverPage: React.FC = () => {
                     // Render the appropriate component for each section
                     switch (sectionId) {
                       case 'featured-movies':
-                        return <FeaturedMovies key={sectionId} ref={featuredMoviesRef} title={getSectionTitle('featured-movies')} />;
+                        return <FeaturedMovies key={sectionId} title={getSectionTitle('featured-movies')} />;
                       case 'featured-tv':
-                        return <FeaturedTVShows key={sectionId} ref={featuredTVRef} title={getSectionTitle('featured-tv')} />;
+                        return <FeaturedTVShows key={sectionId} title={getSectionTitle('featured-tv')} />;
                       case 'popular-people':
-                        return <PopularPeopleSection key={sectionId} ref={popularPeopleRef} title={getSectionTitle('popular-people')} />;
+                        return <PopularPeopleSection key={sectionId} title={getSectionTitle('popular-people')} />;
                       case 'in-theaters':
-                        return <InTheatersMovies key={sectionId} ref={inTheatersRef} title={getSectionTitle('in-theaters')} />;
+                        return <InTheatersMovies key={sectionId} title={getSectionTitle('in-theaters')} />;
                       case 'streaming-movies':
-                        return <StreamingMovies key={sectionId} ref={streamingMoviesRef} title={getSectionTitle('streaming-movies')} />;
+                        return <StreamingMovies key={sectionId} title={getSectionTitle('streaming-movies')} />;
                       case 'streaming-tv':
-                        return <StreamingTVShows key={sectionId} ref={streamingTVRef} title={getSectionTitle('streaming-tv')} />;
+                        return <StreamingTVShows key={sectionId} title={getSectionTitle('streaming-tv')} />;
                       case 'curated-lists-promo':
                         return <CuratedListsPromo key={sectionId} title={getSectionTitle('curated-lists-promo')} />;
                       default:
@@ -481,37 +176,24 @@ export const DiscoverPage: React.FC = () => {
                         return false;
                     }
                   }) && (
-                  <div className="text-center py-12">
-                    <p className="text-gray-400">No discovery sections are currently enabled.</p>
-                    <p className="text-gray-500 text-sm mt-1">
-                      Check your settings to enable trending and streaming content.
-                    </p>
-                  </div>
+                  user?.isAdmin ? (
+                    <EmptyState
+                      className="py-12"
+                      message="No Discover shelves are turned on."
+                      action={{ label: 'Choose shelves', to: sectionPath('discover', 'shelves') }}
+                    />
+                  ) : (
+                    <EmptyState className="py-12" message="Nothing to discover yet. Check back soon." />
+                  )
                 )}
 
                 {/* Loading state */}
-                {(settingsLoading || sectionConfigLoading) && (
-                  <div className="space-y-8">
-                    {[1, 2, 3].map((i) => (
-                      <div key={i} className="animate-pulse">
-                        <div className="h-8 bg-plex-gray rounded w-48 mb-4"></div>
-                        <div className="flex space-x-4 overflow-hidden">
-                          {[1, 2, 3, 4, 5].map((j) => (
-                            <div key={j} className="flex-shrink-0 w-36 sm:w-44">
-                              <div className="aspect-[2/3] bg-plex-gray rounded-lg"></div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                {(settingsLoading || sectionConfigLoading) && <ShelfPageSkeleton />}
               </div>
             )}
           </div>
         </div>
       </div>
-    </StickyHeaderProvider>
   );
 };
 

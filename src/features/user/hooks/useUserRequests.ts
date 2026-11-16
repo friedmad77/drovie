@@ -7,6 +7,8 @@ import { EventBus } from '../../../shared/events/EventBus';
 export const useUserRequests = () => {
   const [requests, setRequests] = useState<MovieRequest[]>([]);
   const [loading, setLoading] = useState(false);
+  // False until the first fetch settles, so callers can tell "not loaded yet" from "no requests" (PLX-322).
+  const [hasLoaded, setHasLoaded] = useState(false);
   const { user, isAuthenticated } = useAuth();
   
   // Use ref to break circular dependency for event listener
@@ -15,6 +17,7 @@ export const useUserRequests = () => {
   const fetchUserRequests = useCallback(async () => {
     if (!user || !isAuthenticated) {
       setRequests([]);
+      setHasLoaded(true);
       return;
     }
 
@@ -27,6 +30,7 @@ export const useUserRequests = () => {
       setRequests([]);
     } finally {
       setLoading(false);
+      setHasLoaded(true);
     }
   }, [user, isAuthenticated]);
 
@@ -63,6 +67,7 @@ export const useUserRequests = () => {
     activeRequests,
     activeRequestCount,
     loading,
+    hasLoaded,
     refetch: fetchUserRequests,
   };
 };

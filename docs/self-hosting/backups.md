@@ -17,9 +17,9 @@ Run it from cron for regular backups, for example nightly at 03:00, keeping 14 d
 0 3 * * * cd /path/to/drovie && docker compose exec -T db pg_dump -U drovie -d drovie -Fc > backups/drovie-$(date +\%F).dump && find backups -name 'drovie-*.dump' -mtime +14 -delete
 ```
 
-Copy the dumps somewhere other than the Docker host. Also keep a copy of
-`.env`: without its `POSTGRES_PASSWORD` you can still restore a dump, but
-if you set `JWT_SECRET` there, a different value signs everyone out.
+Copy the dumps somewhere other than the Docker host. If you have a `.env`,
+keep a copy of it too: a dump restores fine without the database password,
+but if you set `JWT_SECRET` there, a different value signs everyone out.
 
 The dump contains your Plex token and API keys. Store it like a password.
 
@@ -35,8 +35,8 @@ docker compose exec -T db pg_restore -U drovie -d drovie --no-owner < drovie-YYY
 docker compose up -d
 ```
 
-Onto a new machine: follow the [quick start](README.md#quick-start) up to
-setting `POSTGRES_PASSWORD`, then run `docker compose up -d db`, restore as
+Onto a new machine: download the compose file as in the
+[quick start](README.md#quick-start), then run `docker compose up -d db`, restore as
 above, and start the app with `docker compose up -d`. Don't sign in before
 restoring: on an empty database the first sign-in claims a fresh install.
 

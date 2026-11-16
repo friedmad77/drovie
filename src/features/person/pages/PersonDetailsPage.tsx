@@ -32,7 +32,9 @@ export const PersonDetailsPage: React.FC = () => {
   const location = useLocation();
   const state = location.state as LocationState;
 
-  const { isDesktop } = useViewportDetection();
+  const { isDesktop, isMobile, isTablet } = useViewportDetection();
+  // Desktop: PersonDetailsContainer draws the hero itself.
+  const heroEnabled = !isMobile && !isTablet;
   const { state: drawerState } = useDetailsDrawer();
 
   // On mobile/tablet, if the drawer is open, it's handling the display
@@ -164,14 +166,15 @@ export const PersonDetailsPage: React.FC = () => {
       backdropUrl={backdropUrl}
       isFilmographyBehindHeader={isFilmographyBehindHeader}
       filmographyFilters={filmographyFilters}
+      heroReady={!loading}
     >
-      {/* Hero section */}
-      <PersonHero person={person} backdropUrl={backdropUrl} />
+      {/* Hero section (phones; desktop's hero is drawn by the container) */}
+      {!heroEnabled && <PersonHero person={person} backdropUrl={backdropUrl} />}
 
       {/* Known For - Department-aware display of person's most notable works */}
       <PersonKnownFor
         person={person}
-        className="mt-10"
+        className={heroEnabled ? 'mt-6' : 'mt-10'}
       />
 
       {/* Filmography */}

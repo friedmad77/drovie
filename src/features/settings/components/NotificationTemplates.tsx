@@ -94,7 +94,7 @@ export function NotificationTemplates({ settings, onSettingChange, emailProvider
                     label="Title"
                     value={settings.push_template_media_available_title || ''}
                     onChange={(e) => onSettingChange('push_template_media_available_title', e.target.value)}
-                    placeholder="{mediaEmoji} {mediaType} Available!"
+                    placeholder="{mediaEmoji} Ready to watch"
                     disabled={!isPushEnabled}
                   />
                   <Input
@@ -272,7 +272,7 @@ export function NotificationTemplates({ settings, onSettingChange, emailProvider
                         label="Subject"
                         value={settings.email_template_media_available_subject || ''}
                         onChange={(e) => onSettingChange('email_template_media_available_subject', e.target.value)}
-                        placeholder="{mediaEmoji} &quot;{mediaTitle}&quot; is now available on Plex!"
+                        placeholder="{mediaEmoji} &quot;{mediaTitle}&quot; is ready to watch on Plex"
                         disabled={!isEmailEnabled}
                       />
                       <div>

@@ -15,30 +15,42 @@ and the Plex account that owns that server.
 
 ## Quick start
 
-1. Get the compose file and the settings template:
+One command does it all: it makes a `drovie` folder, downloads the compose
+file, starts Drovie and prints the address to open.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/friedmad77/drovie/main/install.sh | sh
+```
+
+Running it again later updates the install. Set `DROVIE_DIR` or `DROVIE_PORT`
+in front of `sh` to change the folder or the port.
+
+Or by hand, which is all the script does:
+
+1. Get the compose file:
 
    ```bash
    mkdir drovie && cd drovie
    curl -fsSLO https://raw.githubusercontent.com/friedmad77/drovie/main/docker-compose.yml
-   curl -fsSL  https://raw.githubusercontent.com/friedmad77/drovie/main/.env.example -o .env
    ```
 
-2. Set a database password in `.env`:
+   There is nothing to fill in. The database password is generated on the
+   first start and kept in a Docker volume. To change a setting such as the
+   port, copy
+   [`.env.example`](https://github.com/friedmad77/drovie/blob/main/.env.example)
+   to `.env` next to the compose file and edit it.
 
-   ```bash
-   sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 24)|" .env
-   ```
-
-   That is the only required value. Everything else in `.env` is optional.
-
-3. Start it:
+2. Start it:
 
    ```bash
    docker compose up -d
    docker compose logs -f app   # wait for "Server running", then Ctrl-C
    ```
 
-4. Open `http://<this-machine>:3001` and **sign in with the Plex account that
+   `docker compose ps -a` lists a `secrets` container that has exited. That is
+   expected: it writes the database password and stops.
+
+3. Open `http://<this-machine>:3001` and **sign in with the Plex account that
    owns your server.** On a fresh install the first sign-in becomes the admin
    and opens the setup wizard:
 
@@ -128,6 +140,26 @@ don't need it.
 
 To put Drovie on a domain with HTTPS, see [Reverse proxy and HTTPS](reverse-proxy.md).
 
+## Optional: iPhone notifications
+
+Browser notifications and the in-app inbox work on any server. Apple only
+delivers notifications to the Drovie iPhone app from a server that holds
+Drovie's Apple key, which a self-hosted server doesn't have. So the setup
+wizard asks whether to send them through the **Drovie push relay** at
+`push.drovie.app`, which passes them on to Apple. It's off until you say yes,
+and you can change it later in **Settings › Notifications › Push**.
+
+- The relay only sees a generic "You have a new notification". Titles, names
+  and posters are encrypted on your server so only each phone can read them.
+- It keeps an anonymous install ID and a daily send count per server, plus a
+  salted hash of your server's IP address for rate limiting. No user names,
+  titles or plain IP addresses.
+- Your server only contacts it when it has a notification for an iPhone. It
+  registers itself the first time, and never at startup.
+- **Settings › System › Status** has a Push notifications row that says if the
+  relay has switched your server off, can't be reached, or today's limit is
+  used up.
+
 ## What you get
 
 | | |
@@ -142,8 +174,8 @@ To put Drovie on a domain with HTTPS, see [Reverse proxy and HTTPS](reverse-prox
 
 Everything about how Drovie behaves (Plex, API keys, indexer, email, push,
 background jobs) is set in the setup wizard and then on the **Settings** page,
-and saved in the database. `.env` next to `docker-compose.yml` holds only what
-the containers need to start, plus a few optional API keys. See the comments in
+and saved in the database. An optional `.env` next to `docker-compose.yml`
+holds container settings such as the port, plus a few optional API keys. See the comments in
 [`.env.example`](../../.env.example) for each one.
 
 An API key in `.env` (`OMDB_API_KEY`, `TRAKT_CLIENT_ID`, `TRAKT_CLIENT_SECRET`)
@@ -153,7 +185,7 @@ in Settings instead.
 
 | Variable | Required | Notes |
 |---|---|---|
-| `POSTGRES_PASSWORD` | yes | Password for the bundled database. |
+| `POSTGRES_PASSWORD` | no | Password for the bundled database. When unset, one is generated on the first start and kept in the `secrets` volume. Installs made before that keep theirs here; don't change or remove it once set, because Postgres only reads it when the database is created. |
 | `JWT_SECRET` | no | Signs login sessions. When unset, Drovie generates one on first boot and keeps it in the database. If you set it, use at least 32 random characters; changing it signs everyone out. |
 | `DROVIE_VERSION` | no | Image tag. Default `latest`. |
 | `DROVIE_PORT` | no | Host port. Default `3001`. |

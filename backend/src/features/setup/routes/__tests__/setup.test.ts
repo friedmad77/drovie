@@ -74,6 +74,16 @@ jest.mock('../../../admin/services/emailProviders', () => ({
   clearAllProviderCaches: jest.fn(),
 }));
 
+const relay = { available: true, mode: 'off' as string, setRelayEnabled: jest.fn() };
+jest.mock('../../../external-services/services/apnsService', () => ({
+  __esModule: true,
+  default: {
+    isRelayAvailable: () => relay.available,
+    getMode: () => relay.mode,
+    setRelayEnabled: (...args: unknown[]) => relay.setRelayEnabled(...args),
+  },
+}));
+
 import { pool } from '../../../../shared/database/db';
 import { clearAllProviderCaches, getActiveProvider } from '../../../admin/services/emailProviders';
 import tasteSummaryService from '../../../personalization/services/tasteSummaryService';
@@ -712,6 +722,52 @@ describe('/api/setup', () => {
     it('locks once setup is complete', async () => {
       settings.setup_completed = 'true';
       expect((await post('/storage', { enabled: false })).status).toBe(409);
+    });
+  });
+
+  describe('push relay', () => {
+    const post = (body: unknown) =>
+      request(app()).post('/api/setup/push-relay').set('Authorization', bearer(1)).send(body as object);
+
+    beforeEach(() => {
+      relay.available = true;
+      relay.mode = 'off';
+      relay.setRelayEnabled.mockReset();
+      relay.setRelayEnabled.mockImplementation(async (enabled: boolean) => { relay.mode = enabled ? 'relay' : 'off'; });
+    });
+
+    it('reports that the relay is offered and off by default', async () => {
+      const res = await request(app()).get('/api/setup/push-relay').set('Authorization', bearer(1));
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ available: true, enabled: false });
+    });
+
+    it('tells the wizard to skip the step on a server with its own Apple key', async () => {
+      relay.available = false;
+      relay.mode = 'direct';
+      const res = await request(app()).get('/api/setup/push-relay').set('Authorization', bearer(1));
+      expect(res.body).toEqual({ available: false, enabled: false });
+    });
+
+    it('turns the relay on and off for the owner', async () => {
+      const on = await post({ enabled: true });
+      expect(on.status).toBe(200);
+      expect(on.body).toEqual({ available: true, enabled: true });
+      expect(relay.setRelayEnabled).toHaveBeenCalledWith(true);
+
+      const offRes = await post({ enabled: false });
+      expect(offRes.body.enabled).toBe(false);
+    });
+
+    it('refuses anything but true or false', async () => {
+      expect((await post({ enabled: 'yes' })).status).toBe(400);
+      expect(relay.setRelayEnabled).not.toHaveBeenCalled();
+    });
+
+    it('refuses a non-admin', async () => {
+      const res = await request(app()).post('/api/setup/push-relay').set('Authorization', bearer(2)).send({ enabled: true });
+      expect(res.status).toBe(403);
+      expect(relay.setRelayEnabled).not.toHaveBeenCalled();
     });
   });
 });

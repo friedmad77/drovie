@@ -10,12 +10,41 @@
  */
 
 import { GraphQLError } from 'graphql';
+import { assertRequestAllowedForCap, ContentRestrictedError, type MediaRef } from '../../../features/parental';
 import { GraphQLContext } from '../context';
 import { pool } from '../../database/db';
 import { createServiceLogger } from '../../../utils/logger';
 import { sseManager } from '../../services/sseManager';
-import { approveEpisodeRequests, approveMovieRequest, autoPickNewRequests, episodeRequestAdmission, movieRequestAdmission, releaseDeletedRequests } from '../../../features/acquisition';
+import { approveEpisodeRequests, approveMovieRequest, assertWithinRequestLimit, autoPickNewRequests, episodeRequestAdmission, movieRequestAdmission, releaseDeletedRequests, RequestLimitError, seasonsInEpisodeRequest } from '../../../features/acquisition';
 import { TMDB_GENRES } from '../../utils/tmdbGenres';
+
+/** Kid accounts (PLX-291): a title above the person's rating cap can't be requested. */
+async function assertCapForGraphQL(userId: number, ref: MediaRef): Promise<void> {
+  try {
+    await assertRequestAllowedForCap(userId, ref);
+  } catch (error) {
+    if (error instanceof ContentRestrictedError) {
+      throw new GraphQLError(error.message, {
+        extensions: { code: 'CONTENT_RATING_RESTRICTED', maxContentRating: error.cap, contentRating: error.rating ?? null },
+      });
+    }
+    throw error;
+  }
+}
+
+/** Weekly request limits (PLX-291) as a GraphQL error clients can tell apart. */
+async function assertLimitForGraphQL(...args: Parameters<typeof assertWithinRequestLimit>): Promise<void> {
+  try {
+    await assertWithinRequestLimit(...args);
+  } catch (error) {
+    if (error instanceof RequestLimitError) {
+      throw new GraphQLError(error.message, {
+        extensions: { code: 'REQUEST_LIMIT_REACHED', requestLimit: error.status },
+      });
+    }
+    throw error;
+  }
+}
 
 const logger = createServiceLogger('GraphQL:Request');
 
@@ -1069,6 +1098,9 @@ export const requestMutationResolvers = {
       }
     }
 
+    await assertCapForGraphQL(context.user.id, { mediaType: 'movie', tmdbId: Number(input.tmdbId) });
+    await assertLimitForGraphQL(context.user.id, 'movie');
+
     // Radarr mode: wait for an admin unless auto-approved (PLX-220).
     const admission = await movieRequestAdmission(context.user.id);
 
@@ -1372,6 +1404,9 @@ export const requestMutationResolvers = {
     }
 
     const { input } = args;
+
+    await assertCapForGraphQL(context.user.id, { mediaType: 'tv', tmdbId: Number(input.tmdbId) });
+    await assertLimitForGraphQL(context.user.id, 'tv', seasonsInEpisodeRequest(input.tmdbId, input.requestedEpisodes));
 
     // Ensure TV show exists in our database
     const showResult = await pool.query(

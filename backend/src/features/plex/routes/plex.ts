@@ -5,6 +5,7 @@ import http from 'http';
 import plexService from '../services/plexService';
 import plexSearchService from '../services/plexSearchService';
 import plexAuthService from '../services/plexAuthService';
+import { getMediaInfo } from '../services/plexMediaInfo';
 import { getAvailabilityService } from '../../requests/services/availabilityService';
 import { authenticateToken, requireAdmin, AuthenticatedRequest } from '../../../shared/middleware/auth';
 import { pool } from '../../../shared/database/db';
@@ -178,6 +179,18 @@ router.get('/server-info', authenticateToken, async (_req, res) => {
     logger.error('Error in /server-info:', error);
     return res.status(503).json({ error: 'Plex server unavailable' });
   }
+});
+
+// Quality badges for a title's file (4K, Dolby Vision, Dolby Atmos, CC).
+// A show or season reports its first episode. Unknowns come back null/false.
+router.get('/media-info/:ratingKey', authenticateToken, async (req, res) => {
+  const { ratingKey } = req.params;
+  if (!/^\d+$/.test(ratingKey)) {
+    return res.status(400).json({ error: 'Invalid rating key' });
+  }
+  const info = await getMediaInfo(ratingKey);
+  res.set('Cache-Control', 'private, max-age=600');
+  return res.json(info);
 });
 
 // Check Plex availability for all pending/wanted/acquiring requests (admin only)

@@ -4,6 +4,7 @@ import { SetupWizard } from '../../../src/features/setup/components/SetupWizard'
 import { IntegrationsStep } from '../../../src/features/setup/components/IntegrationsStep';
 import { EmailStep } from '../../../src/features/setup/components/EmailStep';
 import { DownloadsStep } from '../../../src/features/setup/components/DownloadsStep';
+import { PushStep } from '../../../src/features/setup/components/PushStep';
 
 const settingsApi = vi.hoisted(() => ({
   getSettings: vi.fn(async () => [] as unknown[]),
@@ -135,7 +136,9 @@ describe('SetupWizard', () => {
     await screen.findByText('Plex library sync');
     fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
 
-    expect(await screen.findByText(/Skipped for now: Public address, Email, Downloads, Extras/)).toBeInTheDocument();
+    const skippedList = await screen.findByRole('list', { name: 'Skipped for now' });
+    expect(skippedList.textContent).toMatch(/Public address: Not set.*Email: Not set.*Downloads: Not set.*Extras: Not set/);
+    expect(screen.getByText('Requests are kept, but nothing downloads.')).toBeInTheDocument();
     expect(screen.queryByText(/Address:/)).not.toBeInTheDocument();
     expect(calls.some(c => c.path === '/app-url')).toBe(false);
   });
@@ -528,6 +531,68 @@ describe('SetupWizard', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Keep current' }));
       expect(onDone).toHaveBeenCalledWith('SMTP (mail.example.com)');
       expect(screen.queryByRole('button', { name: 'Skip' })).not.toBeInTheDocument();
+    });
+  });
+
+  describe('iPhone push step', () => {
+    const baseRoutes = (relay: { available: boolean; enabled: boolean }, saved: unknown[]) => ({
+      'GET /state': () => ({ body: { plexConfigured: true, tmdbConfigured: true, appUrl: 'https://r.example.com' } }),
+      'GET /servers': () => ({ body: { servers } }),
+      'POST /server': () => ({ body: { name: 'Basement', uri: 'http://192.168.1.10:32400' } }),
+      'POST /tmdb': () => ({ body: { ok: true } }),
+      'POST /app-url': (b: unknown) => ({ body: { appUrl: (b as { appUrl: string }).appUrl } }),
+      'GET /email': () => ({ body: noEmail }),
+      'POST /skip': () => ({ body: { ok: true } }),
+      'GET /push-relay': () => ({ body: relay }),
+      'POST /push-relay': (b: unknown) => { saved.push(b); return { body: { available: true, ...(b as object) } }; },
+    });
+
+    const walkToEmail = async () => {
+      await screen.findByText('http://192.168.1.10:32400');
+      fireEvent.click(screen.getByRole('button', { name: 'Use this server' }));
+      fireEvent.change(await screen.findByPlaceholderText('TMDB API key'), { target: { value: 'abc123' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save key' }));
+      fireEvent.change(await screen.findByPlaceholderText('https://requests.example.com'), { target: { value: 'https://r.example.com' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save address' }));
+      await screen.findByLabelText('SMTP server');
+    };
+
+    it('explains push.drovie.app after email and saves the owner\'s choice', async () => {
+      const saved: unknown[] = [];
+      mockApi(baseRoutes({ available: true, enabled: false }, saved));
+      render(<SetupWizard ownerName="Dave" onComplete={vi.fn()} onSignOut={vi.fn()} />);
+      expect(await screen.findByText('iPhone push')).toBeInTheDocument();
+      await walkToEmail();
+      fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+
+      expect(await screen.findByText('iPhone notifications')).toBeInTheDocument();
+      expect(screen.getByText('push.drovie.app')).toBeInTheDocument();
+      expect(screen.getByText(/Nothing is sent now/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Use the relay' }));
+
+      await screen.findByRole('button', { name: 'Not now' });
+      expect(saved).toEqual([{ enabled: true }]);
+    });
+
+    it('leaves the step out on a server with its own Apple key', async () => {
+      const saved: unknown[] = [];
+      mockApi(baseRoutes({ available: false, enabled: false }, saved));
+      render(<SetupWizard ownerName="Dave" onComplete={vi.fn()} onSignOut={vi.fn()} />);
+      await walkToEmail();
+      expect(screen.queryByText('iPhone push')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+      await screen.findByRole('button', { name: 'Not now' });
+      expect(screen.queryByText('iPhone notifications')).not.toBeInTheDocument();
+      expect(saved).toEqual([]);
+    });
+
+    it('"Not now" turns the relay off', async () => {
+      const calls = mockApi({ 'POST /push-relay': () => ({ body: { available: true, enabled: false } }) });
+      const onDone = vi.fn();
+      render(<PushStep onBack={vi.fn()} onDone={onDone} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith('iPhone push off', false));
+      expect(calls[0].body).toEqual({ enabled: false });
     });
   });
 });

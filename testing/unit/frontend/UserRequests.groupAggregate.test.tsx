@@ -123,9 +123,6 @@ vi.mock('../../../src/features/tv-shows/hooks/useCachedTVShowEnrichment', () => 
   useCachedTVShowEnrichment: (tv: any) => ({ enrichedTVShow: tv, elementRef: { current: null } }),
 }));
 
-vi.mock('../../../src/shared/hooks/useSectionDetection', () => ({
-  useSectionDetection: () => ({ sectionRef: { current: null } }),
-}));
 
 vi.mock('../../../src/shared/hooks/useHorizontalScroll', () => ({
   useHorizontalScroll: () => ({

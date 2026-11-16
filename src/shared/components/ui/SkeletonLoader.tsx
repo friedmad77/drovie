@@ -1,6 +1,11 @@
 import React from 'react';
+import { DetailHeroSkeleton } from '../detail-hero/DetailHeroSkeleton';
+import { useViewportDetection } from '../../hooks/useViewportDetection';
 
-export const SkeletonLoader: React.FC = () => {
+/** Movie page loading state. Desktop pages get the hero layout; drawers and phones keep this one. */
+export const SkeletonLoader: React.FC<{ isInDrawer?: boolean }> = ({ isInDrawer = false }) => {
+  const { isMobile } = useViewportDetection();
+  if (!isMobile && !isInDrawer) return <DetailHeroSkeleton />;
   return (
     <div className="absolute inset-0 bg-plex-black/95 z-20 flex flex-col">
       {/* Backdrop Skeleton */}

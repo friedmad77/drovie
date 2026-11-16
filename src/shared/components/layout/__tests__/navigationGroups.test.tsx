@@ -27,8 +27,6 @@ vi.mock('../../../contexts/SideNavigationContext', () => ({
   useSideNavigation: () => ({
     isExpanded: true,
     setIsExpanded: vi.fn(),
-    isHoverExpanded: false,
-    setIsHoverExpanded: vi.fn(),
     expandedWidth: 240,
     setExpandedWidth: vi.fn(),
     isResizing: false,
@@ -37,6 +35,9 @@ vi.mock('../../../contexts/SideNavigationContext', () => ({
 }));
 vi.mock('../../../hooks/useRequestsBadgeCount', () => ({
   useRequestsBadgeCount: () => 0,
+}));
+vi.mock('../../../hooks/useHealthChecks', () => ({
+  useHealthChecks: () => ({ report: null, problemCount: 0, checking: false, checkNow: vi.fn() }),
 }));
 vi.mock('../../../hooks/useSetupReminders', () => ({
   useSetupReminders: () => ({ reminders: [], dismiss: vi.fn() }),

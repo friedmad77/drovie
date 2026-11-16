@@ -29,3 +29,20 @@ export const remindersForSection = (
   section: string
 ): ReminderItem[] =>
   reminders.filter((item) => REMINDER_TARGETS[item]?.category === category && REMINDER_TARGETS[item]?.section === section);
+
+/**
+ * What stays off while a setup step isn't done (PLX-303). Shown as "Not set"
+ * rows on the wizard's finish screen and on the Home setup card, so both say
+ * the same thing.
+ */
+export const REMINDER_CONSEQUENCES: Record<ReminderItem, string> = {
+  appUrl: "Links in emails and notifications can't open your server.",
+  email: 'Nobody gets an email when a request arrives or is ready to watch.',
+  downloads: 'Requests are kept, but nothing downloads.',
+  integrations: 'No ratings, artwork, Trakt lists or taste summaries.',
+  jackett: "Drovie can't search your trackers for sources.",
+};
+
+/** The Settings page that finishes a reminder. */
+export const reminderPath = (item: ReminderItem): string =>
+  `/settings/${REMINDER_TARGETS[item].category}/${REMINDER_TARGETS[item].section}`;

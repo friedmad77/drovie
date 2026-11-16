@@ -1,7 +1,10 @@
 # Drovie: self-hosted install (the app plus Postgres).
 #
-#   cp .env.example .env      # then set POSTGRES_PASSWORD
 #   docker compose up -d
+#
+# Nothing to configure first: the database password is generated on the first
+# start and kept in the `secrets` volume. Settings that you might want to
+# change live in .env (copy .env.example); all of them are optional.
 #
 # Open http://<this-host>:3001 and sign in with the Plex account that owns your
 # server: the first sign-in on a fresh install becomes the admin and opens the
@@ -30,6 +33,32 @@
 name: drovie
 
 services:
+  # Runs once on every start, then exits: writes the database password the db
+  # and app read. Keeps POSTGRES_PASSWORD from .env when one is set (installs
+  # made before this existed), otherwise generates one the first time and
+  # reuses it after. Uses the app image so there is nothing extra to pull.
+  secrets:
+    image: ghcr.io/friedmad77/drovie:${DROVIE_VERSION:-latest}
+    restart: "no"
+    user: "0:0"
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        f=/secrets/db_password
+        if [ -n "$$POSTGRES_PASSWORD" ]; then
+          printf '%s' "$$POSTGRES_PASSWORD" > "$$f"
+        elif [ ! -s "$$f" ]; then
+          head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$$f"
+          echo "Generated a database password"
+        fi
+        chmod 0444 "$$f"
+    volumes:
+      - secrets:/secrets
+
   app:
     image: ghcr.io/friedmad77/drovie:${DROVIE_VERSION:-latest}
     container_name: drovie
@@ -44,7 +73,8 @@ services:
       DB_PORT: 5432
       DB_NAME: drovie
       DB_USER: drovie
-      DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      # Read by start.sh: the password the secrets service wrote.
+      DB_PASSWORD_FILE: /run/drovie/db_password
       # Optional: when unset, the app generates one on first boot and keeps it
       # in the database.
       JWT_SECRET: ${JWT_SECRET:-}
@@ -68,6 +98,7 @@ services:
       # another machine. The address in Settings › put.io wins over this.
       PUTIO_STATUSD_URL: ${PUTIO_STATUSD_URL:-http://downloader:9494}
     volumes:
+      - secrets:/run/drovie:ro
       # Read-only view of the optional Jackett's config, so the wizard can pick
       # up its API key. Empty (and harmless) when Jackett isn't running.
       - jackett-config:/jackett-config:ro
@@ -81,12 +112,17 @@ services:
     image: postgres:17-alpine
     container_name: drovie-db
     restart: unless-stopped
+    depends_on:
+      secrets:
+        condition: service_completed_successfully
     environment:
       POSTGRES_DB: drovie
       POSTGRES_USER: drovie
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      # Only read when the database is first created.
+      POSTGRES_PASSWORD_FILE: /run/drovie/db_password
     volumes:
       - db-data:/var/lib/postgresql/data
+      - secrets:/run/drovie:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U drovie -d drovie"]
       interval: 5s
@@ -141,5 +177,6 @@ services:
 
 volumes:
   db-data:
+  secrets:
   jackett-config:
   downloader-config:

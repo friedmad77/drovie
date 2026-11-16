@@ -7,6 +7,8 @@
  */
 
 import React from 'react';
+import { DetailHeroSkeleton } from '../../../shared/components/detail-hero/DetailHeroSkeleton';
+import { useViewportDetection } from '../../../shared/hooks/useViewportDetection';
 
 interface PersonDetailsSkeletonProps {
   /** Whether rendering inside a drawer (mobile layout) */
@@ -16,6 +18,10 @@ interface PersonDetailsSkeletonProps {
 export const PersonDetailsSkeleton: React.FC<PersonDetailsSkeletonProps> = ({
   isInDrawer = false,
 }) => {
+  const { isMobile } = useViewportDetection();
+  // Desktop pages get the hero layout, like the movie and show pages.
+  if (!isMobile && !isInDrawer) return <DetailHeroSkeleton variant="person" />;
+
   // Mobile drawer layout - square hero with name overlay
   if (isInDrawer) {
     return (

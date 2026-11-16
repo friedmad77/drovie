@@ -1,4 +1,5 @@
 import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
+import { HeroQualityBadges } from '../../../shared/components/detail-hero/HeroQualityBadges';
 import { Calendar, Play, Drama, TMDBIcon, Building2, Flag, FlagFilled, Bookmark, BookmarkFilled } from '../../../shared/components/ui/icons';
 import { TrailerIcon } from '../../../shared/components/ui/TrailerIcon';
 import { MoreActionsMenu } from '../../../shared/components/ui/MoreActionsMenu';
@@ -50,6 +51,12 @@ interface TVShowDetailProps {
   isOnWatchlist?: boolean;
   isTogglingWatchlist?: boolean;
   onToggleWatchlist?: () => void;
+  /** True when the page's desktop hero already shows the title, rating, genres and overview. */
+  heroActive?: boolean;
+  /** Rendered right after the primary play action in hero mode (e.g. Follow). */
+  heroLeadAction?: React.ReactNode;
+  /** Reports when the episode player opens or closes, so the page can hold its hero trailer. */
+  onPlayerOpenChange?: (open: boolean) => void;
 }
 
 export const TVShowDetail: React.FC<TVShowDetailProps> = ({
@@ -75,7 +82,10 @@ export const TVShowDetail: React.FC<TVShowDetailProps> = ({
   onPlaybackComplete,
   isOnWatchlist = false,
   isTogglingWatchlist = false,
-  onToggleWatchlist
+  onToggleWatchlist,
+  heroActive = false,
+  heroLeadAction,
+  onPlayerOpenChange
 }) => {
   // Note: onGoBack and onClose are kept in interface for compatibility but buttons are now rendered
   // outside the transformed container in TVShowDetailsContainer for proper backdrop-filter
@@ -95,6 +105,9 @@ export const TVShowDetail: React.FC<TVShowDetailProps> = ({
 
   // State for player modal
   const [isPlayerOpen, setIsPlayerOpen] = useState(false);
+  useEffect(() => {
+    onPlayerOpenChange?.(isPlayerOpen);
+  }, [isPlayerOpen, onPlayerOpenChange]);
   const [playerRatingKey, setPlayerRatingKey] = useState<string | null>(null);
   const [playerEpisodeTitle, setPlayerEpisodeTitle] = useState<string>('');
 
@@ -128,6 +141,17 @@ export const TVShowDetail: React.FC<TVShowDetailProps> = ({
     }
     return null;
   }, [effectiveBackgroundSquare, tvShow?.backgroundSquare, tvShow?.backdrop_path]);
+
+  // Facts the desktop hero already shows are hidden from the card at lg+. With a
+  // backgroundSquare they are phone-hidden too, so they disappear entirely.
+  // (Literal class strings so Tailwind's scanner sees them.)
+  const desktopFact = (display: 'block' | 'inline') => {
+    if (bgSquare) {
+      if (heroActive) return 'hidden';
+      return display === 'block' ? 'hidden lg:block' : 'hidden lg:inline';
+    }
+    return heroActive ? 'lg:hidden' : '';
+  };
 
   // Reset image loaded states when TV show changes (for fade-in transitions)
   // Also check if images are already cached/complete to handle race conditions
@@ -266,6 +290,23 @@ export const TVShowDetail: React.FC<TVShowDetailProps> = ({
 
   // Calculate show availability status
   const showAvailability = getShowAvailabilityStatus(tvShow);
+  // Quality badges come from a file, and a show has none of its own: use the first episode on Plex.
+  const heroQualityKey =
+    plexRatingKey ??
+    tvShow.plexRatingKey ??
+    (seasons || [])
+      .flatMap((s) => s.episodes || [])
+      .find((ep) => ep.watchStatus?.plexRatingKey)?.watchStatus?.plexRatingKey;
+
+  // In the hero the facts row shows just the years; a running show stays open-ended.
+  const heroYearSpan = (() => {
+    const start = tvShow.first_air_date?.slice(0, 4);
+    const end = tvShow.last_air_date?.slice(0, 4);
+    if (!start) return '';
+    const ended = tvShow.status === 'Ended' || tvShow.status === 'Canceled';
+    if (ended) return end && end !== start ? `${start}–${end}` : start;
+    return `${start}–`;
+  })();
 
   return (
     <div className="space-y-8 relative">
@@ -397,15 +438,13 @@ export const TVShowDetail: React.FC<TVShowDetailProps> = ({
         {/* Title - hidden on mobile/tablet when backgroundSquare is shown, always visible on lg+ */}
         <h1
           ref={titleRef}
-          className={`text-3xl sm:text-4xl font-bold text-white mb-4 text-center lg:text-left ${
-            bgSquare ? 'hidden lg:block' : ''
-          }`}
+          className={`text-3xl sm:text-4xl font-bold text-white mb-4 text-center lg:text-left ${desktopFact('block')}`}
         >
           {tvShow.name}
         </h1>
 
         {/* Created by line - Desktop only, like movie's "Directed by" */}
-        {tvShow.created_by && tvShow.created_by.length > 0 && (onPersonClick || onPersonSearch) && (
+        {!heroActive && tvShow.created_by && tvShow.created_by.length > 0 && (onPersonClick || onPersonSearch) && (
           <p className="hidden lg:block text-gray-400 text-sm mb-2 text-center lg:text-left">
             Created by{' '}
             {tvShow.created_by.map((creator, index) => (
@@ -435,16 +474,22 @@ export const TVShowDetail: React.FC<TVShowDetailProps> = ({
         )}
 
         {/* TV Show Meta Information */}
-        <div className="space-y-3 mb-6">
+        <div className={`space-y-3 ${heroActive ? 'mb-5' : 'mb-6'}`}>
           {/* Basic metadata row - Hidden on mobile when backgroundSquare shown, visible on desktop */}
           <div className={`flex flex-wrap items-center justify-center lg:justify-start gap-4 text-sm text-gray-300 ${
             bgSquare ? 'hidden lg:flex' : ''
           }`}>
             <div className="flex items-center space-x-1">
               <Calendar className="w-4 h-4" />
-              <span>{formatDate(tvShow.first_air_date)}</span>
-              {tvShow.last_air_date && tvShow.last_air_date !== tvShow.first_air_date && (
-                <span> - {formatDate(tvShow.last_air_date)}</span>
+              {heroActive ? (
+                <span>{heroYearSpan}</span>
+              ) : (
+                <>
+                  <span>{formatDate(tvShow.first_air_date)}</span>
+                  {tvShow.last_air_date && tvShow.last_air_date !== tvShow.first_air_date && (
+                    <span> - {formatDate(tvShow.last_air_date)}</span>
+                  )}
+                </>
               )}
             </div>
 
@@ -471,16 +516,18 @@ export const TVShowDetail: React.FC<TVShowDetailProps> = ({
                 <span>{formatTmdbRatingAsPercentage(tvShow.vote_average)}</span>
               </div>
             )}
+
+            {heroActive && tvShow.isAvailableOnPlex && (
+              <HeroQualityBadges ratingKey={heroQualityKey} className="hidden lg:inline-flex" />
+            )}
           </div>
 
           {/* Status labels + TMDB rating on mobile - Centered on mobile, left-aligned on desktop */}
-          {(tvShow.content_rating || tvShow.status || isShowCurrentlyAiring(tvShow) || showAvailability.status !== 'unavailable' || isValidTmdbRating(tvShow.vote_average)) && (
+          {!heroActive && (tvShow.content_rating || tvShow.status || isShowCurrentlyAiring(tvShow) || showAvailability.status !== 'unavailable' || isValidTmdbRating(tvShow.vote_average)) && (
             <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2">
               {/* Content rating - Hidden on mobile/tablet when backgroundSquare shown (it's in the overlay) */}
               {tvShow.content_rating && (
-                <span className={`bg-gray-700 text-white px-2 py-1 rounded text-xs font-bold border border-gray-600 ${
-                  bgSquare ? 'hidden lg:inline' : ''
-                }`}>
+                <span className={`bg-gray-700 text-white px-2 py-1 rounded text-xs font-bold border border-gray-600 ${desktopFact('inline')}`}>
                   {tvShow.content_rating}
                 </span>
               )}
@@ -529,9 +576,7 @@ export const TVShowDetail: React.FC<TVShowDetailProps> = ({
 
         {/* Genres - Hidden on mobile/tablet when backgroundSquare shown (it's in the overlay), visible on desktop */}
         {tvShow.genres && tvShow.genres.length > 0 && (
-          <div className={`mb-4 text-center lg:text-left ${
-            bgSquare ? 'hidden lg:block' : ''
-          }`}>
+          <div className={`mb-4 text-center lg:text-left ${desktopFact('block')}`}>
             <span className="text-gray-300 text-sm">
               {tvShow.genres.map(genre => genre.name).join(', ')}
             </span>
@@ -539,8 +584,8 @@ export const TVShowDetail: React.FC<TVShowDetailProps> = ({
         )}
 
         {/* Action Buttons - circular icons on mobile/tablet, regular buttons on desktop */}
-        {(onPlayTrailer || tvShow?.isAvailableOnPlex || user?.isAdmin || (seasons && seasons.length > 0)) && (
-          <div className="flex justify-center lg:justify-start gap-4 lg:gap-3 mb-6">
+        {(onPlayTrailer || tvShow?.isAvailableOnPlex || user?.isAdmin || (seasons && seasons.length > 0) || (heroActive && heroLeadAction)) && (
+          <div className="flex justify-center lg:justify-start lg:items-center gap-4 lg:gap-3 mb-6">
             {/* Next Episode Button - Primary action, show-level */}
             {seasons && seasons.length > 0 && (
               <NextEpisodeButton
@@ -549,6 +594,10 @@ export const TVShowDetail: React.FC<TVShowDetailProps> = ({
                 onPlay={handlePlayNextEpisode}
                 isLoading={!seasons.some(s => s.episodes && s.episodes.length > 0)}
               />
+            )}
+
+            {heroActive && heroLeadAction && (
+              <div className="hidden lg:flex items-center">{heroLeadAction}</div>
             )}
 
             {/* Trailer Button */}
@@ -697,12 +746,13 @@ export const TVShowDetail: React.FC<TVShowDetailProps> = ({
 
         {/* Overview */}
         {tvShow.overview && (
-          <p className="text-gray-300 text-base leading-relaxed mb-2 lg:mb-6">
+          <p className={`text-gray-300 text-base leading-relaxed mb-2 lg:mb-6 ${heroActive ? 'lg:hidden' : ''}`}>
             {tvShow.overview}
           </p>
         )}
 
-        {/* External Links - M3 Split Button */}
+        {/* External Links - M3 Split Button (in the hero layout these move under the Extras shelf) */}
+        {!heroActive && (
         <div className="mb-2 lg:mb-6">
           <ExternalLinksSplitButton
             mediaType="tv"
@@ -711,11 +761,13 @@ export const TVShowDetail: React.FC<TVShowDetailProps> = ({
             title={tvShow.name}
           />
         </div>
+        )}
 
         {/* Networks - Hidden on mobile/tablet */}
-        {tvShow.networks && tvShow.networks.length > 0 && (
-          <div className="hidden lg:block mb-6">
-            <h3 className="text-lg font-semibold text-white mb-3 flex items-center space-x-2">
+        {!heroActive && tvShow.networks && tvShow.networks.length > 0 && (
+          <div className={`hidden lg:block ${heroActive ? 'mb-0' : 'mb-6'}`}>
+            {/* In the hero the chips speak for themselves; the heading would only add height. */}
+            <h3 className={`text-lg font-semibold text-white mb-3 flex items-center space-x-2 ${heroActive ? 'sr-only' : ''}`}>
               <Building2 className="w-5 h-5" />
               <span>Networks</span>
             </h3>

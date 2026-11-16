@@ -3,6 +3,8 @@ import { pool } from '../../../shared/database/db';
 import plexAuthService from '../../plex/services/plexAuthService';
 import { authenticateToken, requireAdmin, AuthenticatedRequest } from '../../../shared/middleware/auth';
 import { createServiceLogger } from '../../../utils/logger';
+import { getRequestLimitStatus } from '../../acquisition/requestLimits';
+import { forgetViewerCap, getViewerCap, isRatingCap, RATING_CAPS } from '../../parental';
 
 const logger = createServiceLogger('Users');
 
@@ -35,6 +37,9 @@ interface AppUser {
   is_admin: boolean;
   auto_approve_movies?: boolean;
   auto_approve_tv?: boolean;
+  request_limit_movies?: number | null;
+  request_limit_tv?: number | null;
+  max_content_rating?: string | null;
   plex_token?: string;
 }
 
@@ -112,7 +117,7 @@ router.get('/plex-users', authenticateToken, requireAdmin, async (_req: Authenti
 router.get('/', authenticateToken, requireAdmin, async (_req: AuthenticatedRequest, res: Response) => {
   try {
     const result = await pool.query(
-      'SELECT id, plex_id, username, title, email, thumb, is_admin, auto_approve_movies, auto_approve_tv, last_login, created_at, plex_token FROM users ORDER BY created_at DESC'
+      'SELECT id, plex_id, username, title, email, thumb, is_admin, auto_approve_movies, auto_approve_tv, request_limit_movies, request_limit_tv, max_content_rating, last_login, created_at, plex_token FROM users ORDER BY created_at DESC'
     );
     
     // Enrich users with personal token data if available
@@ -211,6 +216,111 @@ router.patch('/:userId/auto-approve', authenticateToken, requireAdmin, async (re
     res.json({ user: result.rows[0] });
   } catch (error) {
     logger.error('Error updating auto-approve:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * GET /api/users/me/request-limits
+ *
+ * Where the signed-in person stands against their weekly request limits
+ * (PLX-291): `{ movie: RequestLimitStatus, tv: RequestLimitStatus }`. A
+ * `limit` of null means no limit (and `exempt` is true for admins).
+ */
+router.get('/me/request-limits', authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const [movie, tv] = await Promise.all([
+      getRequestLimitStatus(userId, 'movie'),
+      getRequestLimitStatus(userId, 'tv'),
+    ]);
+    const maxContentRating = await getViewerCap(userId).catch(() => null);
+    res.json({ movie, tv, maxContentRating });
+  } catch (error) {
+    logger.error('Error reading request limits:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/** A per-person limit from a request body: null clears it, otherwise a whole number from 0. */
+function parseLimitOverride(value: unknown): { ok: true; value: number | null } | { ok: false } {
+  if (value === null) return { ok: true, value: null };
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 1000) {
+    return { ok: true, value };
+  }
+  return { ok: false };
+}
+
+/**
+ * PATCH /api/users/:userId/request-limits (admin only)
+ *
+ * Body: `{ movies?: number | null, tv?: number | null }`. A number overrides
+ * the weekly default for this person (0 = no limit); null goes back to the
+ * default. Movies count requests, TV counts seasons. Admins are never limited.
+ */
+router.patch('/:userId/request-limits', authenticateToken, requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { userId } = req.params;
+    const body = req.body ?? {};
+    const sets: string[] = [];
+    const params: Array<number | null | string> = [];
+    for (const [field, column] of [['movies', 'request_limit_movies'], ['tv', 'request_limit_tv']] as const) {
+      if (!(field in body)) continue;
+      const parsed = parseLimitOverride(body[field]);
+      if (!parsed.ok) {
+        return res.status(400).json({ error: `${field} must be a whole number from 0 to 1000, or null for the default` });
+      }
+      params.push(parsed.value);
+      sets.push(`${column} = $${params.length}`);
+    }
+    if (sets.length === 0) {
+      return res.status(400).json({ error: 'Send movies, tv or both' });
+    }
+    params.push(userId);
+    const result = await pool.query(
+      `UPDATE users SET ${sets.join(', ')}
+        WHERE id = $${params.length}
+        RETURNING id, username, is_admin, request_limit_movies, request_limit_tv`,
+      params
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+    res.json({ user: result.rows[0] });
+  } catch (error) {
+    logger.error('Error updating request limits:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * PATCH /api/users/:userId/content-rating (admin only)
+ *
+ * Body: `{ maxRating: 'G' | 'PG' | 'PG-13' | 'R' | null }`. Makes this a kid
+ * account (PLX-291): titles above the cap, and titles with no US rating, are
+ * hidden from Discover, search and lists and can't be requested. TV maps
+ * across (TV-G, TV-PG, TV-14, TV-MA). null removes the cap. Admins are never
+ * capped.
+ */
+router.patch('/:userId/content-rating', authenticateToken, requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { userId } = req.params;
+    const { maxRating } = req.body ?? {};
+    if (maxRating !== null && !isRatingCap(maxRating)) {
+      return res.status(400).json({ error: `maxRating must be one of ${RATING_CAPS.join(', ')}, or null for no limit` });
+    }
+    const result = await pool.query(
+      `UPDATE users SET max_content_rating = $1 WHERE id = $2
+        RETURNING id, username, is_admin, max_content_rating`,
+      [maxRating, userId]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+    forgetViewerCap(userId);
+    res.json({ user: result.rows[0] });
+  } catch (error) {
+    logger.error('Error updating content rating cap:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });

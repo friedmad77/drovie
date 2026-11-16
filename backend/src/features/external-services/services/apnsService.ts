@@ -1,7 +1,14 @@
-// Apple Push Notification service (APNs) for native iOS clients. Two providers
-// run side-by-side — sandbox (debug builds) and production (TestFlight + App
-// Store) — selected per device by the `is_production` flag the iOS client
-// stamped at subscribe time.
+// Apple Push Notification service (APNs) for native iOS clients.
+//
+// Two modes, decided at startup (PLX-240):
+//   direct — this server holds its own APNS_* key and talks to Apple. Two
+//            providers run side by side, sandbox (debug builds) and production
+//            (TestFlight + App Store), selected per device by the
+//            `is_production` flag the iOS client stamped at subscribe time.
+//   relay  — the default when no APNS_* key is configured. Pushes go through
+//            the Drovie push relay, which holds the App Store app's key. The
+//            relay sees a generic alert; the real content is sealed with a key
+//            only the device holds (apnsPayloadCrypto.ts).
 
 import fs from 'fs';
 import apn from '@parse/node-apn';
@@ -9,6 +16,21 @@ import { pool } from '../../../shared/database/db';
 import { createServiceLogger } from '../../../utils/logger';
 import type { NotificationType, PushNotificationPayload } from './pushNotificationService';
 import { toAppUrl } from '../../../shared/utils/basePath';
+import {
+  ApnsRelayClient,
+  RELAY_BATCH_SIZE,
+  RELAY_BUNDLE_ID,
+  isRelayEnabled,
+  setRelayEnabledSetting,
+  relayUrl,
+  type RelayAttempt,
+} from './apnsRelay';
+import {
+  GENERIC_ALERT,
+  PAYLOAD_ENCRYPTION_VERSION,
+  parseEncryptionKey,
+  sealNotification,
+} from './apnsPayloadCrypto';
 
 const logger = createServiceLogger('APNs');
 const DEVICE_TOKEN_REGEX = /^[a-fA-F0-9]{40,200}$/;
@@ -47,11 +69,32 @@ export interface ApnsSubscription {
   userIdInt: number;
   username: string;
   userAgent?: string;
+  /** Base64 AES-256 key from the app, used to seal relayed pushes. */
+  encryptionKey?: string | null;
 }
 
+export type ApnsMode = 'direct' | 'relay' | 'off';
+
 export interface ApnsStatus {
-  /** At least one provider is live, so iOS pushes are being sent. */
+  /** iOS pushes are being sent, directly or through the relay. */
   ready: boolean;
+  mode: ApnsMode;
+  /**
+   * The server has no Apple key of its own, so iOS push needs the relay. The
+   * admin opts in (setup wizard or Settings › Push); mode is 'relay' once they do.
+   */
+  relayAvailable: boolean;
+  /** Present in relay mode only. */
+  relay?: {
+    url: string;
+    registered: boolean;
+    /** The relay has switched this install off. */
+    disabled: boolean;
+    usedToday: number | null;
+    dailyCap: number | null;
+    /** Devices whose app sent an encryption key, so their pushes carry content. */
+    encryptedDevices: number;
+  };
   bundleId: string | null;
   sandbox: boolean;
   production: boolean;
@@ -64,6 +107,22 @@ export interface ApnsStatus {
     /** Registered or re-registered by the app in the last 7 days. */
     active: number;
   };
+}
+
+/**
+ * What the health check needs, read without contacting Apple or the relay
+ * (PLX-240). The Status page runs it every five minutes.
+ */
+export interface ApnsHealth {
+  mode: ApnsMode;
+  relayAvailable: boolean;
+  /** APNS_TEAM_ID and APNS_BUNDLE_ID are set, so the admin meant direct mode. */
+  keyConfigured: boolean;
+  sandbox: boolean;
+  production: boolean;
+  devices: ApnsStatus['devices'];
+  encryptedDevices: number;
+  relay?: { url: string; registered: boolean; lastAttempt: RelayAttempt | null };
 }
 
 interface SubscriptionFilter {
@@ -87,6 +146,9 @@ interface SendAttempt {
 }
 
 class ApnsService {
+  private mode: ApnsMode = 'off';
+  private relayAvailable = false;
+  private relay: ApnsRelayClient | null = null;
   private devProvider: apn.Provider | null = null;
   private prodProvider: apn.Provider | null = null;
   private bundleId: string | null = null;
@@ -100,11 +162,16 @@ class ApnsService {
   private readonly sessionGates = new Map<boolean, Promise<void>>();
 
   async initialize(): Promise<void> {
+    this.mode = 'off';
+    this.relay = null;
+    this.relayAvailable = false;
+    this.bundleId = null;
     const teamId = process.env.APNS_TEAM_ID?.trim();
     const bundleId = process.env.APNS_BUNDLE_ID?.trim();
 
     if (!teamId || !bundleId) {
-      logger.warn('APNs disabled — set APNS_TEAM_ID and APNS_BUNDLE_ID to enable');
+      this.relayAvailable = true;
+      await this.initializeRelay();
       return;
     }
 
@@ -128,8 +195,29 @@ class ApnsService {
       logger.warn('APNs production provider not configured — TestFlight/App Store tokens will be skipped');
     }
 
+    this.mode = 'direct';
     logger.info(
       `APNs initialized (bundle=${bundleId}, dev=${this.devProvider ? 'on' : 'off'}, prod=${this.prodProvider ? 'on' : 'off'})`
+    );
+  }
+
+  // Only reached when APNS_TEAM_ID/APNS_BUNDLE_ID are unset. A server that set
+  // them but has a broken key stays off rather than silently switching to the
+  // relay, since its bundle id may not be the App Store app's.
+  private async initializeRelay(): Promise<void> {
+    if (!(await isRelayEnabled())) {
+      logger.info('iOS push is off — no APNS_* key is set and the admin has not turned on the push relay');
+      return;
+    }
+    this.mode = 'relay';
+    this.bundleId = RELAY_BUNDLE_ID;
+    this.relay = new ApnsRelayClient(relayUrl());
+    logger.info(`APNs using the Drovie push relay at ${this.relay.url}`);
+    // No network call at boot. A server registers with the relay only when it
+    // first has an iOS push to send, so one with push off or no iPhones never
+    // contacts it. Existing credentials are loaded so the Push page can show usage.
+    void this.relay.loadSaved().catch((err) =>
+      logger.warn(`Couldn't load saved push relay credentials: ${err instanceof Error ? err.message : String(err)}`)
     );
   }
 
@@ -171,33 +259,102 @@ class ApnsService {
   async getStatus(env: NodeJS.ProcessEnv = process.env): Promise<ApnsStatus> {
     const has = (name: string) => Boolean(env[name]?.trim());
     const missing: string[] = [];
-    if (!has('APNS_TEAM_ID')) missing.push('APNS_TEAM_ID');
-    if (!has('APNS_BUNDLE_ID')) missing.push('APNS_BUNDLE_ID');
-    const sandbox = this.devProvider !== null;
-    const production = this.prodProvider !== null;
+    const relayMode = this.mode === 'relay';
+    if (!relayMode && !has('APNS_TEAM_ID')) missing.push('APNS_TEAM_ID');
+    if (!relayMode && !has('APNS_BUNDLE_ID')) missing.push('APNS_BUNDLE_ID');
+    const sandbox = relayMode || this.devProvider !== null;
+    const production = relayMode || this.prodProvider !== null;
     if (!production) {
       if (!has('APNS_KEY_ID_PROD')) missing.push('APNS_KEY_ID_PROD');
       if (!has('APNS_KEY_P8_PROD') && !has('APNS_KEY_PATH_PROD')) missing.push('APNS_KEY_P8_PROD');
     }
 
+    const { devices, encryptedDevices } = await this.countDevices();
+
+    const status: ApnsStatus = {
+      ready: this.isReady(),
+      mode: this.mode,
+      relayAvailable: this.relayAvailable,
+      bundleId: this.bundleId,
+      sandbox,
+      production,
+      missing,
+      devices,
+    };
+    if (this.relay) {
+      const install = await this.relay.getInstallStatus().catch(() => null);
+      status.relay = {
+        url: this.relay.url,
+        registered: this.relay.isRegistered(),
+        disabled: install?.disabled ?? false,
+        usedToday: install?.usedToday ?? null,
+        dailyCap: install?.dailyCap ?? null,
+        encryptedDevices,
+      };
+    }
+    return status;
+  }
+
+  private async countDevices(): Promise<{ devices: ApnsStatus['devices']; encryptedDevices: number }> {
     const devices = { total: 0, production: 0, sandbox: 0, active: 0 };
+    let encryptedDevices = 0;
     try {
       const result = await pool.query(
         `SELECT COUNT(*)::int AS total,
                 COUNT(*) FILTER (WHERE is_production)::int AS production,
                 COUNT(*) FILTER (WHERE NOT is_production)::int AS sandbox,
-                COUNT(*) FILTER (WHERE updated_at > NOW() - INTERVAL '7 days')::int AS active
+                COUNT(*) FILTER (WHERE updated_at > NOW() - INTERVAL '7 days')::int AS active,
+                COUNT(*) FILTER (WHERE encryption_key IS NOT NULL)::int AS encrypted
            FROM apns_subscriptions`
       );
-      Object.assign(devices, result.rows[0] ?? {});
+      const { encrypted, ...counts } = result.rows[0] ?? {};
+      Object.assign(devices, counts);
+      encryptedDevices = encrypted ?? 0;
     } catch (err) {
       logger.error('Failed to count APNs subscriptions:', err);
     }
+    return { devices, encryptedDevices };
+  }
 
-    return { ready: this.isReady(), bundleId: this.bundleId, sandbox, production, missing, devices };
+  /** Health-check snapshot. Reads the database only; never calls Apple or the relay. */
+  async getHealth(env: NodeJS.ProcessEnv = process.env): Promise<ApnsHealth> {
+    const has = (name: string) => Boolean(env[name]?.trim());
+    const relayMode = this.mode === 'relay';
+    const { devices, encryptedDevices } = await this.countDevices();
+    return {
+      mode: this.mode,
+      relayAvailable: this.relayAvailable,
+      keyConfigured: has('APNS_TEAM_ID') && has('APNS_BUNDLE_ID'),
+      sandbox: relayMode || this.devProvider !== null,
+      production: relayMode || this.prodProvider !== null,
+      devices,
+      encryptedDevices,
+      ...(this.relay ? {
+        relay: { url: this.relay.url, registered: this.relay.isRegistered(), lastAttempt: this.relay.getLastAttempt() },
+      } : {}),
+    };
+  }
+
+  /**
+   * Turn the push relay on or off (setup wizard, Settings › Push) and apply it
+   * now. Turning it on contacts nothing: the server registers with the relay
+   * the first time it has an iOS push to send.
+   */
+  async setRelayEnabled(enabled: boolean): Promise<void> {
+    await setRelayEnabledSetting(enabled);
+    if (this.relayAvailable) await this.initialize();
+  }
+
+  isRelayAvailable(): boolean {
+    return this.relayAvailable;
+  }
+
+  getMode(): ApnsMode {
+    return this.mode;
   }
 
   isReady(): boolean {
+    if (this.mode === 'relay') return this.relay !== null;
     return this.bundleId !== null && (this.devProvider !== null || this.prodProvider !== null);
   }
 
@@ -205,17 +362,26 @@ class ApnsService {
     try {
       await pool.query(
         `INSERT INTO apns_subscriptions
-           (user_id_int, username, device_token, bundle_id, is_production, user_agent, last_used_at)
-         VALUES ($1, $2, $3, $4, $5, $6, NOW())
+           (user_id_int, username, device_token, bundle_id, is_production, user_agent, encryption_key, last_used_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
          ON CONFLICT (device_token) DO UPDATE SET
            user_id_int   = EXCLUDED.user_id_int,
            username      = EXCLUDED.username,
            bundle_id     = EXCLUDED.bundle_id,
            is_production = EXCLUDED.is_production,
            user_agent    = COALESCE(EXCLUDED.user_agent, apns_subscriptions.user_agent),
+           encryption_key = COALESCE(EXCLUDED.encryption_key, apns_subscriptions.encryption_key),
            updated_at    = NOW(),
            last_used_at  = NOW()`,
-        [sub.userIdInt, sub.username, sub.deviceToken, sub.bundleId, sub.isProduction, sub.userAgent ?? null]
+        [
+          sub.userIdInt,
+          sub.username,
+          sub.deviceToken,
+          sub.bundleId,
+          sub.isProduction,
+          sub.userAgent ?? null,
+          sub.encryptionKey ?? null,
+        ]
       );
       return true;
     } catch (err) {
@@ -258,7 +424,7 @@ class ApnsService {
     }
 
     const result = await pool.query(
-      `SELECT s.device_token, s.bundle_id, s.is_production, s.user_id_int, s.username
+      `SELECT s.device_token, s.bundle_id, s.is_production, s.user_id_int, s.username, s.encryption_key
          FROM apns_subscriptions s
          JOIN users u ON u.id = s.user_id_int
          LEFT JOIN user_notification_preferences unp ON unp.user_id = s.user_id_int
@@ -271,6 +437,7 @@ class ApnsService {
       isProduction: r.is_production,
       userIdInt: r.user_id_int,
       username: r.username,
+      encryptionKey: r.encryption_key ?? null,
     }));
   }
 
@@ -296,6 +463,7 @@ class ApnsService {
 
   // Public so tests/admin tooling can target a specific token directly.
   async sendToToken(sub: ApnsSubscription, payload: PushNotificationPayload): Promise<boolean> {
+    if (this.mode === 'relay') return (await this.sendViaRelay([sub], payload))[0] ?? false;
     return (await this.attemptSend(sub, payload)).ok;
   }
 
@@ -455,6 +623,13 @@ class ApnsService {
   ): Promise<{ sent: number; failed: number }> {
     if (subs.length === 0) return { sent: 0, failed: 0 };
 
+    if (this.mode === 'relay') {
+      const results = await this.sendViaRelay(subs, payload);
+      await this.markUsed(subs.filter((_, i) => results[i]).map((s) => s.deviceToken));
+      const sent = results.filter(Boolean).length;
+      return { sent, failed: results.length - sent };
+    }
+
     // Safe to fan out: withEstablishedSession holds these back until the
     // provider's session exists.
     const attempts = await Promise.all(subs.map((s) => this.attemptSend(s, payload)));
@@ -462,16 +637,87 @@ class ApnsService {
 
     const results = attempts.map((a) => a.ok);
     const sent = results.filter(Boolean).length;
-    if (sent > 0) {
-      // One UPDATE for the whole batch instead of per-send, keeps the broadcast
-      // path from dog-piling the apns_subscriptions row writes.
-      const sentTokens = subs.filter((_, i) => results[i]).map((s) => s.deviceToken);
-      await pool.query(
-        'UPDATE apns_subscriptions SET last_used_at = NOW() WHERE device_token = ANY($1::text[])',
-        [sentTokens]
-      );
-    }
+    await this.markUsed(subs.filter((_, i) => results[i]).map((s) => s.deviceToken));
     return { sent, failed: results.length - sent };
+  }
+
+  // One UPDATE for the whole batch instead of per-send, keeps the broadcast
+  // path from dog-piling the apns_subscriptions row writes.
+  private async markUsed(tokens: string[]): Promise<void> {
+    if (tokens.length === 0) return;
+    await pool.query(
+      'UPDATE apns_subscriptions SET last_used_at = NOW() WHERE device_token = ANY($1::text[])',
+      [tokens]
+    );
+  }
+
+  /**
+   * What the relay carries for one device: a generic alert, plus the real
+   * content sealed with the device's key when the app sent one. An app with no
+   * key (older versions) just shows the generic alert.
+   */
+  buildRelayPayload(sub: ApnsSubscription, payload: PushNotificationPayload): Record<string, unknown> {
+    const aps = { alert: { ...GENERIC_ALERT }, sound: 'default', 'mutable-content': 1 };
+    const key = parseEncryptionKey(sub.encryptionKey);
+    if (!key) return { aps };
+    const enc = sealNotification(
+      {
+        title: payload.title,
+        body: payload.body,
+        type: payload.type,
+        tag: payload.tag,
+        url: toAppUrl(payload.url),
+        requestId: payload.requestId,
+        posterUrl: payload.posterUrl,
+      },
+      key
+    );
+    return { aps, enc, v: PAYLOAD_ENCRYPTION_VERSION };
+  }
+
+  /** Returns one delivered flag per subscription, in order. */
+  private async sendViaRelay(
+    subs: ApnsSubscription[],
+    payload: PushNotificationPayload
+  ): Promise<boolean[]> {
+    const results = subs.map(() => false);
+    if (!this.relay) return results;
+
+    // The relay only signs for the App Store app; anything else would bounce.
+    const eligible = subs.map((sub, i) => ({ sub, i })).filter(({ sub }) => sub.bundleId === RELAY_BUNDLE_ID);
+
+    for (let start = 0; start < eligible.length; start += RELAY_BATCH_SIZE) {
+      const chunk = eligible.slice(start, start + RELAY_BATCH_SIZE);
+      const outcome = await this.relay.send(
+        chunk.map(({ sub }) => ({
+          deviceToken: sub.deviceToken,
+          isProduction: sub.isProduction,
+          payload: this.buildRelayPayload(sub, payload),
+        }))
+      );
+      // A refused or unreachable batch is logged (throttled) by the client;
+      // nothing was sent, and the inbox row exists regardless.
+      if (outcome.kind === 'failed') continue;
+
+      for (let n = 0; n < chunk.length; n++) {
+        const { sub, i } = chunk[n];
+        const { status, reason } = outcome.results[n] ?? { status: 0 };
+        if (status === 200) {
+          results[i] = true;
+        } else if (reason === 'BadDeviceToken' || reason === 'Unregistered' || status === 410) {
+          logger.info(
+            `APNs token invalid (${reason ?? status}) — removing subscription for ${sub.deviceToken.slice(0, 8)}…`
+          );
+          await this.removeSubscription(sub.deviceToken);
+        } else {
+          logger.warn(
+            `APNs relay send failed: status=${status || 'n/a'} reason=${reason ?? 'unknown'} ` +
+              `env=${sub.isProduction ? 'prod' : 'dev'} token=${sub.deviceToken.slice(0, 8)}…`
+          );
+        }
+      }
+    }
+    return results;
   }
 
   /**
@@ -519,6 +765,7 @@ class ApnsService {
   }
 
   async shutdown(): Promise<void> {
+    this.relay = null;
     await Promise.all([this.devProvider?.shutdown(), this.prodProvider?.shutdown()]);
     this.devProvider = null;
     this.prodProvider = null;

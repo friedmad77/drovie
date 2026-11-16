@@ -650,7 +650,7 @@ class EmailService {
   }
 
   private getMovieAvailableTemplate(data: EmailData): EmailTemplate {
-    const subject = `🎬 "${data.movieTitle}" is now available on Plex!`;
+    const subject = `🎬 "${data.movieTitle}" is ready to watch on Plex`;
     
     const bodyText = `
 Hi ${data.toName || 'there'}!
@@ -1046,7 +1046,7 @@ ${getServerNameSync()}
   }
 
   private getMovieAvailableWithLinkTemplate(data: EmailData): EmailTemplate {
-    const subject = `🎬 "${data.movieTitle}" is now available on Plex!`;
+    const subject = `🎬 "${data.movieTitle}" is ready to watch on Plex`;
     
     // Build genre string
     const genreText = data.movieGenres && data.movieGenres.length > 0 
@@ -1231,7 +1231,7 @@ ${getServerNameSync()}
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Request Rejected</title>
+  <title>Request declined</title>
   <style>
     body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; background: #f4f4f4; }
     .email-container { background: white; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
@@ -2404,7 +2404,7 @@ ${getServerNameSync()}
       if (await this.isResendActive()) {
         // Use React Email with Resend
         const isMovie = data.mediaType === 'movie';
-        const subject = `${isMovie ? '🎬' : '📺'} "${data.mediaTitle}" is now available on Plex!`;
+        const subject = `${isMovie ? '🎬' : '📺'} "${data.mediaTitle}" is ready to watch on Plex`;
         const props = this.convertToMediaAvailableProps(dataWithDirectUrl, appUrl, plexUrl || appUrl);
         result = await resendEmailProvider.sendMediaAvailableEmail(
           data.toEmail,
@@ -3277,6 +3277,37 @@ ${getServerNameSync()}
       return result.rowCount || 0;
     } catch (error) {
       this.logger.error('Error cleaning up old emails:', error);
+      return 0;
+    }
+  }
+
+  /**
+   * Plain email to every admin with an address, for a health alert that
+   * can't be delivered by push because push itself is what broke (PLX-240).
+   * Skipped when email is off or not set up. Never throws.
+   */
+  async sendAdminHealthEmail(data: { subject: string; text: string }): Promise<number> {
+    try {
+      const globalEnabled = await settingsService.getSetting('email_notifications_enabled');
+      if (globalEnabled?.value !== 'true' || !await this.isConfigured()) return 0;
+      const admins = await pool.query(
+        `SELECT email, username FROM users WHERE is_admin = true AND email IS NOT NULL AND email <> ''`
+      );
+      const escape = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      let sent = 0;
+      for (const admin of admins.rows as Array<{ email: string; username: string }>) {
+        const result = await this.sendViaProvider({
+          to: admin.email,
+          toName: admin.username,
+          subject: data.subject,
+          bodyText: data.text,
+          bodyHtml: `<p>${escape(data.text).replace(/\n/g, '<br>')}</p>`,
+        }).catch(() => ({ success: false }));
+        if (result.success) sent++;
+      }
+      return sent;
+    } catch (error) {
+      this.logger.error('Failed to email admins a health alert:', error);
       return 0;
     }
   }

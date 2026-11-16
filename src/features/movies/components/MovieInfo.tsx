@@ -9,6 +9,7 @@ import { FollowRequestButton } from '../../../shared/components/follows/FollowRe
 import { RottenTomatoesIcon } from '../../../shared/components/ui/RottenTomatoesIcon';
 import { ExternalLinksSplitButton } from '../../../shared/components/ui/ExternalLinksSplitButton';
 import { MovieStatusDisplay } from './MovieStatusDisplay';
+import { HeroQualityBadges } from '../../../shared/components/detail-hero/HeroQualityBadges';
 import { formatTmdbRatingAsPercentage, isValidTmdbRating } from '../../../shared/utils/ratingUtils';
 import { formatReleaseDateShort } from '../../../shared/utils/dateUtils';
 import { useViewportDetection } from '../../../shared/hooks/useViewportDetection';
@@ -34,6 +35,8 @@ interface MovieInfoProps {
   scrollContainerRef?: React.RefObject<HTMLDivElement>;
   // Fade transition props
   isFadingOut?: boolean;
+  /** Desktop hero header is showing the title, year, runtime, rating, genres and overview, so hide them here at lg+. */
+  heroActive?: boolean;
   // Props for MovieActionButtons
   user?: User | null;
   movieId?: number;
@@ -123,6 +126,7 @@ export const MovieInfo: React.FC<MovieInfoProps> = ({
   effectiveBackgroundSquare,
   scrollContainerRef,
   isFadingOut = false,
+  heroActive = false,
   user,
   movieId,
   isBlocked,
@@ -164,6 +168,8 @@ export const MovieInfo: React.FC<MovieInfoProps> = ({
 }) => {
   const { isMobile, isTablet } = useViewportDetection();
   const isSmallOrMedium = isMobile || isTablet; // Extend design to medium screens (tablets)
+  // Classes for facts the desktop hero already shows.
+  const heroHidden = heroActive ? 'lg:hidden' : '';
 
   const [clearLogoLoadError, setClearLogoLoadError] = React.useState(false);
   const [backgroundSquareLoaded, setBackgroundSquareLoaded] = React.useState(false);
@@ -313,7 +319,7 @@ export const MovieInfo: React.FC<MovieInfoProps> = ({
   if (!details) return null;
 
   return (
-    <div className="space-y-6 relative">
+    <div className={`${heroActive ? 'space-y-5' : 'space-y-6'} relative`}>
       {/* Title and Tagline */}
       <div className="relative z-10">
         {/* Show backgroundSquare image full width with clearLogo overlaid at bottom on mobile/tablet (CSS handles visibility via lg:hidden) */}
@@ -440,12 +446,12 @@ export const MovieInfo: React.FC<MovieInfoProps> = ({
         ) : null}
 
         {/* Title - hidden on mobile/tablet when backgroundSquare is shown (uses clearLogo instead), always visible on lg+ */}
-        <h1 className={`text-2xl sm:text-3xl lg:text-4xl font-bold text-white mb-1 tracking-wide text-center lg:text-left ${useHeroLayout ? 'hidden lg:block' : ''}`}>
+        <h1 className={`text-2xl sm:text-3xl lg:text-4xl font-bold text-white mb-1 tracking-wide text-center lg:text-left ${useHeroLayout ? 'hidden lg:block' : ''} ${heroHidden}`}>
           {details.title}
         </h1>
         
         {/* Director - hidden on mobile/tablet */}
-        {details?.director && (
+        {details?.director && !heroActive && (
           <p className="hidden lg:block text-gray-400 text-sm mb-2 text-center lg:text-left">
             Directed by{' '}
             <button
@@ -480,8 +486,9 @@ export const MovieInfo: React.FC<MovieInfoProps> = ({
         {/* On mobile with backgroundSquare: Only show ratings/status (metadata is in single line above) */}
         <div className="flex items-center justify-center lg:justify-start gap-3 text-sm text-gray-300 mb-3 flex-wrap">
           {/* Year - hidden on mobile when backgroundSquare shown */}
+          {/* In the hero the year and runtime lead the ratings row (media type takes their place up top) */}
           <span className={useHeroLayout ? 'hidden lg:inline' : ''}>
-            {formatReleaseDateShort(details.release_date)}
+            {heroActive ? details.release_date?.slice(0, 4) : formatReleaseDateShort(details.release_date)}
           </span>
           {movieDetails?.runtime && (
             <>
@@ -495,8 +502,8 @@ export const MovieInfo: React.FC<MovieInfoProps> = ({
           {details.content_rating && (
             <>
               {/* Separator - hidden on mobile when backgroundSquare shown */}
-              <span className={useHeroLayout ? 'hidden lg:inline' : ''}>•</span>
-              <span className={`bg-plex-black text-white px-2 py-0.5 rounded text-xs font-bold border border-plex-gray-light ${useHeroLayout ? 'hidden lg:inline' : ''}`}>
+              <span className={`${useHeroLayout ? 'hidden lg:inline' : ''} ${heroHidden}`}>•</span>
+              <span className={`bg-plex-black text-white px-2 py-0.5 rounded text-xs font-bold border border-plex-gray-light ${useHeroLayout ? 'hidden lg:inline' : ''} ${heroHidden}`}>
                 {details.content_rating}
               </span>
             </>
@@ -535,20 +542,23 @@ export const MovieInfo: React.FC<MovieInfoProps> = ({
           )}
 
           {/* Request Status Badge */}
-          {(isValidTmdbRating(details.vote_average) || details?.rotten_tomatoes?.critics_score !== undefined) && (
+          {heroActive && isAvailable && <HeroQualityBadges ratingKey={plexRatingKey} className="hidden lg:inline-flex" />}
+          {!heroActive && (isValidTmdbRating(details.vote_average) || details?.rotten_tomatoes?.critics_score !== undefined) && (
             <span>•</span>
           )}
-          <MovieStatusDisplay
-            isAvailable={isAvailable || false}
-            userRequest={userRequest || undefined}
-            anyMovieRequest={anyMovieRequest || undefined}
-            isRequestedByAnyone={isRequestedByAnyone || false}
-          />
+          {!heroActive && (
+            <MovieStatusDisplay
+              isAvailable={isAvailable || false}
+              userRequest={userRequest || undefined}
+              anyMovieRequest={anyMovieRequest || undefined}
+              isRequestedByAnyone={isRequestedByAnyone || false}
+            />
+          )}
         </div>
 
         {/* Genres - hidden on mobile when backgroundSquare shown (moved to single line above) */}
         {movieDetails?.genres && movieDetails.genres.length > 0 && (
-          <div className={`text-sm text-gray-300 mb-3 text-center lg:text-left ${useHeroLayout ? 'hidden lg:block' : ''}`}>
+          <div className={`text-sm text-gray-300 mb-3 text-center lg:text-left ${useHeroLayout ? 'hidden lg:block' : ''} ${heroHidden}`}>
             {movieDetails.genres.map((genre: Genre, index: number) => (
               <span key={genre.id}>
                 {genre.name}
@@ -691,6 +701,27 @@ export const MovieInfo: React.FC<MovieInfoProps> = ({
               )}
             </button>
           )}
+          {/* Hero layout: the request CTA leads the action row instead of sitting below it */}
+          {heroActive && !isAvailable && !isRequestedByAnyone && onSubmitRequest && (
+            <Button onClick={onSubmitRequest} disabled={isSubmitting} className="hidden lg:inline-flex px-5">
+              {isSubmitting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
+              {isSubmitting ? 'Submitting...' : 'Submit Request'}
+            </Button>
+          )}
+          {heroActive && !isAvailable && isRequestedByAnyone && !userRequest && enrichedMovie?.id && (
+            <div className="hidden lg:block">
+              <FollowRequestButton contentType="movie" tmdbId={enrichedMovie.id} />
+            </div>
+          )}
+          {heroActive && userRequest &&
+           userRequest.status !== 'available' &&
+           userRequest.status !== 'downloaded' &&
+           onCancelRequest && (
+            <Button variant="danger" onClick={onCancelRequest} disabled={isCancelingRequest} className="hidden lg:inline-flex px-5">
+              {isCancelingRequest ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <X className="h-4 w-4 mr-2" />}
+              {isCancelingRequest ? 'Canceling...' : 'Cancel Request'}
+            </Button>
+          )}
           <MovieActionButtons
             user={user || null}
             movieId={String(movieId || '')}
@@ -737,12 +768,13 @@ export const MovieInfo: React.FC<MovieInfoProps> = ({
       )}
 
       {/* Overview */}
-      <div className="text-left">
+      <div className={`text-left ${heroHidden}`}>
         <h3 className="text-lg font-semibold text-white mb-2 hidden lg:block">Overview</h3>
         <p className="text-gray-300 leading-relaxed">{details.overview}</p>
       </div>
 
-      {/* External Links - M3 Split Button */}
+      {/* External Links - M3 Split Button (in the hero layout these move under the Extras shelf) */}
+      {!heroActive && (
       <div className="text-left">
         <ExternalLinksSplitButton
           mediaType="movie"
@@ -751,11 +783,12 @@ export const MovieInfo: React.FC<MovieInfoProps> = ({
           title={details.title}
         />
       </div>
+      )}
 
       {/* Networks (Watch Providers) - lg+ only, next to poster under overview */}
-      {enrichedMovie?.watch_providers && enrichedMovie.watch_providers.length > 0 && (
+      {!heroActive && enrichedMovie?.watch_providers && enrichedMovie.watch_providers.length > 0 && (
         <div className="hidden lg:block text-left">
-          <h3 className="text-lg font-semibold text-white mb-3 flex items-center space-x-2">
+          <h3 className={`text-lg font-semibold text-white mb-3 flex items-center space-x-2 ${heroActive ? 'sr-only' : ''}`}>
             <Building2 className="w-5 h-5" />
             <span>Networks</span>
           </h3>
@@ -780,12 +813,12 @@ export const MovieInfo: React.FC<MovieInfoProps> = ({
       )}
 
       {/* Show Submit Request when movie is not available and not requested */}
-      {!isAvailable && !isRequestedByAnyone && onSubmitRequest && (
-        <div className="hidden lg:block mt-4">
+      {!heroActive && !isAvailable && !isRequestedByAnyone && onSubmitRequest && (
+        <div className={`hidden lg:block ${heroActive ? 'mt-1' : 'mt-4'}`}>
           <Button
             onClick={onSubmitRequest}
             disabled={isSubmitting}
-            className="w-full"
+            className={heroActive ? 'w-full lg:w-auto lg:px-8' : 'w-full'}
           >
             {isSubmitting ? (
               <Loader2 className="h-4 w-4 mr-2 animate-spin" />
@@ -796,23 +829,23 @@ export const MovieInfo: React.FC<MovieInfoProps> = ({
       )}
 
       {/* Follow Request button when movie is requested by someone else — desktop */}
-      {!isAvailable && isRequestedByAnyone && !userRequest && enrichedMovie?.id && (
-        <div className="hidden lg:block mt-4">
+      {!heroActive && !isAvailable && isRequestedByAnyone && !userRequest && enrichedMovie?.id && (
+        <div className={`hidden lg:block ${heroActive ? 'mt-1' : 'mt-4'}`}>
           <FollowRequestButton contentType="movie" tmdbId={enrichedMovie.id} />
         </div>
       )}
 
       {/* Show Cancel Request when user has an active request - Desktop only */}
-      {userRequest &&
+      {!heroActive && userRequest &&
        userRequest.status !== 'available' &&
        userRequest.status !== 'downloaded' &&
        onCancelRequest && (
-        <div className="hidden lg:block mt-4">
+        <div className={`hidden lg:block ${heroActive ? 'mt-1' : 'mt-4'}`}>
           <Button
             variant="danger"
             onClick={onCancelRequest}
             disabled={isCancelingRequest}
-            className="w-full"
+            className={heroActive ? 'w-full lg:w-auto lg:px-8' : 'w-full'}
           >
             {isCancelingRequest ? (
               <Loader2 className="h-4 w-4 mr-2 animate-spin" />

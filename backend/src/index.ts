@@ -46,6 +46,8 @@ import bulkSearchRoutes from './features/torrents/routes/bulkSearch';
 import putioRoutes from './features/external-services/routes/putio';
 import arrRoutes from './features/acquisition/routes/arr';
 import processorRoutes from './features/external-services/routes/processor';
+import healthCheckRoutes from './features/admin/routes/health-checks';
+import { healthCheckService } from './features/admin/services/healthCheckService';
 import tvRequestRoutes from './features/tv-shows/routes/tv-show-requests';
 import tvShowRoutes from './features/tv-shows/routes/index';
 import availabilityRoutes from './features/admin/routes/availability';
@@ -72,6 +74,7 @@ import discoverBatchRoutes from './features/movies/routes/discoverBatch';
 import federatedSearchRoutes from './features/search/routes/search';
 import { authRouter } from './features/authentication/routes/auth';
 import { usersRouter } from './features/authentication/routes/users';
+import { kidContentFilter } from './features/parental';
 import { pool, initializeDatabase } from './shared/database/db';
 import { SchedulerService } from './features/admin/services/schedulerService';
 import { radarrQueueMonitor } from './features/acquisition/radarrQueueMonitor';
@@ -243,6 +246,10 @@ app.get('/health', (_req, res) => {
 });
 
 // Routes
+// Kid accounts (PLX-291): drop titles above a capped person's age rating from
+// Drovie's browse surfaces. Mounted ahead of the routers it covers. Plex
+// library routes are left to Plex's own managed-user restrictions.
+app.use(['/api/movies', '/api/tv', '/api/discover', '/api/search', '/api/lists', '/api/taste'], kidContentFilter());
 app.use('/api/auth', authRouter);
 app.use('/api/movie-requests', requestRoutes);
 app.use('/api/follows', followRoutes);
@@ -255,6 +262,7 @@ app.use('/api/torrents/bulk', bulkSearchRoutes);
 app.use('/api/putio', putioRoutes);
 app.use('/api/arr', arrRoutes);
 app.use('/api/processor', processorRoutes);
+app.use('/api/health-checks', healthCheckRoutes);
 app.use('/api/users', usersRouter);
 app.use('/api/user', userPreferencesRoutes);
 app.use('/api/taste', personalizationRoutes);
@@ -441,6 +449,10 @@ if (process.env.NODE_ENV !== 'test') {
   // best-effort cache — deliberately not awaited (see the boot-ordering
   // comment above: nothing in this sequence may block on a poller).
   processorStatusService.start();
+
+  // Timed health checks for the admin Home card and Status page (PLX-295).
+  // First run is 30s after boot, so it never delays startup.
+  healthCheckService.start();
 
   // Initialize and start the Plex availability service (before scheduler, which depends on it)
   try {

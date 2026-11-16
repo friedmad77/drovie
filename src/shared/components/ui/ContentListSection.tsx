@@ -429,7 +429,7 @@ export const ContentListSection: React.FC<ContentListSectionProps> = ({
 }) => {
   const { getMovieRequestStatus } = useRequests();
   const { navigateToMovie, navigateToTVShow } = useDetailsNavigation();
-  const { scrollPosition, scrollbarWidth, scrollContainerRef } = useHorizontalScroll(content.length);
+  const { scrollPosition, scrollbarWidth, scrollContainerRef } = useHorizontalScroll(content.length, { restoreKey: sectionId ?? title });
 
   const handleContentClick = (item: ContentItem) => {
     if (onContentClick) {

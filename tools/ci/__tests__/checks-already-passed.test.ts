@@ -112,10 +112,20 @@ describe('ci.yml skip wiring', () => {
     for (const name of gates) {
       const cond = jobs[name].if ?? '';
       const skipsWhenVerified = cond.includes("needs.prior-pass.outputs.verified != 'true'");
-      const prOnly = cond.trim() === "github.event_name == 'pull_request'";
+      const prOnly = cond.trim().startsWith("github.event_name == 'pull_request'");
       expect(skipsWhenVerified || prOnly, `${name} if: "${cond}"`).toBe(true);
       if (skipsWhenVerified) expect(needsOf(name), name).toContain('prior-pass');
     }
+  });
+
+  // tools/ci/docs-only.mjs: a docs-only PR skips every gate (record-pass then skips with them, so no
+  // pass marker is written for a tree whose gates never ran).
+  it('every gate skips on a docs-only pull request', () => {
+    for (const name of gates) {
+      expect(jobs[name].if ?? '', name).toContain("needs.prior-pass.outputs.docs_only != 'true'");
+      expect(needsOf(name), name).toContain('prior-pass');
+    }
+    expect(jobs['record-pass'].if ?? '').not.toContain('always()');
   });
 
   it.skipIf(isPublicSnapshot)('deploy only proceeds past skipped gates when the tree was verified', () => {

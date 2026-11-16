@@ -12,6 +12,8 @@ import { useDetailsNavigation } from '../../../shared/hooks/useDetailsNavigation
 import { useViewportDetection } from '../../../shared/hooks/useViewportDetection';
 import { BottomDrawer } from '../../../shared/components/ui/BottomDrawer';
 import { useUI } from '../../../shared/contexts/UIContext';
+import { REQUEST_STATUS_LABELS, requestStatusLabel } from '../../../shared/utils/requestStatusLabels';
+import { EmptyState } from '../../../shared/components/ui/EmptyState';
 
 // Status badge helper functions
 const getStatusIcon = (status: string) => {
@@ -49,24 +51,7 @@ const getStatusColor = (status: string) => {
   }
 };
 
-const getStatusText = (status: string) => {
-  switch (status) {
-    case 'pending':
-      return 'Awaiting approval';
-    case 'wanted':
-      return 'Wanted';
-    case 'acquiring':
-      return 'Downloading';
-    case 'downloaded':
-      return 'Downloaded';
-    case 'available':
-      return 'On Plex';
-    case 'rejected':
-      return 'Rejected';
-    default:
-      return 'Unknown';
-  }
-};
+const getStatusText = (status: string) => requestStatusLabel(status);
 
 const STATUS_FILTERS: StatusFilter[] = ['pending', 'wanted', 'acquiring', 'available', 'downloaded', 'rejected', 'archived'];
 
@@ -205,8 +190,16 @@ const formatSeasonEpisodeInfo = (request: UnifiedRequest): string | null => {
   return null;
 };
 
+/** Poster tracks the same width as the shelves' cards (w-36 sm:w-44), so posters don't grow to fill a wide row. */
+const POSTER_GRID = 'grid grid-cols-[repeat(auto-fill,9rem)] sm:grid-cols-[repeat(auto-fill,11rem)] gap-3 sm:gap-4';
+
 // Extract the main content component for reuse in drawer
-export const UserRequestHistoryContent: React.FC = () => {
+/**
+ * `inDrawer` is the phone's request-history drawer, which scrolls inside itself: it keeps
+ * the black panel and the sticky filter bar. On the Requests page (Mine) the content sits
+ * on the app's backdrop with no panel of its own, like the Queue tab (PLX-320).
+ */
+export const UserRequestHistoryContent: React.FC<{ inDrawer?: boolean }> = ({ inDrawer = false }) => {
   const { user } = useAuth();
   const { requests: movieRequests, loading: moviesLoading } = useUserRequests();
   const { requests: tvShowRequests, loading: tvShowsLoading } = useUserTVShowRequests();
@@ -429,12 +422,12 @@ export const UserRequestHistoryContent: React.FC = () => {
   // "Awaiting approval" only exists while movies go through Radarr, so it is hidden when empty.
   const statusOptions: Array<{ value: StatusFilter; label: string; icon: React.ReactNode; count: number }> = [
     ...(statusCounts.pending > 0
-      ? [{ value: 'pending' as const, label: 'Awaiting approval', icon: <Clock className="w-4 h-4" />, count: statusCounts.pending }]
+      ? [{ value: 'pending' as const, label: REQUEST_STATUS_LABELS.pending, icon: <Clock className="w-4 h-4" />, count: statusCounts.pending }]
       : []),
-    { value: 'wanted', label: 'Wanted', icon: <Clock className="w-4 h-4" />, count: statusCounts.wanted },
-    { value: 'acquiring', label: 'Downloading', icon: <Download className="w-4 h-4" />, count: statusCounts.acquiring },
-    { value: 'available', label: 'Available', icon: <Check className="w-4 h-4" />, count: statusCounts.available },
-    { value: 'rejected', label: 'Rejected', icon: <X className="w-4 h-4" />, count: statusCounts.rejected },
+    { value: 'wanted', label: REQUEST_STATUS_LABELS.wanted, icon: <Clock className="w-4 h-4" />, count: statusCounts.wanted },
+    { value: 'acquiring', label: REQUEST_STATUS_LABELS.acquiring, icon: <Download className="w-4 h-4" />, count: statusCounts.acquiring },
+    { value: 'available', label: REQUEST_STATUS_LABELS.available, icon: <Check className="w-4 h-4" />, count: statusCounts.available },
+    { value: 'rejected', label: REQUEST_STATUS_LABELS.rejected, icon: <X className="w-4 h-4" />, count: statusCounts.rejected },
     { value: 'archived', label: 'Archived', icon: <History className="w-4 h-4" />, count: statusCounts.archived },
   ];
 
@@ -537,10 +530,10 @@ export const UserRequestHistoryContent: React.FC = () => {
   }
 
   return (
-    <div className="bg-plex-black text-white px-4">
+    <div className={inDrawer ? 'bg-plex-black text-white px-4' : 'text-white'}>
       <div className="w-full">
         {/* Controls Row - Responsive layout - Sticky */}
-        <div ref={filterControlsRef} className="sticky top-0 z-30 bg-plex-black pt-2 pb-3 sm:pb-4 flex flex-wrap gap-2 sm:gap-3 items-center mb-3 sm:mb-4 border-b border-plex-gray/30 backdrop-blur-sm -mx-4 px-4">
+        <div ref={filterControlsRef} className={`${inDrawer ? 'sticky top-0 z-30 bg-plex-black backdrop-blur-sm -mx-4 px-4 pt-2' : 'relative z-30'} pb-3 sm:pb-4 flex flex-wrap gap-2 sm:gap-3 items-center mb-3 sm:mb-4 border-b border-plex-gray/30`}>
           {/* Content Type Filter - Pill buttons */}
           <div className="flex bg-gray-800/50 rounded-full p-1">
             <button
@@ -712,8 +705,21 @@ export const UserRequestHistoryContent: React.FC = () => {
           </BottomDrawer>
         )}
 
-        {/* Loading State */}
-        {loading && (
+        {/* Loading State: poster outlines in grid view, a spinner for the table */}
+        {loading && viewMode === 'grid' && (
+          <div className={POSTER_GRID} data-testid="mine-grid-skeleton" aria-busy="true" aria-label="Loading your requests">
+            {Array.from({ length: 12 }, (_, i) => (
+              <div key={i} className="animate-pulse" aria-hidden="true">
+                <div className="aspect-[2/3] rounded-lg border border-plex-gray bg-plex-gray/60" />
+                <div className="pt-1.5 sm:pt-2 space-y-0.5 sm:space-y-1">
+                  <div className="flex h-4 sm:h-5 items-center"><div className="h-3 sm:h-3.5 w-4/5 rounded bg-plex-gray/60" /></div>
+                  <div className="flex h-4 items-center"><div className="h-2.5 sm:h-3 w-3/5 rounded bg-plex-gray/60" /></div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        {loading && viewMode !== 'grid' && (
           <div className="text-center py-12">
             <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-plex-orange"></div>
             <p className="mt-4 text-gray-400">Loading your requests...</p>
@@ -722,24 +728,26 @@ export const UserRequestHistoryContent: React.FC = () => {
 
         {/* Empty State */}
         {!loading && filteredAndSortedRequests.length === 0 && (
-          <div className="text-center py-12">
-            <History className="h-16 w-16 mx-auto mb-4 text-gray-600" />
-            <p className="text-gray-400 text-lg">
-              {selectedStatuses.length === 0 && contentType === 'all'
-                ? "You haven't made any requests yet."
-                : "No requests found matching your filters."}
-            </p>
-            {selectedStatuses.length === 0 && contentType === 'all' && (
-              <p className="text-sm text-gray-500 mt-2">
-                Search for movies and TV shows above to make your first request!
-              </p>
-            )}
-          </div>
+          selectedStatuses.length === 0 && contentType === 'all' ? (
+            <EmptyState
+              icon={History}
+              className="py-12"
+              message="You haven't requested anything yet. Find a movie or show and tap Request."
+              action={{ label: 'Browse Discover', to: '/discover' }}
+            />
+          ) : (
+            <EmptyState
+              icon={History}
+              className="py-12"
+              message="None of your requests match these filters."
+              action={{ label: 'Show all requests', onClick: () => { setSelectedStatuses([]); setContentType('all'); } }}
+            />
+          )
         )}
 
         {/* Grid View */}
         {!loading && filteredAndSortedRequests.length > 0 && viewMode === 'grid' && (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-3 sm:gap-4">
+          <div className={POSTER_GRID}>
             {filteredAndSortedRequests.map((request) => (
               <div
                 key={request.id}
@@ -826,7 +834,7 @@ export const UserRequestHistoryContent: React.FC = () => {
 
         {/* List/Table View - Horizontal scroll on mobile */}
         {!loading && filteredAndSortedRequests.length > 0 && viewMode === 'list' && (
-          <div className="bg-plex-dark -mx-4">
+          <div className={inDrawer ? 'bg-plex-dark -mx-4' : 'bg-plex-dark/60 rounded-lg overflow-hidden'}>
             {/* Sticky header - outside overflow container */}
             <div 
               ref={headerScrollRef}

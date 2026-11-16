@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback, useImperativeHandle, forwardRef } from 'react';
 import { Users, RefreshCw } from '../../../shared/components/ui/icons';
-import { useSectionDetection } from '../../../shared/hooks/useSectionDetection';
 import api from '../../../shared/utils/apiClient';
 import { FadeInImage } from '../../../shared/components/ui/FadeInImage';
 import { Person } from '../../../shared/types';
@@ -22,7 +21,6 @@ export const PopularPeopleSection = forwardRef<PopularPeopleSectionRef, PopularP
     const [loading, setLoading] = useState(true);
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const { sectionRef } = useSectionDetection('popular-people');
     const { navigateToPerson } = useDetailsNavigation();
 
     const fetchPopularPeople = useCallback(async (bypassCache = false) => {
@@ -76,8 +74,8 @@ export const PopularPeopleSection = forwardRef<PopularPeopleSectionRef, PopularP
 
     if (loading) {
       return (
-        <div ref={sectionRef} className="w-full">
-          <div className="flex items-center space-x-2 sm:space-x-3 mb-4 sm:mb-6">
+        <div className="w-full shelf-section">
+          <div className="shelf-sticky-header flex items-center space-x-2 sm:space-x-3">
             <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0">
               <Users className="h-5 w-5 sm:h-6 sm:w-6 text-plex-orange flex-shrink-0" />
               <h2 className="text-base sm:text-2xl font-bold text-white truncate">{title}</h2>
@@ -111,8 +109,8 @@ export const PopularPeopleSection = forwardRef<PopularPeopleSectionRef, PopularP
 
     if (error) {
       return (
-        <div ref={sectionRef} className="w-full">
-          <div className="flex items-center space-x-2 sm:space-x-3 mb-4 sm:mb-6">
+        <div className="w-full shelf-section">
+          <div className="shelf-sticky-header flex items-center space-x-2 sm:space-x-3">
             <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0">
               <Users className="h-5 w-5 sm:h-6 sm:w-6 text-plex-orange flex-shrink-0" />
               <h2 className="text-base sm:text-2xl font-bold text-white truncate">{title}</h2>
@@ -139,8 +137,8 @@ export const PopularPeopleSection = forwardRef<PopularPeopleSectionRef, PopularP
     }
 
     return (
-      <div ref={sectionRef} className="w-full">
-        <div className="flex items-center space-x-2 sm:space-x-3 mb-4 sm:mb-6">
+      <div className="w-full shelf-section">
+        <div className="shelf-sticky-header flex items-center space-x-2 sm:space-x-3">
           <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0">
             <Users className="h-5 w-5 sm:h-6 sm:w-6 text-plex-orange flex-shrink-0" />
             <h2 className="text-base sm:text-2xl font-bold text-white truncate">{title}</h2>
@@ -173,10 +171,11 @@ export const PopularPeopleSection = forwardRef<PopularPeopleSectionRef, PopularP
                   fallbackSrc={appUrl('static/images/placeholders/placeholder-person.svg')}
                 />
                 <div className="absolute inset-0 rounded-full bg-black bg-opacity-0 transition-all duration-200 [@media(hover:hover)_and_(pointer:fine)]:group-hover:bg-opacity-20" />
-                <PersonThumbs
-                  personId={person.id}
-                  className="absolute bottom-[37px] left-1/2 -translate-x-1/2"
-                />
+                {/* CardThumbs is `relative` itself, which beats `absolute` in the stylesheet,
+                    so position a wrapper instead or the thumbs stretch the photo box. */}
+                <div className="absolute bottom-[9px] left-1/2 -translate-x-1/2">
+                  <PersonThumbs personId={person.id} />
+                </div>
               </div>
 
               <div className="text-center space-y-0.5">

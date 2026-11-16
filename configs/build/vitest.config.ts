@@ -22,7 +22,8 @@ export default defineConfig({
       '**/backend/**', // Exclude all backend tests from frontend Vitest runner
       '**/testing/integration/api/**', // Backend API integration tests
       '**/testing/integration/external-services/**', // Backend service integration tests
-      '**/testing/unit/backend/**' // Backend unit tests
+      '**/testing/unit/backend/**', // Backend unit tests
+      '**/push-relay/**' // Cloudflare Worker; its node:test suite runs in the backend CI job
     ],
     coverage: {
       reporter: ['text', 'json', 'html'],

@@ -10,13 +10,16 @@ interface ExtrasSectionProps {
   contentTitle: string;
   contentType: 'movie' | 'tv';
   clearLogo?: string | null;
+  /** Rendered under the shelf, e.g. external links and networks. Keeps the section visible with no videos. */
+  footer?: React.ReactNode;
 }
 
 export const ExtrasSection: React.FC<ExtrasSectionProps> = ({
   contentId,
   contentTitle,
   contentType,
-  clearLogo
+  clearLogo,
+  footer
 }) => {
   const [extras, setExtras] = useState<Video[]>([]);
   const [loading, setLoading] = useState(true);
@@ -91,9 +94,21 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = ({
     );
   }
 
-  // Hide section if no extras or error
+  // Hide section if no extras or error (unless there's a footer to show)
   if (error || extras.length === 0) {
-    return null;
+    if (!footer) return null;
+    return (
+      <div className="w-full">
+        <div className="flex items-center space-x-3 mb-4">
+          <div className="flex items-center space-x-2">
+            <Film className="h-6 w-6 text-plex-orange" />
+            <h2 className="text-2xl font-bold text-white">Extras</h2>
+          </div>
+          <div className="flex-1 h-px bg-gradient-to-r from-plex-orange/50 to-transparent"></div>
+        </div>
+        <div data-testid="extras-footer">{footer}</div>
+      </div>
+    );
   }
 
   return (
@@ -118,6 +133,8 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = ({
           />
         ))}
       </div>
+
+      {footer && <div data-testid="extras-footer" className="mt-6 pr-4">{footer}</div>}
 
       {/* Trailer Modal - rendered via portal to escape stacking context */}
       {createPortal(

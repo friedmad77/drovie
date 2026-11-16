@@ -5,6 +5,19 @@ set -e
 
 echo "🚀 Starting Plex Request Backend..."
 
+# The self-host compose file hands over the database password as a file
+# (generated on first start). Everything below reads DB_PASSWORD, so export it
+# once here. An explicit DB_PASSWORD wins.
+if [ -z "${DB_PASSWORD:-}" ] && [ -n "${DB_PASSWORD_FILE:-}" ]; then
+    if [ -r "$DB_PASSWORD_FILE" ]; then
+        DB_PASSWORD="$(cat "$DB_PASSWORD_FILE")"
+        export DB_PASSWORD
+    else
+        echo "❌ DB_PASSWORD_FILE is set but $DB_PASSWORD_FILE can't be read"
+        exit 1
+    fi
+fi
+
 # Always run migrations in production (they're idempotent and safe)
 echo "🔄 Running database migrations..."
 

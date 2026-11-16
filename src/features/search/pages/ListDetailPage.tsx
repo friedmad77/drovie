@@ -12,6 +12,7 @@ import { useSidebarLayout } from '../../../shared/hooks/useSidebarLayout';
 import { useAuth } from '../../authentication/AuthContext';
 import { useDetailsNavigation } from '../../../shared/hooks/useDetailsNavigation';
 import { useListItems, ListItem } from '../../lists/hooks/useListItems';
+import { EmptyState } from '../../../shared/components/ui/EmptyState';
 
 const categoryIcons: Record<string, React.ComponentType<{ className?: string }>> = {
   'awards': Trophy,
@@ -297,12 +298,13 @@ export const ListDetailPage: React.FC = () => {
 
         {/* Items Grid */}
         {items.length === 0 && !itemsLoading ? (
-          <Card className="text-center py-16">
-            <List className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-            <p className="text-gray-300 mb-2">No items found in this list</p>
-            <p className="text-sm text-gray-400">
-              This list may need to be synced or may be empty.
-            </p>
+          <Card>
+            <EmptyState
+              icon={List}
+              className="py-16"
+              message="This collection is empty. It may not have synced yet."
+              action={{ label: 'Back to collections', to: '/list' }}
+            />
           </Card>
         ) : (
           <>

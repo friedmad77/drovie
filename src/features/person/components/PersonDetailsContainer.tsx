@@ -1,8 +1,9 @@
 /**
  * PersonDetailsContainer
  *
- * Desktop layout container with parallax backdrop and glass panel.
- * Provides the visual structure matching MovieDetailsContainer.
+ * Page layout for a person. Desktop gets the same full-width hero and content
+ * card as the movie, show and season pages (PersonDetailHero); phones keep the
+ * parallax backdrop and glass panel.
  */
 
 import React, { useState, useEffect, useRef } from 'react';
@@ -12,6 +13,10 @@ import { PersonDetails } from '../../../shared/types';
 import { useSidebarLayout } from '../../../shared/hooks/useSidebarLayout';
 import { FilmographyState } from './PersonFilmography';
 import { getPosterUrl } from '../../../shared/utils/posterUtils';
+import { useViewportDetection } from '../../../shared/hooks/useViewportDetection';
+import { PersonDetailHero } from './PersonDetailHero';
+import { HeroButton } from '../../../shared/components/detail-hero';
+import { hasInAppHistory, restoreScrollState } from '../../../shared/utils/navigationHistory';
 
 interface PersonDetailsContainerProps {
   person: PersonDetails;
@@ -21,6 +26,12 @@ interface PersonDetailsContainerProps {
   isFilmographyBehindHeader?: boolean;
   /** Current filmography filter state */
   filmographyFilters?: FilmographyState | null;
+  /**
+   * False while the full details are still loading. Coming from a cast card the
+   * page starts with only a name and photo; revealing the hero then would play
+   * the reveal twice, once now and again when the real backdrop arrives.
+   */
+  heroReady?: boolean;
 }
 
 export const PersonDetailsContainer: React.FC<PersonDetailsContainerProps> = ({
@@ -29,11 +40,15 @@ export const PersonDetailsContainer: React.FC<PersonDetailsContainerProps> = ({
   children,
   isFilmographyBehindHeader = false,
   filmographyFilters,
+  heroReady = true,
 }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const locationState = location.state as { from?: string } | null;
   const { fixedWithRightStyle, isDesktop } = useSidebarLayout();
+  const { isMobile, isTablet } = useViewportDetection();
+  const heroEnabled = !isMobile && !isTablet;
+  const heroRef = useRef<HTMLDivElement>(null);
 
   const [scrollY, setScrollY] = useState(0);
   const [backdropLoaded, setBackdropLoaded] = useState(false);
@@ -45,28 +60,39 @@ export const PersonDetailsContainer: React.FC<PersonDetailsContainerProps> = ({
     const handleScroll = () => {
       const scroll = window.scrollY;
       setScrollY(scroll);
-      setShowStickyBanner(scroll > 300);
+      // With the hero, the banner takes over once the hero's text has scrolled
+      // up under the app header.
+      const hero = heroRef.current;
+      setShowStickyBanner(hero ? hero.getBoundingClientRect().bottom < 240 : scroll > 300);
     };
 
+    handleScroll();
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
+  }, [heroEnabled]);
 
+  // Back goes through history so the page you came from keeps its scroll
+  // (PLX-309); opened directly, it goes to where you came from or Home.
   const handleBack = () => {
-    if (locationState?.from) {
-      navigate(locationState.from);
-    } else {
-      navigate(-1);
-    }
+    if (hasInAppHistory()) navigate(-1);
+    else navigate(locationState?.from || '/', { state: restoreScrollState });
   };
 
   const handleClose = () => {
-    navigate('/');
+    navigate('/', { state: restoreScrollState });
   };
+
+  // Desktop hero: one round back button, like the movie, show and season pages.
+  const navButtons = (
+    <HeroButton label="Go back" onClick={handleBack}>
+      <ArrowLeft className="h-5 w-5" />
+    </HeroButton>
+  );
 
   return (
     <>
-      {/* Fixed Backdrop with Parallax */}
+      {/* Fixed Backdrop with Parallax (phones; the hero replaces it on desktop) */}
+      {!heroEnabled && (
       <div
         className="fixed top-[var(--app-header-offset)] h-96 sm:h-[32rem] md:h-[36rem] lg:h-[40rem] z-0 overflow-hidden pointer-events-none"
         style={isDesktop ? fixedWithRightStyle : { left: 0, right: 0 }}
@@ -102,11 +128,13 @@ export const PersonDetailsContainer: React.FC<PersonDetailsContainerProps> = ({
           }}
         />
       </div>
+      )}
 
-      {/* Sticky Banner */}
+      {/* Sticky Banner (the desktop hero brings its own sticky header) */}
+      {!heroEnabled && (
       <div
         className={`fixed top-[var(--app-header-offset)] z-[100] bg-white/5 backdrop-blur-xl border-b border-white/10 shadow-lg transition-all duration-300 hidden lg:block ${
-          showStickyBanner ? 'translate-y-0 opacity-100' : '-translate-y-full opacity-0'
+          showStickyBanner ? 'opacity-100' : 'pointer-events-none opacity-0'
         }`}
         style={fixedWithRightStyle}
       >
@@ -238,14 +266,14 @@ export const PersonDetailsContainer: React.FC<PersonDetailsContainerProps> = ({
             <div className="flex items-center space-x-1 sm:space-x-2 flex-shrink-0 ml-2 sm:ml-4">
               <button
                 onClick={handleBack}
-                className="flex items-center justify-center w-8 h-8 bg-black/60 backdrop-blur-md rounded-lg border border-white/20 shadow-lg text-white hover:text-orange-500 hover:bg-black/80 transition-all duration-200"
+                className="flex items-center justify-center w-8 h-8 rounded-full border border-white/20 bg-black/40 backdrop-blur-md shadow-lg text-white hover:border-plex-orange/60 hover:text-plex-orange transition-colors duration-200"
                 title="Go back"
               >
                 <ArrowLeft className="w-4 h-4" />
               </button>
               <button
                 onClick={handleClose}
-                className="flex items-center justify-center w-8 h-8 bg-black/60 backdrop-blur-md rounded-lg border border-white/20 shadow-lg text-white hover:text-orange-500 hover:bg-black/80 transition-all duration-200"
+                className="flex items-center justify-center w-8 h-8 rounded-full border border-white/20 bg-black/40 backdrop-blur-md shadow-lg text-white hover:border-plex-orange/60 hover:text-plex-orange transition-colors duration-200"
                 title="Close and go home"
               >
                 <X className="w-4 h-4" />
@@ -254,8 +282,30 @@ export const PersonDetailsContainer: React.FC<PersonDetailsContainerProps> = ({
           </div>
         </div>
       </div>
+      )}
 
       {/* Main Content */}
+      {heroEnabled ? (
+        <div ref={containerRef} className="relative z-10">
+          <div ref={heroRef}>
+            {heroReady ? (
+              <PersonDetailHero person={person} topActions={navButtons} />
+            ) : (
+              // Holds the hero's height so the content card doesn't jump.
+              <div
+                aria-hidden="true"
+                data-testid="person-hero-placeholder"
+                className="min-h-[calc(var(--app-header-offset,0px)+clamp(460px,min(80vh,62vw),880px))]"
+              />
+            )}
+          </div>
+
+          {/* Content card, matching the movie and show pages */}
+          <div className="relative z-20 mx-auto -mt-12 w-[calc(100%-3rem)] max-w-[1680px] rounded-t-3xl border-t border-white/10 bg-white/[0.05] px-4 pb-8 pt-2 shadow-2xl backdrop-blur-2xl sm:px-6 lg:px-8 xl:w-[calc(100%-4rem)]">
+            {children}
+          </div>
+        </div>
+      ) : (
       <div ref={containerRef} className="relative z-10">
         {/* Header spacer */}
         <div className="relative h-32 sm:h-40 z-20" />
@@ -266,14 +316,14 @@ export const PersonDetailsContainer: React.FC<PersonDetailsContainerProps> = ({
           <div className="absolute top-4 right-4 flex items-center space-x-2 z-30">
             <button
               onClick={handleBack}
-              className="flex items-center justify-center w-8 h-8 bg-black/60 backdrop-blur-md rounded-lg border border-white/20 shadow-lg text-white hover:text-orange-500 hover:bg-black/80 transition-all duration-200"
+              className="flex items-center justify-center w-8 h-8 rounded-full border border-white/20 bg-black/40 backdrop-blur-md shadow-lg text-white hover:border-plex-orange/60 hover:text-plex-orange transition-colors duration-200"
               title="Go back"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
             <button
               onClick={handleClose}
-              className="flex items-center justify-center w-8 h-8 bg-black/60 backdrop-blur-md rounded-lg border border-white/20 shadow-lg text-white hover:text-orange-500 hover:bg-black/80 transition-all duration-200"
+              className="flex items-center justify-center w-8 h-8 rounded-full border border-white/20 bg-black/40 backdrop-blur-md shadow-lg text-white hover:border-plex-orange/60 hover:text-plex-orange transition-colors duration-200"
               title="Close and go home"
             >
               <X className="w-4 h-4" />
@@ -283,6 +333,7 @@ export const PersonDetailsContainer: React.FC<PersonDetailsContainerProps> = ({
           {children}
         </div>
       </div>
+      )}
     </>
   );
 };

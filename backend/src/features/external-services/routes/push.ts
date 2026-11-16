@@ -3,6 +3,7 @@
 import express from 'express';
 import pushNotificationService from '../services/pushNotificationService';
 import apnsService, { isValidDeviceToken } from '../services/apnsService';
+import { parseEncryptionKey } from '../services/apnsPayloadCrypto';
 import { requireAuth, requireAdmin, AuthenticatedRequest } from '../../../shared/middleware/auth';
 
 import { createServiceLogger } from '../../../utils/logger';
@@ -360,10 +361,29 @@ router.get('/apns/status', requireAuth, requireAdmin, async (_req, res) => {
   }
 });
 
+/**
+ * PUT /api/push/apns/relay  { enabled: boolean }
+ * Opt in or out of the Drovie push relay (admin only, PLX-240). Only matters on
+ * a server without its own Apple key. Returns the new APNs status.
+ */
+router.put('/apns/relay', requireAuth, requireAdmin, async (req, res) => {
+  const { enabled } = req.body ?? {};
+  if (typeof enabled !== 'boolean') {
+    return res.status(400).json({ error: 'enabled must be true or false' });
+  }
+  try {
+    await apnsService.setRelayEnabled(enabled);
+    res.json(await apnsService.getStatus());
+  } catch (error) {
+    logger.error('Error changing the push relay setting:', error);
+    res.status(500).json({ error: 'Failed to change the push relay setting' });
+  }
+});
+
 router.post('/apns/subscribe', requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
     const user = req.user!;
-    const { deviceToken, bundleId, isProduction } = req.body || {};
+    const { deviceToken, bundleId, isProduction, encryptionKey } = req.body || {};
 
     if (!isValidDeviceToken(deviceToken)) {
       return res.status(400).json({ error: 'Invalid deviceToken (expected hex string)' });
@@ -374,6 +394,10 @@ router.post('/apns/subscribe', requireAuth, async (req: AuthenticatedRequest, re
     if (typeof isProduction !== 'boolean') {
       return res.status(400).json({ error: 'isProduction must be boolean' });
     }
+    // Optional: apps that predate the relay (PLX-240) send none.
+    if (encryptionKey !== undefined && encryptionKey !== null && !parseEncryptionKey(encryptionKey)) {
+      return res.status(400).json({ error: 'encryptionKey must be base64 of 32 bytes' });
+    }
 
     const ok = await apnsService.saveSubscription({
       deviceToken,
@@ -382,6 +406,7 @@ router.post('/apns/subscribe', requireAuth, async (req: AuthenticatedRequest, re
       userIdInt: user.id,
       username: user.username,
       userAgent: req.get('User-Agent') ?? undefined,
+      encryptionKey: encryptionKey ?? null,
     });
 
     if (ok) {

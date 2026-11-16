@@ -18,7 +18,7 @@ export const RequestHistoryDrawer: React.FC = () => {
       backdropZIndex={450}
     >
       <div className="h-[calc(100vh-200px)] overflow-y-auto -mx-4 pb-4">
-        <UserRequestHistoryContent />
+        <UserRequestHistoryContent inDrawer />
       </div>
     </BottomDrawer>
   );

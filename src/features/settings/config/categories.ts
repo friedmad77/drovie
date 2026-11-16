@@ -45,6 +45,7 @@ export type SectionId =
   | 'templates'
   | 'newsletter'
   // System
+  | 'status'
   | 'background_jobs'
   | 'storage'
   | 'cache'
@@ -90,9 +91,9 @@ export const categories: Category[] = [
       {
         id: 'requests',
         name: 'Requests',
-        description: 'What happens to requests after they become available',
+        description: 'Weekly request limits, and what happens to requests after they become available',
         databaseCategories: [],
-        keys: ['auto_archive_after_hours'],
+        keys: ['request_limit_movies_weekly', 'request_limit_tv_weekly', 'auto_archive_after_hours'],
         icon: 'List',
       },
     ],
@@ -248,9 +249,17 @@ export const categories: Category[] = [
   {
     id: 'system',
     name: 'System',
-    description: 'Background jobs, storage, caching and diagnostics',
+    description: 'Status, background jobs, storage, caching and diagnostics',
     icon: 'Shield',
     sections: [
+      {
+        id: 'status',
+        name: 'Status',
+        description: 'Whether Plex, TMDB, downloads and storage are working',
+        databaseCategories: [],
+        alwaysRender: true,
+        icon: 'CheckCircle',
+      },
       {
         id: 'background_jobs',
         name: 'Background jobs',

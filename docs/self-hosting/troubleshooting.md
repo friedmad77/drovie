@@ -15,9 +15,10 @@ curl -s http://localhost:3001/health
 - **`Migrations failed!`**: the line above names the migration and the SQL
   error. Nothing was changed. Open an issue with that output.
 - **`Waiting for database...` forever**: the `db` container isn't healthy.
-  Check `docker compose logs db`. If you changed `POSTGRES_PASSWORD` after the
-  first start, Postgres still has the old one: it is only applied when the
-  volume is created.
+  Check `docker compose logs secrets db`. If you added, changed or removed
+  `POSTGRES_PASSWORD` in `.env` after the first start, Postgres still has the
+  old one: it is only applied when the database is created. Put the old value
+  back.
 
 ## I can't sign in
 

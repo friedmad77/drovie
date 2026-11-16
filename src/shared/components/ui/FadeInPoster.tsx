@@ -159,6 +159,7 @@ export const FadeInPoster: React.FC<FadeInPosterProps> = ({
     if (showMissingSkeleton) {
       return (
         <div className="relative w-full h-full">
+          <div className={className} aria-hidden="true" />
           <div className="absolute inset-0 bg-gradient-to-br from-gray-700 to-gray-800 animate-pulse" />
           <div className="absolute inset-0 -translate-x-full animate-[shimmer_2s_infinite] bg-gradient-to-r from-transparent via-white/10 to-transparent" />
         </div>
@@ -182,6 +183,11 @@ export const FadeInPoster: React.FC<FadeInPosterProps> = ({
 
   return (
     <div className="relative w-full h-full">
+      {/* Until the <img> exists, an empty box with the image's own classes holds its
+          size, so a card keeps its poster's height while the poster loads (PLX-319).
+          The skeleton and error fallback below are absolute and need something to fill. */}
+      {!imageUrl && <div className={className} aria-hidden="true" />}
+
       {/* Loading skeleton - shown while image is loading */}
       {isLoading && !hasError && (
         <div className="absolute inset-0 bg-gradient-to-br from-gray-700 to-gray-800 animate-pulse" />

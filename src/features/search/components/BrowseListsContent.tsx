@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { api } from '../../../shared/utils/api';
 import { Card } from '../../../shared/components/ui/Card';
 import { List, Trophy, Calendar, Film, PinFilled } from '../../../shared/components/ui/icons';
+import { EmptyState } from '../../../shared/components/ui/EmptyState';
 
 interface CuratedList {
   id: number;
@@ -235,15 +236,7 @@ export const BrowseListsContent: React.FC<BrowseListsContentProps> = ({ onListCl
   if (lists.length === 0) {
     return (
       <div className="px-4 pb-8">
-        <div className="text-center py-8">
-          <div className="bg-plex-gray/20 border border-plex-gray/30 rounded-lg p-6">
-            <List className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-            <p className="text-gray-300 mb-2">No collections available</p>
-            <p className="text-sm text-gray-400">
-              Collections may be disabled or not yet synced. Check back later!
-            </p>
-          </div>
-        </div>
+        <EmptyState icon={List} message="Your server hasn't added any collections yet." />
       </div>
     );
   }

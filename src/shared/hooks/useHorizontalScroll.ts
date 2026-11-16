@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
+import { wantsScrollRestore } from '../utils/navigationHistory';
 
 interface UseHorizontalScrollOptions {
   /**
@@ -12,6 +13,13 @@ interface UseHorizontalScrollOptions {
    * @default 20
    */
   minScrollbarWidth?: number;
+
+  /**
+   * Stable id for this shelf on its page (e.g. the section id). When set, the
+   * shelf's horizontal position is remembered per history entry and restored
+   * when you come back to the page (PLX-309).
+   */
+  restoreKey?: string;
 }
 
 interface UseHorizontalScrollReturn {
@@ -62,13 +70,35 @@ interface UseHorizontalScrollReturn {
  * );
  * ```
  */
+/**
+ * Horizontal shelf positions (PLX-309), keyed by history entry and by pathname,
+ * mirroring how `ScrollToTop` restores the window: a back navigation lands on
+ * the same history entry, and the detail pages' close button pushes with
+ * `restoreScroll` state, which falls back to the last position on that path.
+ */
+const byEntry = new Map<string, number>();
+const byPath = new Map<string, number>();
+
+const historyState = () =>
+  (window.history.state ?? null) as { key?: string; usr?: unknown } | null;
+
+const entryKey = (restoreKey: string) => `${historyState()?.key ?? 'default'}|${restoreKey}`;
+const pathKey = (restoreKey: string) => `${window.location.pathname}|${restoreKey}`;
+
+const savedPosition = (restoreKey: string): number | undefined => {
+  const entry = byEntry.get(entryKey(restoreKey));
+  if (entry !== undefined) return entry;
+  return wantsScrollRestore(historyState()?.usr) ? byPath.get(pathKey(restoreKey)) : undefined;
+};
+
 export const useHorizontalScroll = (
   itemCount: number,
   options: UseHorizontalScrollOptions = {}
 ): UseHorizontalScrollReturn => {
   const {
     enabled = true,
-    minScrollbarWidth = 20
+    minScrollbarWidth = 20,
+    restoreKey
   } = options;
 
   const [scrollPosition, setScrollPosition] = useState(0);
@@ -100,7 +130,50 @@ export const useHorizontalScroll = (
 
   const handleScroll = useCallback(() => {
     updateScrollIndicator();
-  }, [updateScrollIndicator]);
+    const container = scrollContainerRef.current;
+    if (restoreKey && container) {
+      byEntry.set(entryKey(restoreKey), container.scrollLeft);
+      byPath.set(pathKey(restoreKey), container.scrollLeft);
+    }
+  }, [updateScrollIndicator, restoreKey]);
+
+  // Put the shelf back where it was when this history entry was last shown.
+  // Items can arrive after mount, so retry for a moment until the shelf is wide
+  // enough, and give up if the user starts scrolling it.
+  const restoredRef = useRef(false);
+  useEffect(() => {
+    if (!enabled || !restoreKey || restoredRef.current || itemCount === 0) return;
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    const target = savedPosition(restoreKey);
+    restoredRef.current = true;
+    if (!target) return;
+
+    let frame = 0;
+    const started = performance.now();
+    const stop = () => {
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0;
+      container.removeEventListener('wheel', stop);
+      container.removeEventListener('touchstart', stop);
+      container.removeEventListener('pointerdown', stop);
+    };
+    const tick = () => {
+      container.scrollLeft = target;
+      const reached = Math.abs(container.scrollLeft - target) <= 1;
+      if (reached || performance.now() - started > 2000) {
+        stop();
+        updateScrollIndicator();
+        return;
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    container.addEventListener('wheel', stop, { passive: true });
+    container.addEventListener('touchstart', stop, { passive: true });
+    container.addEventListener('pointerdown', stop);
+    tick();
+    return stop;
+  }, [enabled, restoreKey, itemCount, updateScrollIndicator]);
 
   // Update scroll indicator when items change
   useEffect(() => {

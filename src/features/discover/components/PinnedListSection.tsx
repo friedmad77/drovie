@@ -5,7 +5,6 @@ import { TVShowCard } from '../../tv-shows/components/TVShowCard';
 import { Card } from '../../../shared/components/ui/Card';
 import { ChevronRight, List, RefreshCw, Pin } from '../../../shared/components/ui/icons';
 import { DevelopmentBadge } from '../../../shared/components/ui/DevelopmentBadge';
-import { useSectionDetection } from '../../../shared/hooks/useSectionDetection';
 import { useHorizontalScroll } from '../../../shared/hooks/useHorizontalScroll';
 import { useDetailsNavigation } from '../../../shared/hooks/useDetailsNavigation';
 import { Movie, CuratedList } from '../../../shared/types';
@@ -135,8 +134,7 @@ export const PinnedListSection = forwardRef<PinnedListSectionRef, PinnedListSect
   const [currentPage, setCurrentPage] = useState(1);
 
   const sectionId = `pinned-list-${listId}`;
-  const { sectionRef } = useSectionDetection(sectionId);
-  const { scrollPosition, scrollbarWidth, scrollContainerRef } = useHorizontalScroll(items.length);
+  const { scrollPosition, scrollbarWidth, scrollContainerRef } = useHorizontalScroll(items.length, { restoreKey: sectionId });
 
   // Ref for horizontal scroll load-more detection
   const loadMoreTriggerRef = useRef<HTMLDivElement>(null);
@@ -270,9 +268,9 @@ export const PinnedListSection = forwardRef<PinnedListSectionRef, PinnedListSect
   // Loading skeleton - horizontal row
   if (loading) {
     return (
-      <div ref={sectionRef} className="mb-8">
+      <div className="shelf-section">
         {/* Section Header */}
-        <div className="flex items-center space-x-2 sm:space-x-3 mb-4 sm:mb-6">
+        <div className="shelf-sticky-header flex items-center space-x-2 sm:space-x-3">
           <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0">
             <Pin className="h-5 w-5 sm:h-6 sm:w-6 text-plex-orange flex-shrink-0" />
             <button onClick={handleHeaderClick} className="group min-w-0 inline-flex items-center cursor-pointer">
@@ -301,9 +299,9 @@ export const PinnedListSection = forwardRef<PinnedListSectionRef, PinnedListSect
   // Error or empty state
   if (error || items.length === 0) {
     return (
-      <div ref={sectionRef} className="mb-8">
+      <div className="shelf-section">
         {/* Section Header */}
-        <div className="flex items-center space-x-2 sm:space-x-3 mb-4 sm:mb-6">
+        <div className="shelf-sticky-header flex items-center space-x-2 sm:space-x-3">
           <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0">
             <Pin className="h-5 w-5 sm:h-6 sm:w-6 text-plex-orange flex-shrink-0" />
             <button onClick={handleHeaderClick} className="group min-w-0 inline-flex items-center cursor-pointer">
@@ -339,9 +337,9 @@ export const PinnedListSection = forwardRef<PinnedListSectionRef, PinnedListSect
   }
 
   return (
-    <div ref={sectionRef} className="mb-8">
+    <div className="shelf-section">
       {/* Section Header */}
-      <div className="flex items-center space-x-2 sm:space-x-3 mb-4 sm:mb-6">
+      <div className="shelf-sticky-header flex items-center space-x-2 sm:space-x-3">
         <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0">
           <Pin className="h-5 w-5 sm:h-6 sm:w-6 text-plex-orange flex-shrink-0" />
           <button onClick={handleHeaderClick} className="group min-w-0 inline-flex items-center cursor-pointer">

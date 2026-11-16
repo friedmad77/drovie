@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { BarChart3, TrendingUp } from '../../../shared/components/ui/icons';
 import { Card } from '../../../shared/components/ui/Card';
 import { useAuth } from '../../authentication/AuthContext';
-import { useSectionDetection } from '../../../shared/hooks/useSectionDetection';
 import { DevelopmentBadge } from '../../../shared/components/ui/DevelopmentBadge';
 
 interface RequestStats {
@@ -44,7 +43,6 @@ export const RequestStats: React.FC<Props> = ({ title = "Your Request Stats" }) 
   const [error, setError] = useState<string | null>(null);
   const [isVisible, setIsVisible] = useState(false);
   const { user } = useAuth();
-  const { sectionRef } = useSectionDetection('request-stats');
   const animationTriggerRef = React.useRef<HTMLDivElement>(null);
 
   // Intersection Observer to trigger animations when section is visible
@@ -109,8 +107,8 @@ export const RequestStats: React.FC<Props> = ({ title = "Your Request Stats" }) 
 
   if (loading) {
     return (
-      <div ref={sectionRef} className="mb-8 pr-4 sm:pr-6 lg:pr-8">
-          <div className="flex items-center space-x-2 sm:space-x-3 mb-4 sm:mb-6">
+      <div className="shelf-section pr-4 sm:pr-6 lg:pr-8">
+          <div className="shelf-sticky-header flex items-center space-x-2 sm:space-x-3">
             <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0">
               <BarChart3 className="h-5 w-5 sm:h-6 sm:w-6 text-plex-orange flex-shrink-0" />
               <h2 className="text-base sm:text-2xl font-bold text-white truncate">{title}</h2>
@@ -137,8 +135,8 @@ export const RequestStats: React.FC<Props> = ({ title = "Your Request Stats" }) 
 
   if (error) {
     return (
-      <div ref={sectionRef} className="mb-8 pr-4 sm:pr-6 lg:pr-8">
-          <div className="flex items-center space-x-2 sm:space-x-3 mb-4 sm:mb-6">
+      <div className="shelf-section pr-4 sm:pr-6 lg:pr-8">
+          <div className="shelf-sticky-header flex items-center space-x-2 sm:space-x-3">
             <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0">
               <BarChart3 className="h-5 w-5 sm:h-6 sm:w-6 text-plex-orange flex-shrink-0" />
               <h2 className="text-base sm:text-2xl font-bold text-white truncate">{title}</h2>
@@ -159,8 +157,8 @@ export const RequestStats: React.FC<Props> = ({ title = "Your Request Stats" }) 
 
   if (!user) {
     return (
-      <div ref={sectionRef} className="mb-8 pr-4 sm:pr-6 lg:pr-8">
-          <div className="flex items-center space-x-2 sm:space-x-3 mb-4 sm:mb-6">
+      <div className="shelf-section pr-4 sm:pr-6 lg:pr-8">
+          <div className="shelf-sticky-header flex items-center space-x-2 sm:space-x-3">
             <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0">
               <BarChart3 className="h-5 w-5 sm:h-6 sm:w-6 text-plex-orange flex-shrink-0" />
               <h2 className="text-base sm:text-2xl font-bold text-white truncate">{title}</h2>
@@ -184,8 +182,8 @@ export const RequestStats: React.FC<Props> = ({ title = "Your Request Stats" }) 
 
   if (!stats) {
     return (
-      <div ref={sectionRef} className="mb-8 pr-4 sm:pr-6 lg:pr-8">
-          <div className="flex items-center space-x-2 sm:space-x-3 mb-4 sm:mb-6">
+      <div className="shelf-section pr-4 sm:pr-6 lg:pr-8">
+          <div className="shelf-sticky-header flex items-center space-x-2 sm:space-x-3">
             <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0">
               <BarChart3 className="h-5 w-5 sm:h-6 sm:w-6 text-plex-orange flex-shrink-0" />
               <h2 className="text-base sm:text-2xl font-bold text-white truncate">{title}</h2>
@@ -204,8 +202,8 @@ export const RequestStats: React.FC<Props> = ({ title = "Your Request Stats" }) 
 
 
   return (
-    <div ref={sectionRef} className="mb-8 pr-4 sm:pr-6 lg:pr-8">
-        <div className="flex items-center space-x-2 sm:space-x-3 mb-4 sm:mb-6">
+    <div className="shelf-section pr-4 sm:pr-6 lg:pr-8">
+        <div className="shelf-sticky-header flex items-center space-x-2 sm:space-x-3">
           <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0">
             <BarChart3 className="h-5 w-5 sm:h-6 sm:w-6 text-plex-orange flex-shrink-0" />
             <h2 className="text-base sm:text-2xl font-bold text-white truncate">{title}</h2>

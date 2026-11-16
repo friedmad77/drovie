@@ -3,14 +3,20 @@ name: CI/CD Pipeline
 on:
   push:
     branches: [main]
-    # Skip the whole pipeline when a push touches ONLY docs.
-    # paths-ignore skips a run only if EVERY changed file matches, so a mixed
-    # code+docs push still runs. Applied to push only — pull_request always runs
-    # so any required status checks never hang on a skipped doc-only PR.
-    paths-ignore:
-      - '**/*.md'
-      - 'docs/**'
-      - '.codex/**'
+    # Skip the whole pipeline when a push touches ONLY docs. The filter starts
+    # a run if ANY changed file is still included after the last matching pattern, so a mixed
+    # code+docs push still runs. docs/legal/** is re-included: those files are compiled into the
+    # web app's legal pages. MUST equal DOCS_FILTER in tools/ci/docs-only.mjs (a unit test checks).
+    # Push only: a pull_request always starts, so required status checks never wait on a run that
+    # never began; docs-only PRs skip their gates inside the run instead (prior-pass.docs_only).
+    paths:
+      - '**'
+      - '!**/*.md'
+      - '!docs/**'
+      - '!.codex/**'
+      - '!.claude/**'
+      - '!LICENSE'
+      - 'docs/legal/**'
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -42,10 +48,14 @@ jobs:
     outputs:
       tree: ${{ steps.tree.outputs.tree }}
       verified: ${{ steps.prior.outputs.verified }}
+      docs_only: ${{ steps.docs.outputs.docs_only }}
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
+        with:
+          # Depth 2 gives refs/pull/N/merge its first parent (main), which the docs-only diff needs.
+          fetch-depth: 2
 
       # The tree, not the commit, is what a PR run and its merge share. HEAD is refs/pull/N/merge on
       # a PR and the pushed commit on main; a shallow checkout still has its own tree.
@@ -62,12 +72,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node tools/ci/checks-already-passed.mjs
 
+      # PR only: a docs-only push never starts this workflow (see `on.push.paths`). Never fails the
+      # job — any doubt answers docs_only=false and every gate runs.
+      - name: Detect a docs-only change
+        id: docs
+        if: github.event_name == 'pull_request'
+        run: node tools/ci/docs-only.mjs
+
   security-audit:
     name: Security Audit
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: prior-pass
-    if: needs.prior-pass.outputs.verified != 'true'
+    if: needs.prior-pass.outputs.verified != 'true' && needs.prior-pass.outputs.docs_only != 'true'
 
     steps:
       - name: Checkout code
@@ -120,7 +137,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     needs: prior-pass
-    if: needs.prior-pass.outputs.verified != 'true'
+    if: needs.prior-pass.outputs.verified != 'true' && needs.prior-pass.outputs.docs_only != 'true'
 
     steps:
       - name: Checkout code
@@ -200,7 +217,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     needs: prior-pass
-    if: needs.prior-pass.outputs.verified != 'true'
+    if: needs.prior-pass.outputs.verified != 'true' && needs.prior-pass.outputs.docs_only != 'true'
 
     services:
       postgres:
@@ -273,7 +290,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     needs: prior-pass
-    if: needs.prior-pass.outputs.verified != 'true'
+    if: needs.prior-pass.outputs.verified != 'true' && needs.prior-pass.outputs.docs_only != 'true'
 
     steps:
       - name: Checkout code
@@ -328,7 +345,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     needs: [prior-pass, frontend-test, backend-test]
-    if: needs.prior-pass.outputs.verified != 'true'
+    if: needs.prior-pass.outputs.verified != 'true' && needs.prior-pass.outputs.docs_only != 'true'
 
     services:
       postgres:
@@ -397,14 +414,15 @@ jobs:
     name: Docker Build Sanity
     runs-on: ubuntu-latest
     timeout-minutes: 35
-    # No `needs`: it starts with the unit tests instead of after them. It was the
-    # slowest PR job and gated nothing but Record Pass, so waiting only added
-    # ~2.5 min to every PR.
+    # Needs only prior-pass (seconds, for docs_only), not the unit tests: it starts
+    # alongside them. It was the slowest PR job and gated nothing but Record Pass,
+    # so waiting on the tests only added ~2.5 min to every PR. Skipped on docs-only PRs.
     # PR-only: on push to main the deploy job's own candidate-build-then-promote
     # is the real Dockerfile gate (and builds on the prod runner), so this would
     # just double-build. On PRs the deploy doesn't run, so this is the sole
     # pre-merge signal that the production Dockerfiles still build.
-    if: github.event_name == 'pull_request'
+    needs: prior-pass
+    if: github.event_name == 'pull_request' && needs.prior-pass.outputs.docs_only != 'true'
 
     steps:
       - name: Checkout code
@@ -469,22 +487,23 @@ jobs:
         run: tools/ci/smoke-single-image.sh plex-request-app:ci
 
       # The self-hosters' docker-compose.yml, run with this PR's image under the
-      # published name: the required-variable guard, Postgres healthcheck, the
-      # app's DB_* wiring, a JWT secret generated on first boot (none is set),
-      # and a restart that re-runs migrations on an existing database and keeps
-      # the same secret (the upgrade path).
+      # published name, with no .env at all (PLX-283): the generated database
+      # password, Postgres healthcheck, the app's DB_* wiring, a JWT secret
+      # generated on first boot, and a restart plus a second `up` that re-run
+      # migrations on an existing database and keep both secrets (the upgrade
+      # path). Then an install that set POSTGRES_PASSWORD in .env, as every
+      # install did before PLX-283, to check that one is still used.
       - name: Smoke test public docker-compose.yml
         id: smoke_compose
         run: |
           set -euo pipefail
           # The app image only: the optional downloader profile has its own.
-          image=$(sed -n 's/^ *image: \(ghcr\.io\/[^:]*\/drovie\):.*/\1/p' docker-compose.yml)
+          image=$(sed -n 's/^ *image: \(ghcr\.io\/[^:]*\/drovie\):.*/\1/p' docker-compose.yml | head -1)
           docker tag plex-request-app:ci "$image:ci"
-          if docker compose config -q 2>/dev/null; then
-            echo "❌ compose config passed without POSTGRES_PASSWORD"; exit 1
-          fi
-          export POSTGRES_PASSWORD=ci-compose DROVIE_VERSION=ci DROVIE_PORT=3201
-          trap 'docker compose logs app | tail -60; docker compose down -v' EXIT
+          unset POSTGRES_PASSWORD
+          docker compose config -q || { echo "❌ compose config needs a .env"; exit 1; }
+          export DROVIE_VERSION=ci DROVIE_PORT=3201
+          trap 'docker compose logs secrets app | tail -60; docker compose down -v' EXIT
           docker compose up -d
           wait_up() {
             for _ in $(seq 1 90); do curl -sf localhost:3201/health >/dev/null && return 0; sleep 2; done
@@ -493,15 +512,34 @@ jobs:
           wait_up
           status=$(curl -sf localhost:3201/api/setup/status)
           grep -q '"claimed":false' <<<"$status"
+          # Published in the README (PLX-284): image size and memory of an idle,
+          # freshly installed server, after the first-boot jobs have settled.
+          sleep 30
+          size=$(docker image inspect "$image:ci" --format '{{.Size}}' | awk '{ printf "%.0f MB", $1 / 1048576 }')
+          mem=$(docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' $(docker compose ps -q app db))
+          echo "📏 image size: $size"
+          echo "📏 idle memory: $(tr '\n' ';' <<<"$mem")"
+          { echo "image_size=$size"; echo "idle_mem<<EOF"; echo "$mem"; echo "EOF"; } >> "$GITHUB_OUTPUT"
+          dbpw() { docker compose run --rm --no-deps -T --entrypoint cat secrets /secrets/db_password; }
+          pw=$(dbpw)
+          [ "${#pw}" -ge 32 ] || { echo "❌ no generated database password"; exit 1; }
           secret() { docker compose exec -T db psql -U drovie -d drovie -tAc "SELECT value FROM app_secrets WHERE key = 'jwt_secret'"; }
           first=$(secret)
           [ "${#first}" -ge 32 ] || { echo "❌ no generated JWT secret stored"; exit 1; }
           docker compose restart app
           wait_up
+          docker compose up -d
+          wait_up
           logs=$(docker compose logs app)  # no `| grep -q`: pipefail + SIGPIPE
           grep -q "Already completed" <<<"$logs"
           [ "$(secret)" = "$first" ] || { echo "❌ JWT secret changed across a restart"; exit 1; }
-          echo "✅ compose install and restart"
+          [ "$(dbpw)" = "$pw" ] || { echo "❌ database password changed across a restart"; exit 1; }
+          echo "✅ compose install with no .env, restart and second up"
+          docker compose down -v
+          POSTGRES_PASSWORD=ci-compose docker compose up -d
+          wait_up
+          [ "$(dbpw)" = "ci-compose" ] || { echo "❌ POSTGRES_PASSWORD from .env was not used"; exit 1; }
+          echo "✅ compose install with POSTGRES_PASSWORD set"
 
       - name: Build single app image (/plex base path)
         id: build_app_plex
@@ -548,7 +586,13 @@ jobs:
             echo "|---|---|"
             echo "| single app at / | $(emoji '${{ steps.smoke_app.outcome }}') |"
             echo "| single app at /plex | $(emoji '${{ steps.smoke_app_plex.outcome }}') |"
-            echo "| docker-compose.yml install + restart | $(emoji '${{ steps.smoke_compose.outcome }}') |"
+            echo "| docker-compose.yml install (no .env, legacy password) + restart | $(emoji '${{ steps.smoke_compose.outcome }}') |"
+            echo ""
+            echo "Fresh compose install, idle after 30s: image ${{ steps.smoke_compose.outputs.image_size }}"
+            echo ""
+            echo '```'
+            echo "${{ steps.smoke_compose.outputs.idle_mem }}"
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
   # ⚠️ MUST NEED EVERY GATE JOB: the marker's existence is the claim "every gate passed on this

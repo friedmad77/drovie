@@ -66,10 +66,11 @@ export const CastSection: React.FC<CastSectionProps> = ({
                 fallbackSrc={appUrl('static/images/placeholders/placeholder-person.svg')}
               />
               <div className="absolute inset-0 rounded-full bg-black bg-opacity-0 transition-all duration-200 [@media(hover:hover)_and_(pointer:fine)]:group-hover:bg-opacity-20" />
-              <PersonThumbs
-                personId={member.id}
-                className="absolute bottom-[37px] left-1/2 -translate-x-1/2"
-              />
+              {/* CardThumbs is `relative` itself, which beats `absolute` in the stylesheet,
+                  so position a wrapper instead or the thumbs stretch the photo box. */}
+              <div className="absolute bottom-[9px] left-1/2 -translate-x-1/2">
+                <PersonThumbs personId={member.id} />
+              </div>
             </div>
             
             <div className="text-center space-y-0.5">

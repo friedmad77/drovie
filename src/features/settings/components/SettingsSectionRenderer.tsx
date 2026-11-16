@@ -26,6 +26,7 @@ import { PushNotificationSettings } from './PushNotificationSettings';
 import { NotificationTemplates } from './NotificationTemplates';
 import { NewsletterSettings } from './NewsletterSettings';
 import { StreamingSettings } from './StreamingSettings';
+import { StatusSettings } from './StatusSettings';
 
 interface SettingsSectionRendererProps {
   sectionId: SectionId;
@@ -238,6 +239,9 @@ export const SettingsSectionRenderer: React.FC<SettingsSectionRendererProps> = (
       return <NewsletterSettings settings={formData} onSettingChange={onSettingChange} />;
 
     // System
+    case 'status':
+      return <StatusSettings />;
+
     case 'background_jobs':
       return <BackgroundJobsSettings formData={formData} onSettingChange={onSettingChange} />;
 

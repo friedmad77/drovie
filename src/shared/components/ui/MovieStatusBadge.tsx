@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { Clock, Download, Check, X } from './icons';
+import { REQUEST_STATUS_LABELS } from '../../utils/requestStatusLabels';
 
 export type MovieStatus = 'pending' | 'wanted' | 'acquiring' | 'available' | 'downloaded' | 'rejected';
 
@@ -22,19 +23,19 @@ const STATUS_CONFIG: Record<MovieStatus, StatusConfig> = {
     icon: <Clock className="h-2.5 w-2.5 text-gray-300" />,
     bgColor: 'bg-gray-800/70 border border-gray-500',
     textColor: 'text-gray-200',
-    text: 'Awaiting approval'
+    text: REQUEST_STATUS_LABELS.pending
   },
   wanted: {
     icon: <Clock className="h-2.5 w-2.5 text-yellow-400" />,
     bgColor: 'bg-yellow-900/50 border border-yellow-600',
     textColor: 'text-yellow-300',
-    text: 'Wanted'
+    text: REQUEST_STATUS_LABELS.wanted
   },
   acquiring: {
     icon: <Download className="h-2.5 w-2.5 text-blue-400" />,
     bgColor: 'bg-blue-900/50 border border-blue-600',
     textColor: 'text-blue-300',
-    text: 'Downloading'
+    text: REQUEST_STATUS_LABELS.acquiring
   },
   // 'available' is handled by the earmark badge on poster cards, not a status pill
   available: null as unknown as StatusConfig,
@@ -42,13 +43,13 @@ const STATUS_CONFIG: Record<MovieStatus, StatusConfig> = {
     icon: <Check className="h-2.5 w-2.5 text-blue-400" />,
     bgColor: 'bg-blue-900/50 border border-blue-600',
     textColor: 'text-blue-300',
-    text: 'Downloaded'
+    text: REQUEST_STATUS_LABELS.downloaded
   },
   rejected: {
     icon: <X className="h-2.5 w-2.5 text-red-400" />,
     bgColor: 'bg-red-900/50 border border-red-600',
     textColor: 'text-red-300',
-    text: 'Rejected'
+    text: REQUEST_STATUS_LABELS.rejected
   }
 };
 

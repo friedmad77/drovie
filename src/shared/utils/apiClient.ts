@@ -40,6 +40,7 @@ import type {
 import type { CrewMember, Season, Episode, TVEpisodeRequest, TVShowRequest, Person } from '../types';
 import type { SettingUpdate, ArrApp, ArrTestResult } from '../types/settings';
 import type { Capabilities, SetupReminderItem } from '../types/capabilities';
+import type { HealthReport } from '../types/healthChecks';
 import { movieCoalescer, tvShowCoalescer, seasonCoalescer, searchCoalescer, getAllCoalescerMetrics } from './requestCoalescer';
 import { movieCache, tvShowCache, searchCache, getAllCacheMetrics } from '../services/hierarchicalCache';
 
@@ -977,6 +978,11 @@ class APIClient {
   /** Skipped setup steps and integrations that still need setting up (admin only). */
   async getSetupReminders(): Promise<{ reminders: SetupReminderItem[] }> {
     return this.request<{ reminders: SetupReminderItem[] }>('GET', '/api/capabilities/reminders', { cache: false });
+  }
+
+  /** Admin health checks (PLX-295). `refresh` runs every check now instead of returning the last timed run. */
+  async getHealthChecks(refresh = false): Promise<HealthReport> {
+    return this.request<HealthReport>('GET', `/api/health-checks${refresh ? '?refresh=true' : ''}`, { cache: false });
   }
 
   async dismissSetupReminder(item: SetupReminderItem): Promise<{ reminders: SetupReminderItem[] }> {
