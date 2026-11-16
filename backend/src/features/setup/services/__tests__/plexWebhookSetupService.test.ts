@@ -43,4 +43,10 @@ describe('plexWebhookSetupService', () => {
     expect(updateSetting).toHaveBeenCalledWith('webhook_enabled', 'true');
     expect(result.enabled).toBe(true);
   });
+
+  it('turns webhooks off and forgets the key, so the old URL stops working', async () => {
+    expect(await plexWebhookSetupService.disable()).toEqual({ enabled: false, keyConfigured: false });
+    expect(updateSetting).toHaveBeenCalledWith('webhook_enabled', 'false');
+    expect(updateSetting).toHaveBeenCalledWith('webhook_api_key', '');
+  });
 });

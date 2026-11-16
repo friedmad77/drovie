@@ -47,6 +47,16 @@ class PlexWebhookSetupService {
     await settingsService.updateSetting('webhook_enabled', 'true');
     return { enabled: true, keyConfigured: true, url: plexWebhookUrl(appUrl, apiKey) };
   }
+
+  /**
+   * Turn the webhook off and forget its key, so the URL saved in Plex stops
+   * working at once. Turning it on again issues a new URL.
+   */
+  async disable(): Promise<PlexWebhookSetupStatus> {
+    await settingsService.updateSetting('webhook_enabled', 'false');
+    await settingsService.updateSetting('webhook_api_key', '');
+    return { enabled: false, keyConfigured: false };
+  }
 }
 
 export const plexWebhookSetupService = new PlexWebhookSetupService();

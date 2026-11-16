@@ -28,6 +28,19 @@ router.get('/status', authenticateToken, requireAdmin, async (_req, res) => {
 });
 
 /**
+ * The first library sync, for the Home card (PLX-355): progress while it
+ * runs, and whether a full scan has ever finished.
+ */
+router.get('/first-run', authenticateToken, requireAdmin, async (_req, res) => {
+  try {
+    res.json(await plexSyncService.getFirstSyncStatus());
+  } catch (error) {
+    logger.error('Error getting first Plex sync status:', error);
+    res.status(500).json({ error: 'Failed to get the library sync status' });
+  }
+});
+
+/**
  * Trigger manual sync
  * Query param: ?full=true to force a full sync
  */

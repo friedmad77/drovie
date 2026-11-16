@@ -6,6 +6,7 @@ import { setupRequest } from '../api';
 import { IntegrationsStep } from './IntegrationsStep';
 import { EmailStep } from './EmailStep';
 import { DownloadsStep } from './DownloadsStep';
+import { IndexerStep, type IndexerChoice } from './IndexerStep';
 import { PushStep, type PushRelayStatus } from './PushStep';
 import { REMINDER_CONSEQUENCES } from '../../../shared/utils/setupPaths';
 import { plexAddress } from '../utils/plexAddress';
@@ -28,7 +29,7 @@ interface SetupState {
   appUrl: string | null;
 }
 
-type Step = 'plex' | 'tmdb' | 'appUrl' | 'email' | 'push' | 'downloads' | 'integrations' | 'finish';
+type Step = 'plex' | 'tmdb' | 'appUrl' | 'email' | 'push' | 'indexer' | 'downloads' | 'integrations' | 'finish';
 
 /** Optional steps the owner can skip. Each one skipped becomes a reminder dot in Settings. */
 type SkippableStep = 'appUrl' | 'email' | 'downloads' | 'integrations';
@@ -46,6 +47,7 @@ const STEPS: Array<{ id: Step; label: string }> = [
   { id: 'appUrl', label: 'Address' },
   { id: 'email', label: 'Email' },
   { id: 'push', label: 'iPhone push' },
+  { id: 'indexer', label: 'Indexers' },
   { id: 'downloads', label: 'Downloads' },
   { id: 'integrations', label: 'Extras' },
   { id: 'finish', label: 'Finish' },
@@ -82,6 +84,10 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ ownerName, onComplete,
   const [extras, setExtras] = useState<string[]>([]);
   const [emailSummary, setEmailSummary] = useState<string | null>(null);
   const [downloadsSummary, setDownloadsSummary] = useState<string | null>(null);
+  const [indexer, setIndexer] = useState<IndexerChoice | null>(null);
+  const [indexerSummary, setIndexerSummary] = useState<string | null>(null);
+  /** put.io was picked on Downloads; it can't find anything until Jackett is set up. */
+  const [usesPutio, setUsesPutio] = useState(false);
   /** Null until known; the push step only shows on a server without its own Apple key. */
   const [pushRelay, setPushRelay] = useState<PushRelayStatus | null>(null);
   const [pushSummary, setPushSummary] = useState<string | null>(null);
@@ -124,7 +130,13 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ ownerName, onComplete,
 
   const showPush = pushRelay?.available === true;
   const steps = showPush ? STEPS : STEPS.filter(s => s.id !== 'push');
-  const afterEmail: Step = showPush ? 'push' : 'downloads';
+  const afterEmail: Step = showPush ? 'push' : 'indexer';
+  const needsJackett = usesPutio && indexer !== 'jackett';
+  /** What stays off, shown on the finish screen: skipped steps, plus Jackett when put.io has nothing to search with. */
+  const notSet: Array<{ key: string; label: string; consequence: string }> = [
+    ...skipped.map(item => ({ key: item, label: SKIPPED_LABELS[item], consequence: REMINDER_CONSEQUENCES[item] })),
+    ...(needsJackett ? [{ key: 'jackett', label: 'Jackett', consequence: "put.io can't find downloads until Jackett is set up in Settings › Downloads › Indexer." }] : []),
+  ];
 
   const selectedServer = servers?.find(s => s.machineIdentifier === serverId) ?? null;
   const stepIndex = steps.findIndex(s => s.id === step);
@@ -321,15 +333,25 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ ownerName, onComplete,
             <PushStep
               initiallyEnabled={pushRelay?.enabled ?? false}
               onBack={() => go('email')}
-              onDone={(summary, enabled) => { setPushSummary(summary); setPushRelay({ available: true, enabled }); go('downloads'); }}
+              onDone={(summary, enabled) => { setPushSummary(summary); setPushRelay({ available: true, enabled }); go('indexer'); }}
+            />
+          )}
+
+          {step === 'indexer' && (
+            <IndexerStep
+              initial={indexer}
+              onBack={() => go(showPush ? 'push' : 'email')}
+              onDone={(summary, choice) => { setIndexerSummary(summary); setIndexer(choice); go('downloads'); }}
+              onSkip={() => { setIndexerSummary(null); go('downloads'); }}
             />
           )}
 
           {step === 'downloads' && (
             <DownloadsStep
-              onBack={() => go(afterEmail)}
-              onDone={summary => { setDownloadsSummary(summary); markDone('downloads'); go('integrations'); }}
-              onSkip={() => void skip('downloads', 'integrations')}
+              indexer={indexer}
+              onBack={() => go('indexer')}
+              onDone={(summary, putio) => { setDownloadsSummary(summary); setUsesPutio(putio); markDone('downloads'); go('integrations'); }}
+              onSkip={() => { setUsesPutio(false); void skip('downloads', 'integrations'); }}
             />
           )}
 
@@ -350,25 +372,26 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ ownerName, onComplete,
                 {!skipped.includes('appUrl') && <li>✓ Address: {appUrlValue}</li>}
                 {emailSummary && <li>✓ Email: {emailSummary}</li>}
                 {pushSummary && <li>✓ {pushSummary}</li>}
+                {indexerSummary && <li>✓ Indexers: {indexerSummary}</li>}
                 {downloadsSummary && <li>✓ Downloads: {downloadsSummary}</li>}
                 {extras.length > 0 && <li>✓ Extras: {extras.join(', ')}</li>}
               </ul>
-              {skipped.length > 0 && (
+              {notSet.length > 0 && (
                 <>
                   <ul className="text-sm space-y-2" aria-label="Skipped for now">
-                    {skipped.map(item => (
-                      <li key={item} className="flex gap-2">
+                    {notSet.map(item => (
+                      <li key={item.key} className="flex gap-2">
                         <span aria-hidden="true" className="text-gray-500">○</span>
                         <span>
-                          <span className="text-gray-300">{SKIPPED_LABELS[item]}: <span className="text-gray-400">Not set</span></span>
-                          <span className="block text-xs text-gray-400">{REMINDER_CONSEQUENCES[item]}</span>
+                          <span className="text-gray-300">{item.label}: <span className="text-gray-400">Not set</span></span>
+                          <span className="block text-xs text-gray-400">{item.consequence}</span>
                         </span>
                       </li>
                     ))}
                   </ul>
                   <p className="text-sm text-gray-300">
-                    Home and Settings will list {skipped.length > 1 ? 'these' : 'this'} until{' '}
-                    {skipped.length > 1 ? 'they are' : 'it is'} set up.
+                    Home and Settings will list {notSet.length > 1 ? 'these' : 'this'} until{' '}
+                    {notSet.length > 1 ? 'they are' : 'it is'} set up.
                   </p>
                 </>
               )}
