@@ -10,9 +10,6 @@ import { useForYouShelves } from '../hooks/useForYouShelves';
 import { toTitleCase } from '../../../shared/utils/titleCase';
 import { ForYouShelfDrawer } from './ForYouShelfDrawer';
 import { PlexPlayerModal } from '../../streaming/components/PlexPlayerModal';
-import { StickyHeader } from '../../../shared/components/ui/StickyHeader';
-import { useSectionDetection } from '../../../shared/hooks/useSectionDetection';
-import { useOptionalStickyHeaderContext } from '../../../shared/contexts/StickyHeaderContext';
 
 const SHELF_EMPTY_STATE = {
   primary: 'Nothing to show here yet.',
@@ -37,34 +34,18 @@ interface ForYouShelfProps {
 }
 
 /**
- * One For You shelf. The shelves are dynamic, so unlike the page's fixed
- * sections each one registers itself for sticky-header detection and renders
- * its own (fixed-position) sticky header.
+ * One For You shelf, with the same sticky header as the page's other shelves.
  */
 const ForYouShelf: React.FC<ForYouShelfProps> = ({ shelf, onOpenShelf, onRefresh, isRefreshing, onPlay }) => {
-  const stickyId = `for-you:${shelf.id}`;
-  const { sectionRef } = useSectionDetection(stickyId);
-  const activeSection = useOptionalStickyHeaderContext()?.activeSection ?? null;
   const isTV = shelf.mediaType === 'tv';
   // The drawer only renders movies, so only movie shelves open it.
   const openShelf = isTV ? undefined : () => onOpenShelf(shelf.id);
 
   return (
     <>
-      <StickyHeader
-        icon={Sparkles}
-        title={shelf.title}
-        isSticky={activeSection === stickyId}
-        shouldShow={activeSection === stickyId}
-        headerRef={{ current: null }}
-        onClick={openShelf}
-        onRefresh={onRefresh}
-        isRefreshing={isRefreshing}
-        sectionId={shelf.id}
-      />
       {isTV ? (
         <TVShowListSection
-          sectionRef={sectionRef}
+          stickyHeader
           sectionId={shelf.id}
           title={shelf.title}
           subtitle={shelf.reason}
@@ -83,7 +64,7 @@ const ForYouShelf: React.FC<ForYouShelfProps> = ({ shelf, onOpenShelf, onRefresh
         />
       ) : (
         <MovieListSection
-          sectionRef={sectionRef}
+          stickyHeader
           sectionId={shelf.id}
           title={shelf.title}
           subtitle={shelf.reason}
@@ -142,6 +123,7 @@ export const ForYouShelves: React.FC<ForYouShelvesProps> = ({ limit = 10 }) => {
   if (loading && !data) {
     return (
       <MovieListSection
+        stickyHeader
         sectionId="for-you"
         title="For You"
         icon={Sparkles}

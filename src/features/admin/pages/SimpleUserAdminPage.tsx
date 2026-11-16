@@ -8,6 +8,8 @@ import { regenerateUserTasteProfileForAdmin } from '../../personalization/servic
 import type { Setting } from '../../../shared/types/settings';
 import { sectionPath } from '../../settings/config/categories';
 import { autoApproveEffect } from '../utils/autoApproveEffect';
+import { UserRequestLimits } from '../components/UserRequestLimits';
+import { UserContentRating } from '../components/UserContentRating';
 
 interface PlexUser {
   id: number;
@@ -33,6 +35,9 @@ interface AppUser {
   is_admin: boolean;
   auto_approve_movies?: boolean;
   auto_approve_tv?: boolean;
+  request_limit_movies?: number | null;
+  request_limit_tv?: number | null;
+  max_content_rating?: string | null;
   last_login?: string;
   created_at: string;
 }
@@ -142,6 +147,20 @@ export const SimpleUserAdminPage: React.FC = () => {
   const autoApprove = settings
     ? { movies: autoApproveEffect(settings, 'movies'), tv: autoApproveEffect(settings, 'tv') }
     : null;
+  // Weekly request limit defaults (General › Requests), shown as placeholders.
+  const limitDefaults = settings
+    ? {
+        movies: Number(settings.find(s => s.key === 'request_limit_movies_weekly')?.value) || null,
+        tv: Number(settings.find(s => s.key === 'request_limit_tv_weekly')?.value) || null,
+      }
+    : null;
+  const setRequestLimit = (userId: number, field: 'movies' | 'tv', value: number | null) => {
+    const column = field === 'movies' ? 'request_limit_movies' : 'request_limit_tv';
+    setAppUsers(prev => prev.map(u => (u.id === userId ? { ...u, [column]: value } : u)));
+  };
+  const setContentRating = (userId: number, value: string | null) => {
+    setAppUsers(prev => prev.map(u => (u.id === userId ? { ...u, max_content_rating: value } : u)));
+  };
 
   const fetchData = useCallback(async () => {
     if (!user?.isAdmin) return;
@@ -639,7 +658,7 @@ export const SimpleUserAdminPage: React.FC = () => {
                       </div>
                       <div className="mt-2 flex flex-wrap items-center gap-2" data-testid={`auto-approve-${appUser.id}`}>
                         {appUser.is_admin ? (
-                          <span className="text-xs text-gray-400">Requests are always auto-approved</span>
+                          <span className="text-xs text-gray-400">Requests are always auto-approved and never limited</span>
                         ) : (
                           (['movies', 'tv'] as const).map(field => {
                             const on = field === 'movies' ? appUser.auto_approve_movies === true : appUser.auto_approve_tv === true;
@@ -664,6 +683,26 @@ export const SimpleUserAdminPage: React.FC = () => {
                           })
                         )}
                       </div>
+                      {!appUser.is_admin && (
+                        <div className="mt-2">
+                          <UserRequestLimits
+                            userId={appUser.id}
+                            movies={appUser.request_limit_movies}
+                            tv={appUser.request_limit_tv}
+                            defaults={limitDefaults}
+                            onSaved={setRequestLimit}
+                            onError={setError}
+                          />
+                          <div className="mt-1">
+                            <UserContentRating
+                              userId={appUser.id}
+                              value={appUser.max_content_rating}
+                              onSaved={setContentRating}
+                              onError={setError}
+                            />
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
                   <div className="flex items-center space-x-2">

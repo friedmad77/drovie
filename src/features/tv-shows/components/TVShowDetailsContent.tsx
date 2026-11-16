@@ -332,7 +332,7 @@ export const TVShowDetailsContent: React.FC<TVShowDetailsContentProps> = ({
     if (isInDrawer) return; // Drawer handles its own escape key
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !document.fullscreenElement) {
         handleBack();
       }
     };
@@ -498,7 +498,7 @@ export const TVShowDetailsContent: React.FC<TVShowDetailsContentProps> = ({
   if (loading && !baseTVShow) {
     return (
       <div className={isInDrawer ? "bg-plex-black" : ""}>
-        <TVShowDetailsSkeleton />
+        <TVShowDetailsSkeleton isInDrawer={isInDrawer} />
       </div>
     );
   }

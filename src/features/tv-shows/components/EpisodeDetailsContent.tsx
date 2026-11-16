@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { restoreScrollState } from '../../../shared/utils/navigationHistory';
 import { createPortal } from 'react-dom';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { ArrowLeft, TMDBIcon, Clock, X, Drama, Play, ChevronDown, Home, CheckCircleWatched, CheckCircleUnwatched, CalendarClock } from '../../../shared/components/ui/icons';
@@ -23,6 +24,7 @@ import { formatAirDate, getEpisodeCountdownText } from '../../../shared/utils/da
 import { Bookmark, BookmarkFilled } from '../../../shared/components/ui/icons';
 import { useWatchlist } from '../../../shared/contexts/WatchlistContext';
 import { formatEpisodeLabel } from '../../../shared/utils/tvShowTransformers';
+import { requestFailureMessage } from '../../../shared/utils/requestFailureMessage';
 
 export interface EpisodeDetailsContentProps {
   /** TV Show ID (for API calls and navigation) */
@@ -408,7 +410,7 @@ export const EpisodeDetailsContent: React.FC<EpisodeDetailsContentProps> = ({
     if (isInDrawer) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !document.fullscreenElement) {
         handleGoBack();
       }
     };
@@ -421,7 +423,7 @@ export const EpisodeDetailsContent: React.FC<EpisodeDetailsContentProps> = ({
     if (isInDrawer && onBack) {
       onBack();
     } else {
-      navigate(originFromState || '/');
+      navigate(originFromState || '/', { state: restoreScrollState });
     }
   }, [navigate, isInDrawer, onBack, originFromState]);
 
@@ -711,7 +713,7 @@ export const EpisodeDetailsContent: React.FC<EpisodeDetailsContentProps> = ({
       console.error('Error requesting episode:', err);
       updateProcessingModal({
         steps: [
-          { id: 'create', label: 'Creating episode request...', status: 'error', errorMessage: 'Request failed' },
+          { id: 'create', label: 'Creating episode request...', status: 'error', errorMessage: requestFailureMessage(err) },
           { id: 'availability', label: 'Checking torrent availability...', status: 'pending' }
         ],
         isComplete: true
@@ -863,7 +865,7 @@ export const EpisodeDetailsContent: React.FC<EpisodeDetailsContentProps> = ({
       {!isInDrawer && episode && (
         <div
           className={`fixed top-[var(--app-header-offset)] z-[100] bg-white/5 backdrop-blur-xl border-b border-white/10 shadow-lg transition-all duration-300 hidden lg:block ${
-            showStickyBanner ? 'translate-y-0 opacity-100' : '-translate-y-full opacity-0'
+            showStickyBanner ? 'opacity-100' : 'pointer-events-none opacity-0'
           }`}
           style={fixedWithRightStyle}
         >
@@ -907,7 +909,7 @@ export const EpisodeDetailsContent: React.FC<EpisodeDetailsContentProps> = ({
                 {!isAtDetailsRoot && (
                   <button
                     onClick={handleGoBack}
-                    className="flex items-center justify-center w-8 h-8 bg-black/60 backdrop-blur-md rounded-lg border border-white/20 shadow-lg text-white hover:text-plex-orange hover:bg-black/80 transition-all duration-200"
+                    className="flex items-center justify-center w-8 h-8 rounded-full border border-white/20 bg-black/40 backdrop-blur-md shadow-lg text-white hover:border-plex-orange/60 hover:text-plex-orange transition-colors duration-200"
                     title="Go back"
                   >
                     <ArrowLeft className="w-4 h-4" />
@@ -917,7 +919,7 @@ export const EpisodeDetailsContent: React.FC<EpisodeDetailsContentProps> = ({
                 {/* Close Button */}
                 <button
                   onClick={handleCloseButton}
-                  className="flex items-center justify-center w-8 h-8 bg-black/60 backdrop-blur-md rounded-lg border border-white/20 shadow-lg text-white hover:text-plex-orange hover:bg-black/80 transition-all duration-200"
+                  className="flex items-center justify-center w-8 h-8 rounded-full border border-white/20 bg-black/40 backdrop-blur-md shadow-lg text-white hover:border-plex-orange/60 hover:text-plex-orange transition-colors duration-200"
                   title="Close"
                 >
                   <X className="w-4 h-4" />
@@ -1102,7 +1104,7 @@ export const EpisodeDetailsContent: React.FC<EpisodeDetailsContentProps> = ({
                   {!isAtDetailsRoot && (
                     <button
                       onClick={handleGoBack}
-                      className="flex items-center justify-center w-8 h-8 bg-black/60 backdrop-blur-md rounded-lg border border-white/20 shadow-lg text-white hover:text-plex-orange hover:bg-black/80 transition-all duration-200"
+                      className="flex items-center justify-center w-8 h-8 rounded-full border border-white/20 bg-black/40 backdrop-blur-md shadow-lg text-white hover:border-plex-orange/60 hover:text-plex-orange transition-colors duration-200"
                       title="Go back"
                     >
                       <ArrowLeft className="w-4 h-4" />
@@ -1110,7 +1112,7 @@ export const EpisodeDetailsContent: React.FC<EpisodeDetailsContentProps> = ({
                   )}
                   <button
                     onClick={handleCloseButton}
-                    className="flex items-center justify-center w-8 h-8 bg-black/60 backdrop-blur-md rounded-lg border border-white/20 shadow-lg text-white hover:text-plex-orange hover:bg-black/80 transition-all duration-200"
+                    className="flex items-center justify-center w-8 h-8 rounded-full border border-white/20 bg-black/40 backdrop-blur-md shadow-lg text-white hover:border-plex-orange/60 hover:text-plex-orange transition-colors duration-200"
                     title="Close"
                   >
                     <X className="w-4 h-4" />

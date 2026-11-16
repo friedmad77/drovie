@@ -9,6 +9,7 @@ import { TVShow } from '../../tv-shows/types';
 import { useListItems, ListItem } from '../../lists/hooks/useListItems';
 import { useAuth } from '../../authentication/AuthContext';
 import { api } from '../../../shared/utils/api';
+import { EmptyState } from '../../../shared/components/ui/EmptyState';
 
 const categoryIcons: Record<string, React.ComponentType<{ className?: string }>> = {
   'awards': Trophy,
@@ -303,12 +304,8 @@ export const ListDetailsContent: React.FC<ListDetailsContentProps> = ({
       {/* Items Grid */}
       <div className="px-4 py-4">
         {items.length === 0 && !itemsLoading ? (
-          <Card className="text-center py-16">
-            <List className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-            <p className="text-gray-300 mb-2">No items found in this list</p>
-            <p className="text-sm text-gray-400">
-              This list may need to be synced or may be empty.
-            </p>
+          <Card>
+            <EmptyState icon={List} className="py-16" message="This collection is empty. It may not have synced yet." />
           </Card>
         ) : (
           <>

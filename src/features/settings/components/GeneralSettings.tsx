@@ -67,17 +67,28 @@ export const ServerSettings: React.FC<GeneralPageProps> = ({ settings, formData,
 
 ServerSettings.displayName = 'ServerSettings';
 
-/** General › Requests: what happens to a request after it arrives. */
+/** General › Requests: how many requests people can make, and what happens after one arrives. */
 export const RequestsSettings: React.FC<GeneralPageProps> = ({ settings, formData, onSettingChange, loading }) => (
-  <FieldCard
-    title="After a request is available"
-    description="Archived requests leave the active lists but stay in history. Set 0 to keep them until you archive them yourself."
-    keys={['auto_archive_after_hours']}
-    settings={settings}
-    formData={formData}
-    onSettingChange={onSettingChange}
-    loading={loading}
-  />
+  <div className="space-y-6">
+    <FieldCard
+      title="Weekly limits"
+      description="Counted over the last 7 days. 0 means no limit. Admins are never limited, declined requests and +1s don't count, and you can give anyone their own limit on the Users page."
+      keys={['request_limit_movies_weekly', 'request_limit_tv_weekly']}
+      settings={settings}
+      formData={formData}
+      onSettingChange={onSettingChange}
+      loading={loading}
+    />
+    <FieldCard
+      title="After a request is available"
+      description="Archived requests leave the active lists but stay in history. Set 0 to keep them until you archive them yourself."
+      keys={['auto_archive_after_hours']}
+      settings={settings}
+      formData={formData}
+      onSettingChange={onSettingChange}
+      loading={loading}
+    />
+  </div>
 );
 
 RequestsSettings.displayName = 'RequestsSettings';

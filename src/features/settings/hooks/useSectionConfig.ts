@@ -8,10 +8,21 @@ interface SectionConfig {
   sectionEnabled: Record<string, boolean>;
 }
 
+/**
+ * The last configuration the server returned, so Home and Discover render their
+ * shelves straight away when you come back to them instead of blanking while
+ * this refetches (PLX-309). Scoped to the token so a different sign-in never
+ * sees it. The fetch still runs on every mount and replaces it.
+ */
+let lastFetched: { token: string; config: SectionConfig } | null = null;
+
+const cachedFor = (token: string | null | undefined): SectionConfig | null =>
+  token && lastFetched?.token === token ? lastFetched.config : null;
+
 export const useSectionConfig = () => {
   const { isAuthenticated, token, loading: authLoading } = useAuth();
-  const [sectionConfig, setSectionConfig] = useState<SectionConfig | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [sectionConfig, setSectionConfig] = useState<SectionConfig | null>(() => cachedFor(token));
+  const [loading, setLoading] = useState(() => cachedFor(token) === null);
   const [error, setError] = useState<string | null>(null);
   const { subscribeToRefresh } = useSectionConfigRefresh();
 
@@ -58,8 +69,14 @@ export const useSectionConfig = () => {
       return;
     }
 
+    const remember = (config: SectionConfig) => {
+      lastFetched = { token, config };
+      setSectionConfig(config);
+    };
+
     try {
-      setLoading(true);
+      // Revalidate quietly when we already have an answer to show.
+      if (!cachedFor(token)) setLoading(true);
       setError(null);
 
       // Try to get section config from admin endpoint first
@@ -71,7 +88,7 @@ export const useSectionConfig = () => {
 
       if (response.ok) {
         const config = await response.json();
-        setSectionConfig(config);
+        remember(config);
       } else {
         // Fallback to public settings if admin endpoint fails (e.g., for non-admin users)
         const headers: HeadersInit = {
@@ -86,7 +103,7 @@ export const useSectionConfig = () => {
           // Check if section config is available in public settings
           if (publicSettings._sectionConfig) {
             const sectionConfig = JSON.parse(publicSettings._sectionConfig);
-            setSectionConfig(sectionConfig);
+            remember(sectionConfig);
           } else {
             // Create default config from public settings if no section config
             const defaultConfig: SectionConfig = {

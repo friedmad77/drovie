@@ -1,3 +1,5 @@
+import { REQUEST_STATUS_LABELS } from './requestStatusLabels';
+
 // Visual treatment for active-transfer status badges shared across the
 // admin shelves (ReadyForDownload, PendingApprovals, UserRequests).
 // Amber takes precedence over blue when the transfer is stalled, mirroring
@@ -23,6 +25,6 @@ export function transferBadgeClasses({ isDownloaded, isStalled, plexMissing }: T
 
 export function transferBadgeText({ isDownloaded, isStalled, plexMissing }: TransferBadgeState): string {
   if (plexMissing) return 'Not on Plex';
-  if (isDownloaded) return 'Downloaded';
-  return isStalled ? 'Stalled' : 'Downloading';
+  if (isDownloaded) return REQUEST_STATUS_LABELS.downloaded;
+  return isStalled ? 'Stalled' : REQUEST_STATUS_LABELS.acquiring;
 }

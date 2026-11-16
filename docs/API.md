@@ -96,6 +96,10 @@ Base path: **`/api/movie-requests`**
 | DELETE | `/:id` | Bearer | Delete request. Admins can delete any; a requester can cancel their own while it is `pending` or `wanted`. A Radarr-owned movie is unmonitored in Radarr (files are never deleted). | Web, TV (admin) |
 | GET | `/downloading` | Bearer | List requests currently downloading (`status: "acquiring"`). Each item has `provider` (`"putio"` \| `"radarr"`, absent on older servers) and its progress in `putioTransfer` (named before Radarr). For a Radarr download `putioTransfer.id` is `null`, `status` is Radarr's queue state (`downloading`, `queued`, `paused`, `warning`, `importPending`, `importing`, `failedPending`, …), `speed` is measured between polls, and it adds `sizeBytes` / `sizeLeftBytes`. | Web, TV |
 
+**Weekly request limits (PLX-291).** Each person may make so many movie requests, and request so many TV seasons, in any rolling 7 days. Defaults are the settings `request_limit_movies_weekly` / `request_limit_tv_weekly` (General › Requests, 0 = no limit); `PATCH /api/users/:userId/request-limits` `{ movies?: number | null, tv?: number | null }` (admin) gives one person their own limit (0 = no limit, null = back to the default), and `GET /api/users` items carry `request_limit_movies` / `request_limit_tv`. Admins are never limited; declined requests and +1 follows don't count. For TV, each distinct show + season the person asked for episodes of counts once, so more episodes of a season already counted this week are free. A request over the limit is refused **before** anything is written, by REST `POST /api/movie-requests` and `POST /api/tv-requests` with **409** `{ error, code: "request_limit_reached", requestLimit }`, and by the GraphQL `createMovieRequest` / `createTVShowRequest` with extension code `REQUEST_LIMIT_REACHED` (and `requestLimit`). Show `error` to the person: it is written for them. `requestLimit` is `{ kind: "movie" | "tv", limit: number | null, used, remaining: number | null, resetsAt: ISO string | null, exempt }`; `resetsAt` is when the oldest counted request leaves the window. `GET /api/users/me/request-limits` returns `{ movie, tv }` in the same shape for the signed-in person (`limit: null` = no limit) so a client can show "2 of 3 left this week" before asking. 409 rather than 403 or 429 on purpose: the web client treats 403 as an auth failure and PlexDrop retries 429.
+
+**Kid accounts (PLX-291).** `PATCH /api/users/:userId/content-rating` `{ maxRating: "G" | "PG" | "PG-13" | "R" | null }` (admin) caps the highest US age rating a person sees and can request; TV maps across (G ↔ TV-Y/TV-Y7/TV-G, PG ↔ TV-PG, PG-13 ↔ TV-14, R ↔ TV-MA), NC-17 is above every cap, and **titles with no US rating are hidden** from a capped account. null removes the cap; admins are never capped. `GET /api/users` items carry `max_content_rating`, and `GET /api/users/me/request-limits` adds `maxContentRating` (null = no cap). For a capped caller the server filters every response under `/api/movies`, `/api/tv`, `/api/discover`, `/api/search`, `/api/lists` and `/api/taste`: movies and shows above the cap are removed from every array, so shelves and search results simply come back shorter (clients must not assume a fixed count). A response that *is* one title above the cap (a title page) is **404** `{ error, code: "content_rating_restricted" }`. Filtered responses carry `Cache-Control: private, no-store`; if ratings can't be checked the answer is **503** rather than unfiltered. Requests for a title above the cap are refused before anything is written: REST **409** `{ error, code: "content_rating_restricted", maxContentRating, contentRating }`, GraphQL extension code `CONTENT_RATING_RESTRICTED`. Show `error`. Plex library browsing and playback (`/api/plex/*`) are not filtered: use Plex's own managed-user restrictions for those.
+
 **Radarr mode.** The setting `download_provider_movies` (`radarr` \| `putio` \| `none`, Settings › Download client › Download with) decides what handles movie requests; `download_provider_tv` (`sonarr` \| `putio` \| `none`) does the same for TV (see **Sonarr mode** under [TV requests](#tv-requests)). With Radarr, `POST /` creates the request as **`pending`** and it waits for an admin, unless the requester is an admin or has auto-approve for movies (`PATCH /api/users/:userId/auto-approve`), in which case it is sent to Radarr at once and comes back `wanted` (or stays `pending` if Radarr refused). Clients should show `pending` as "waiting for approval". In put.io mode requests start `wanted`; an admin picks a release, or, with auto-pick on (`torrent_auto_pick_movies` / `torrent_auto_pick_tv`: `off` \| `auto_approved` \| `everyone`, Settings › Release rules), the server sends the top-scoring release to put.io itself and the request moves to `acquiring` as if an admin had picked it. With `none`, requests are kept as `wanted` and nothing downloads.
 
 **Radarr progress (PLX-222).** Drovie polls Radarr's queue (every 10 s while something downloads, every minute otherwise). A `wanted` request whose movie appears in the queue becomes `acquiring` and its progress goes out as `transfer:progress` with `provider: "radarr"`. When Radarr has the file, the request becomes `available` (acquired; `plex_available` still waits for Plex) and Drovie checks Plex at once. An `acquiring` request whose download leaves the queue without a file goes back to `wanted`; Radarr keeps searching. Deleting a Radarr request also removes its download from Radarr's queue (never blocklists, never deletes imported files).
@@ -170,6 +174,32 @@ blank tests the address Drovie would use now. Answers 200 either way:
 
 **400** `{ reachable: false, reason: "invalid_url", message }` when `url` is
 not an http(s) URL.
+
+---
+
+## Health checks (admin)
+
+### GET /api/health-checks
+
+The last timed run of the admin health checks (PLX-295). The server runs every check 30 seconds after boot and then every 5 minutes. Add `?refresh=true` to run them now. The first request before any run also runs them.
+
+```json
+{
+  "checkedAt": "2026-11-16T03:00:00.000Z",
+  "checks": [
+    { "id": "plex", "label": "Plex", "state": "ok", "message": "Connected.", "fixPath": null, "checkedAt": "2026-11-16T03:00:00.000Z" },
+    { "id": "tmdb", "label": "TMDB", "state": "problem", "message": "TMDB rejected the API key, so search and title details don't work.", "fixPath": "/settings/connections/metadata", "checkedAt": "2026-11-16T03:00:00.000Z" }
+  ]
+}
+```
+
+- `id`: `plex`, `tmdb`, `radarr`, `sonarr`, `putio`, `downloader`, `mediaShare`, `disk` or `push`. Clients should ignore ids they don't know.
+- `push` (PLX-240) covers browser push and iOS push together. It is `off` when push is turned off, and `ok` when the owner chose not to use the relay. It reads only what the server already knows (loaded keys, the relay's last answer, device counts) and never contacts Apple or the relay.
+- `state`: `ok`, `problem`, or `off` (not used on this server, e.g. Radarr when movies download with put.io). Only `problem` needs attention.
+- `message`: one plain sentence, ready to show.
+- `fixPath`: the web Settings page that fixes it (relative to the app's base path), set only for problems.
+
+When a check stays a problem for two runs in a row, admins get an `admin_health` inbox row and push; they get another when it recovers. The first run after a restart only records a baseline, so deploys don't repeat alerts. A `push` alert is also emailed to admins with an address when email is set up, since a push can't report that push is broken.
 
 ---
 
@@ -252,6 +282,7 @@ Base path: **`/api/plex`**
 | GET | `/tvseason-url` | Bearer | Query: `title`, `year?`, `season`. Returns `{ url }`. | Web, TV |
 | GET | `/status` | Bearer | Plex server connection status. | Web, TV |
 | GET | `/server-info` | Bearer | The Plex server this backend talks to: `{ machineIdentifier, name }`. `name` is the server's Plex friendly name (may be `null`). 503 when the server can't be reached. Cached server-side for an hour. | Web (sidebar / account drawer), iOS, TV |
+| GET | `/media-info/:ratingKey` | Bearer | Quality badges for the file behind a Plex rating key: `{ resolution: '4K'\|'HD'\|'SD'\|null, hdr: 'Dolby Vision'\|'HDR10+'\|'HDR10'\|'HLG'\|null, audio: 'Dolby Atmos'\|'DTS:X'\|null, channels: '7.1'\|'5.1'\|null, subtitles: boolean }`. With several versions the best one wins. A show or season key reports its first episode. Unknown or unreachable reads as all null/false (never an error); 400 for a non-numeric key. Cached server-side for 10 minutes. | Web (detail hero) |
 
 ### In-app streaming
 
@@ -667,7 +698,8 @@ interface PushPayload {
       | 'admin_new_request'
       | 'media_available'
       | 'torrent_available'
-      | 'taste_profile_updated';
+      | 'taste_profile_updated'
+      | 'admin_health';      // a health check broke or recovered; url is the Status page
   title: string;
   body: string;
   url?: string;          // Deep link path (e.g. "/plex/personalization/profile")
@@ -678,6 +710,22 @@ interface PushPayload {
 ```
 
 Clients should switch on `type` to route the tap (e.g. `media_available` + `requestId` → request detail; `taste_profile_updated` → taste profile screen).
+
+#### Relay mode: encrypted payloads (PLX-240)
+
+A server with no `APNS_*` key can send iOS pushes through the Drovie push relay (`push-relay/`, hosted at `push.drovie.app`). It is opt-in: the owner turns it on in the setup wizard or Settings › Push (`apns_relay_enabled`, off by default). The server contacts the relay only to send an iOS push, registering on the first one; nothing is sent at boot. The relay must not see titles, so the payload above travels sealed:
+
+```ts
+interface RelayedApnsPayload {
+  aps: { alert: { title: 'Drovie'; body: 'You have a new notification.' }; sound: 'default'; 'mutable-content': 1 };
+  enc?: string;  // base64(nonce[12] || ciphertext || tag[16]), AES-256-GCM = CryptoKit AES.GCM.SealedBox(combined:)
+  v?: 1;         // encryption format version
+}
+```
+
+Opening `enc` with the device's key gives `{ title, body, type, tag?, url?, requestId?, posterUrl? }`, the same fields as `PushPayload`. The notification service extension decrypts it and replaces the alert before iOS shows it. When `enc` is absent (the app sent no key) the generic alert is all there is.
+
+The key comes from the app: `POST /api/push/apns/subscribe` takes an optional `encryptionKey`, the base64 of 32 random bytes. A server in direct mode ignores it and sends plain payloads as before.
 
 ### Inbox endpoint
 
@@ -696,8 +744,11 @@ type InboxNotificationType =
   | 'request_rejected'
   | 'admin_new_request'
   | 'admin_torrent_available'
-  | 'taste_profile_updated';
+  | 'taste_profile_updated'
+  | 'admin_health';
 ```
+
+`admin_health` rows (PLX-295) go to every admin when a health check has been a problem for two runs in a row, and again when it recovers. `data` carries `{ url, tag, check_id, recovered }`. They are written even when push is disabled globally; the push itself goes to admins with `notify_on_new_requests` on.
 
 Each row's `data` JSON carries `{ url, tag }` plus type-specific fields (`request_id`, `media_title`, etc.).
 
@@ -721,6 +772,11 @@ Poster/backdrop URLs returned by the API may be:
 ---
 
 ## Changelog / versioning
+
+- **2026-11-16** — **Push relay is opt-in (PLX-240, PLX-328).** Migration 223 turns `apns_relay_enabled` off for every server that has never registered with the relay; one that already registered keeps it on. Turning it on contacts nothing: the server registers on its first iOS push. New: `GET`/`POST /api/setup/push-relay` (owner, setup wizard; `{ enabled: boolean }` → `{ available, enabled }`, where `available` is false on a server with its own Apple key), `PUT /api/push/apns/relay` (admin; `{ enabled: boolean }` → the `GET /api/push/apns/status` body). `GET /api/push/apns/status` gains `relayAvailable`. `GET /api/health-checks` gains a `push` check.
+- **2026-11-16** — **Additive: iOS push relay (PLX-240).** `POST /api/push/apns/subscribe` accepts an optional `encryptionKey` (base64, 32 bytes; 400 if malformed). `GET /api/push/apns/status` gains `mode` (`'direct' | 'relay' | 'off'`) and, in relay mode, `relay: { url, registered, disabled, usedToday, dailyCap, encryptedDevices }`; `missing` is empty in relay mode. Servers without `APNS_*` now send iOS pushes through the relay as described under *Relay mode: encrypted payloads*. New settings `apns_relay_enabled`, `apns_relay_install_id`, `apns_relay_secret` (migration 222). Direct mode is unchanged.
+- **2026-11-16** — **Additive + behavioural (only for accounts an admin caps): kid accounts (PLX-291).** New `users.max_content_rating` and `content_ratings` cache (migration 221, no caps on upgrade). Admin `PATCH /api/users/:userId/content-rating`; `GET /api/users` gains `max_content_rating`, `GET /api/users/me/request-limits` gains `maxContentRating`. For a capped account, browse responses drop titles above the cap (shelves can come back shorter), a title page above it is 404 `content_rating_restricted`, and requests for it are 409 `content_rating_restricted` (GraphQL `CONTENT_RATING_RESTRICTED`).
+- **2026-11-16** — **Additive + behavioural (only once an admin sets a limit): weekly request limits (PLX-291).** New settings `request_limit_movies_weekly` / `request_limit_tv_weekly` (migration 220, both 0 = off, so nothing changes on upgrade). Over the limit, `POST /api/movie-requests` and `POST /api/tv-requests` answer **409** `code: "request_limit_reached"` with a readable `error` and `requestLimit`; GraphQL creates fail with `REQUEST_LIMIT_REACHED`. New `GET /api/users/me/request-limits` and admin `PATCH /api/users/:userId/request-limits`; `GET /api/users` gains `request_limit_movies` / `request_limit_tv`. PlexDrop's `APIError` already shows a 409 body's `error` text.
 
 - **2026-11-15** — **Breaking for the web client only: put.io folder picker (PLX-268).** `POST /api/putio/drovie-folder` is removed (only the web settings page called it) and replaced by `POST /api/putio/folders/browse` and `POST /api/putio/folders`.
 

@@ -105,9 +105,6 @@ vi.mock('../../../src/features/tv-shows/hooks/useCachedTVShowEnrichment', () => 
   useCachedTVShowEnrichment: (tv: any) => ({ enrichedTVShow: tv, elementRef: { current: null } }),
 }));
 
-vi.mock('../../../src/shared/hooks/useSectionDetection', () => ({
-  useSectionDetection: () => ({ sectionRef: { current: null } }),
-}));
 
 vi.mock('../../../src/shared/hooks/useHorizontalScroll', () => ({
   useHorizontalScroll: () => ({
@@ -179,7 +176,7 @@ describe('UserRequests (admin) — the card follows the final mile, not put.io',
     // The badge is the whole point: this used to read "Downloaded" here.
     // Asserted first so a regression fails on the claim, not on a missing
     // test-id further down.
-    expect(screen.queryByText('Downloaded')).toBeNull();
+    expect(screen.queryByText('Adding to Plex')).toBeNull();
     expect(screen.getByText('Downloading')).toBeTruthy();
     expect(container.querySelector('.checkmark-path')).toBeNull();
     expect(within(ring()).getByText('37%')).toBeTruthy();
@@ -193,7 +190,7 @@ describe('UserRequests (admin) — the card follows the final mile, not put.io',
     const { container } = renderShelf();
 
     expect(container.querySelector('.checkmark-path')).toBeNull();
-    expect(screen.queryByText('Downloaded')).toBeNull();
+    expect(screen.queryByText('Adding to Plex')).toBeNull();
   });
 
   it('spins without a number while the copy to the media share is unmeasured', () => {
@@ -201,7 +198,7 @@ describe('UserRequests (admin) — the card follows the final mile, not put.io',
     const { container } = renderShelf();
 
     expect(container.querySelector('.checkmark-path')).toBeNull();
-    expect(screen.queryByText('Downloaded')).toBeNull();
+    expect(screen.queryByText('Adding to Plex')).toBeNull();
     expect(within(ring()).queryByText(/^\d+%$/)).toBeNull();
     expect(screen.getByTestId('card-stage-caption').textContent).toBe('Copying to media share');
   });
@@ -211,17 +208,17 @@ describe('UserRequests (admin) — the card follows the final mile, not put.io',
     const { container } = renderShelf();
 
     expect(container.querySelector('.checkmark-path')).toBeTruthy();
-    expect(screen.getByText('Downloaded')).toBeTruthy();
+    expect(screen.getByText('Adding to Plex')).toBeTruthy();
   });
 
-  it('DEPLOYABILITY: with no stage, put.io COMPLETED still reads Downloaded', () => {
+  it('DEPLOYABILITY: with no stage, put.io COMPLETED still reads Adding to Plex', () => {
     // A backend with no processor, or the first paint before any SSE event,
     // must render exactly as it did before this change.
     h.downloadingMovies = [downloadingMovie({})];
     const { container } = renderShelf();
 
     expect(container.querySelector('.checkmark-path')).toBeTruthy();
-    expect(screen.getByText('Downloaded')).toBeTruthy();
+    expect(screen.getByText('Adding to Plex')).toBeTruthy();
     expect(screen.queryByTestId('card-stage-caption')).toBeNull();
   });
 });

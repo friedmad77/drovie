@@ -331,6 +331,8 @@ describe('apnsService.getStatus', () => {
 
     expect(status).toEqual({
       ready: true,
+      mode: 'direct',
+      relayAvailable: false,
       bundleId: 'com.plexdrop.mobile',
       sandbox: false,
       production: true,

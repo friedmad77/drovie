@@ -4,7 +4,6 @@ import { PlayCircle } from '../../../shared/components/ui/icons';
 import { TVShowListSection } from '../../../shared/components/ui/TVShowListSection';
 import { PlexPlayerModal } from '../../streaming/components/PlexPlayerModal';
 import { TVShow } from '../../../shared/types';
-import { useSectionDetection } from '../../../shared/hooks/useSectionDetection';
 import { useTVShowCache } from '../../../shared/contexts/TVShowCacheContext';
 import { usePlexCacheInvalidation } from '../../../shared/hooks/usePlexCacheInvalidation';
 import { usePlexAvailabilityEvents } from '../../../shared/hooks/usePlexAvailabilityEvents';
@@ -25,7 +24,6 @@ export const RecentlyAddedTVShows = forwardRef<RecentlyAddedTVShowsRef, Props>((
   const [error, setError] = useState<string | null>(null);
   const [playerTVShow, setPlayerTVShow] = useState<TVShow | null>(null);
   const [playerClearLogo, setPlayerClearLogo] = useState<string | undefined>();
-  const { sectionRef } = useSectionDetection('recently-added-tv');
   const { getRecentlyAddedPlexTVShows, getCachedRecentlyAddedPlexTVShows, bustRecentlyAddedPlexTVCache } = useTVShowCache();
   const { navigateToTVShow, navigateToSeason } = useDetailsNavigation();
 
@@ -124,7 +122,7 @@ export const RecentlyAddedTVShows = forwardRef<RecentlyAddedTVShowsRef, Props>((
         tvShows={tvShows}
         loading={loading}
         error={error}
-        sectionRef={sectionRef}
+        stickyHeader
         sectionId="recently-added-tv"
         navigationContext="recent-tv"
         onTVShowClick={handleTVShowClick}

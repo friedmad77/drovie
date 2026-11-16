@@ -7,6 +7,7 @@ import { useHorizontalScroll } from '../../../shared/hooks/useHorizontalScroll';
 import { DevelopmentBadge } from '../../../shared/components/ui/DevelopmentBadge';
 import { RefreshCw } from '../../../shared/components/ui/icons';
 import { useDetailsNavigation } from '../../../shared/hooks/useDetailsNavigation';
+import { ShelfRowSkeleton } from '../../../shared/components/ui/ShelfSkeleton';
 
 interface RichTVShowListSectionProps {
   /** Section title displayed in header */
@@ -25,7 +26,8 @@ interface RichTVShowListSectionProps {
   error: string | null;
 
   /** Optional section reference for scroll detection */
-  sectionRef?: React.RefObject<HTMLDivElement>;
+  /** Pin the header under the app header as the page scrolls (Home/Discover shelves). */
+  stickyHeader?: boolean;
 
   /** Navigation context for TV show clicks */
   navigationContext: string;
@@ -149,7 +151,7 @@ export const RichTVShowListSection: React.FC<RichTVShowListSectionProps> = ({
   tvShows,
   loading,
   error,
-  sectionRef,
+  stickyHeader = false,
   navigationContext,
   onTVShowClick,
   showRank = false,
@@ -166,7 +168,7 @@ export const RichTVShowListSection: React.FC<RichTVShowListSectionProps> = ({
   onPlayClick
 }) => {
   const { navigateToTVShow } = useDetailsNavigation();
-  const { scrollPosition, scrollbarWidth, scrollContainerRef } = useHorizontalScroll(tvShows.length);
+  const { scrollPosition, scrollbarWidth, scrollContainerRef } = useHorizontalScroll(tvShows.length, { restoreKey: sectionId ?? title });
 
   const handleTVShowClick = (tvShow: TVShow) => {
     if (onTVShowClick) {
@@ -181,8 +183,8 @@ export const RichTVShowListSection: React.FC<RichTVShowListSectionProps> = ({
 
   if (loading) {
     return (
-      <div ref={sectionRef} className="mb-8">
-          <div className="flex items-center space-x-2 sm:space-x-3 mb-4 sm:mb-6">
+      <div className={stickyHeader ? 'shelf-section' : 'mb-8'}>
+          <div className={`flex items-center space-x-2 sm:space-x-3 ${stickyHeader ? 'shelf-sticky-header' : 'mb-4 sm:mb-6'}`}>
             <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0">
               <Icon className="h-5 w-5 sm:h-6 sm:w-6 text-plex-orange flex-shrink-0" />
               <h2 className="text-base sm:text-2xl font-bold text-white truncate">{title}</h2>
@@ -202,23 +204,15 @@ export const RichTVShowListSection: React.FC<RichTVShowListSectionProps> = ({
             <div className="flex-1 h-px bg-gradient-to-r from-plex-orange/50 to-transparent"></div>
           </div>
 
-          <div className="flex gap-3 sm:gap-4 overflow-x-auto scrollbar-hide pb-2">
-            {Array.from({ length: skeletonCount }).map((_, i) => (
-              <div key={i} className="animate-pulse flex-shrink-0 w-36 sm:w-44">
-                <div className="bg-plex-gray rounded-lg aspect-[2/3] mb-2"></div>
-                <div className="h-4 bg-plex-gray rounded mb-1"></div>
-                <div className="h-3 bg-plex-gray rounded w-3/4"></div>
-              </div>
-            ))}
-          </div>
+          <ShelfRowSkeleton count={skeletonCount} />
         </div>
     );
   }
 
   if (error) {
     return (
-      <div ref={sectionRef} className="mb-8">
-          <div className="flex items-center space-x-2 sm:space-x-3 mb-4 sm:mb-6">
+      <div className={stickyHeader ? 'shelf-section' : 'mb-8'}>
+          <div className={`flex items-center space-x-2 sm:space-x-3 ${stickyHeader ? 'shelf-sticky-header' : 'mb-4 sm:mb-6'}`}>
             <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0">
               <Icon className="h-5 w-5 sm:h-6 sm:w-6 text-plex-orange flex-shrink-0" />
               <h2 className="text-base sm:text-2xl font-bold text-white truncate">{title}</h2>
@@ -251,8 +245,8 @@ export const RichTVShowListSection: React.FC<RichTVShowListSectionProps> = ({
   // Show empty state if no TV shows
   if (!loading && tvShows.length === 0) {
     return (
-      <div ref={sectionRef} className="mb-8">
-          <div className="flex items-center space-x-2 sm:space-x-3 mb-4 sm:mb-6">
+      <div className={stickyHeader ? 'shelf-section' : 'mb-8'}>
+          <div className={`flex items-center space-x-2 sm:space-x-3 ${stickyHeader ? 'shelf-sticky-header' : 'mb-4 sm:mb-6'}`}>
             <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0">
               <Icon className="h-5 w-5 sm:h-6 sm:w-6 text-plex-orange flex-shrink-0" />
               <h2 className="text-base sm:text-2xl font-bold text-white truncate">{title}</h2>
@@ -281,8 +275,8 @@ export const RichTVShowListSection: React.FC<RichTVShowListSectionProps> = ({
   }
 
   return (
-    <div ref={sectionRef} className="mb-8">
-        <div className="flex items-center space-x-2 sm:space-x-3 mb-4 sm:mb-6">
+    <div className={stickyHeader ? 'shelf-section' : 'mb-8'}>
+        <div className={`flex items-center space-x-2 sm:space-x-3 ${stickyHeader ? 'shelf-sticky-header' : 'mb-4 sm:mb-6'}`}>
           <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0">
             <Icon className="h-5 w-5 sm:h-6 sm:w-6 text-plex-orange flex-shrink-0" />
             <h2 className="text-base sm:text-2xl font-bold text-white truncate">{title}</h2>

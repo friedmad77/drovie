@@ -39,7 +39,7 @@ export interface PushNotificationPayload {
   tag?: string;
   url?: string;
   requestId?: number | string;
-  type: 'request_acknowledgment' | 'admin_new_request' | 'media_available' | 'torrent_available' | 'taste_profile_updated';
+  type: 'request_acknowledgment' | 'admin_new_request' | 'media_available' | 'torrent_available' | 'taste_profile_updated' | 'admin_health';
   requireInteraction?: boolean;
   vibrate?: number[];
   silent?: boolean;
@@ -82,6 +82,11 @@ class PushNotificationService {
   /**
    * Initialize the push notification service
    */
+  /** Browser push keys loaded and web-push configured. */
+  isReady(): boolean {
+    return this.initialized;
+  }
+
   async initialize(): Promise<void> {
     try {
       // Get or generate VAPID keys
@@ -949,8 +954,8 @@ class PushNotificationService {
       const posterUrl = buildPosterUrl(posterPath);
 
       const payload: PushNotificationPayload = {
-        title: `Request Rejected: ${data.movieTitle}`,
-        body: `Your request for "${data.movieTitle}" has been rejected. Reason: ${data.rejectionReason}`,
+        title: `Request declined: ${data.movieTitle}`,
+        body: `Your request for "${data.movieTitle}" was declined. Reason: ${data.rejectionReason}`,
         icon: '/static/images/icons/plex-request-icon.png',
         badge: '/images/plex-request-badge-72.png',
         tag: `rejected-${data.requestId}`,
@@ -1002,7 +1007,7 @@ class PushNotificationService {
       // Provide sensible defaults if settings don't exist yet
       const defaults: Record<string, { title: string; body: string; url: string }> = {
         'media_available': {
-          title: '{mediaEmoji} {mediaType} Available!',
+          title: '{mediaEmoji} Ready to watch',
           body: '"{mediaTitle}" is now ready to watch on Plex!{mediaDetails}',
           url: '/{mediaRoute}/{mediaId}{episodePath}'
         },
@@ -1377,6 +1382,49 @@ class PushNotificationService {
       logger.info(`Sent admin notification for new ${data.mediaType} request: "${data.mediaTitle}"`);
     } catch (error) {
       logger.error('Failed to send admin new media request push notification:', error);
+    }
+  }
+
+  /**
+   * Tell admins a health check broke or recovered (PLX-295). Inbox row for
+   * every admin, plus a push to admins who get new-request alerts, since both
+   * are "something on the server needs you". Never throws.
+   */
+  async sendAdminHealthNotification(data: {
+    checkId: string;
+    label: string;
+    message: string;
+    recovered: boolean;
+  }): Promise<void> {
+    try {
+      const title = data.recovered ? `${data.label} is working again` : `${data.label} needs attention`;
+      const body = data.recovered ? 'Drovie checked and it\'s fine now.' : data.message;
+      const url = '/settings/system/status';
+      const tag = `admin-health-${data.checkId}`;
+
+      await notificationLogService.recordForAdmins({
+        type: 'admin_health',
+        title,
+        body,
+        data: { url, tag, check_id: data.checkId, recovered: data.recovered },
+      });
+
+      const globalEnabled = await settingsService.getSetting('push_notifications_enabled');
+      if (globalEnabled?.value !== 'true') return;
+
+      const iconSetting = await settingsService.getSetting('push_default_icon_url');
+      const result = await this.sendNotificationWithUserFiltering({
+        title,
+        body,
+        icon: iconSetting?.value || '/static/images/icons/plex-request-icon.png',
+        badge: '/images/plex-request-badge-72.png',
+        tag,
+        type: 'admin_health',
+        url,
+      }, 'notify_on_new_requests', { adminOnly: true });
+      logger.info(`Health alert "${title}": ${result.sent} sent, ${result.failed} failed`);
+    } catch (error) {
+      logger.error('Failed to send admin health notification:', error);
     }
   }
 

@@ -21,6 +21,7 @@ import { WatchProgressBar } from './WatchProgressBar';
 import { useHorizontalScroll } from '../../../shared/hooks/useHorizontalScroll';
 import { formatTmdbRatingAsPercentage, isValidTmdbRating } from '../../utils/ratingUtils';
 import { ShelfHeader } from './ShelfHeader';
+import { ShelfRowSkeleton } from './ShelfSkeleton';
 
 interface MovieListSectionProps {
   /** Section title displayed in header */
@@ -41,7 +42,8 @@ interface MovieListSectionProps {
   error: string | null;
   
   /** Optional section reference for scroll detection */
-  sectionRef?: React.RefObject<HTMLDivElement>;
+  /** Pin the header under the app header as the page scrolls (Home/Discover shelves). */
+  stickyHeader?: boolean;
   
   /** Navigation context for movie clicks */
   navigationContext: string;
@@ -438,7 +440,7 @@ export const MovieListSection: React.FC<MovieListSectionProps> = ({
   movies,
   loading,
   error,
-  sectionRef,
+  stickyHeader = false,
   navigationContext,
   onMovieClick,
   showRank = false,
@@ -457,7 +459,7 @@ export const MovieListSection: React.FC<MovieListSectionProps> = ({
 }) => {
   const { getMovieRequestStatus } = useRequests();
   const { navigateToMovie, navigateToEpisode } = useDetailsNavigation();
-  const { scrollPosition, scrollbarWidth, scrollContainerRef } = useHorizontalScroll(movies.length);
+  const { scrollPosition, scrollbarWidth, scrollContainerRef } = useHorizontalScroll(movies.length, { restoreKey: sectionId ?? title });
 
   const headerBlock = (
     <ShelfHeader
@@ -468,6 +470,7 @@ export const MovieListSection: React.FC<MovieListSectionProps> = ({
       onRefresh={onRefresh}
       isRefreshing={isRefreshing}
       onTitleClick={onTitleClick}
+      sticky={stickyHeader}
     />
   );
 
@@ -493,25 +496,17 @@ export const MovieListSection: React.FC<MovieListSectionProps> = ({
 
   if (loading) {
     return (
-      <div ref={sectionRef} className="mb-8">
+      <div className={stickyHeader ? 'shelf-section' : 'mb-8'}>
           {headerBlock}
 
-          <div className="flex gap-3 sm:gap-4 overflow-x-auto scrollbar-hide pb-2">
-            {Array.from({ length: skeletonCount }).map((_, i) => (
-              <div key={i} className="animate-pulse flex-shrink-0 w-36 sm:w-44">
-                <div className="bg-plex-gray rounded-lg aspect-[2/3] mb-2"></div>
-                <div className="h-4 bg-plex-gray rounded mb-1"></div>
-                <div className="h-3 bg-plex-gray rounded w-3/4"></div>
-              </div>
-            ))}
-          </div>
+          <ShelfRowSkeleton count={skeletonCount} />
         </div>
     );
   }
 
   if (error) {
     return (
-      <div ref={sectionRef} className="mb-8">
+      <div className={stickyHeader ? 'shelf-section' : 'mb-8'}>
           {headerBlock}
 
           <Card className="p-6 bg-red-900/20 border-red-600/30">
@@ -527,7 +522,7 @@ export const MovieListSection: React.FC<MovieListSectionProps> = ({
   // Show empty state if no movies
   if (!loading && movies.length === 0) {
     return (
-      <div ref={sectionRef} className="mb-8">
+      <div className={stickyHeader ? 'shelf-section' : 'mb-8'}>
           {headerBlock}
           <div className="text-center py-8 text-gray-400">
             <Icon className="h-12 w-12 mx-auto mb-4 text-gray-600" />
@@ -539,7 +534,7 @@ export const MovieListSection: React.FC<MovieListSectionProps> = ({
   }
 
   return (
-    <div ref={sectionRef} className="mb-8">
+    <div className={stickyHeader ? 'shelf-section' : 'mb-8'}>
         {headerBlock}
       <div>
         <div

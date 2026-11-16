@@ -1,7 +1,12 @@
 import React from 'react';
 import { Skeleton } from './Skeleton';
+import { DetailHeroSkeleton } from '../detail-hero/DetailHeroSkeleton';
+import { useViewportDetection } from '../../hooks/useViewportDetection';
 
-export const TVShowDetailsSkeleton: React.FC = () => {
+/** Show page loading state. Desktop pages get the hero layout; drawers and phones keep this one. */
+export const TVShowDetailsSkeleton: React.FC<{ isInDrawer?: boolean }> = ({ isInDrawer = false }) => {
+  const { isMobile } = useViewportDetection();
+  if (!isMobile && !isInDrawer) return <DetailHeroSkeleton />;
   return (
     <div className="min-h-screen bg-plex-dark text-white">
       <div className="relative">

@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { hasInAppHistory, restoreScrollState } from '../../../shared/utils/navigationHistory';
 import { useNavigate } from 'react-router-dom';
 import { X, ArrowLeft } from '../../../shared/components/ui/icons';
 import { MovieStatusDisplay } from './MovieStatusDisplay';
@@ -17,6 +18,8 @@ import { usePosterColors } from '../hooks/usePosterColors';
 import { Movie } from '../../../shared/types';
 import { MovieRequest } from '../../../shared/utils/apiTypes';
 import { MovieDetails } from '../../../features/movies/hooks/useMovieDetails';
+import { DetailHero, HeroButton } from '../../../shared/components/detail-hero';
+
 
 interface MovieDetailsContainerProps {
   children: React.ReactNode;
@@ -42,6 +45,10 @@ interface MovieDetailsContainerProps {
   origin?: string;
   /** Whether enrichment API call has completed (used to defer backdrop fallback) */
   isEnriched?: boolean;
+  /** Hold the hero trailer, e.g. while the trailer modal or player is open. */
+  heroPaused?: boolean;
+  /** Credit lines for the hero's right side (director, starring). */
+  heroAside?: React.ReactNode;
 }
 
 export const MovieDetailsContainer: React.FC<MovieDetailsContainerProps> = ({
@@ -64,7 +71,9 @@ export const MovieDetailsContainer: React.FC<MovieDetailsContainerProps> = ({
   onScrollableContainerRef,
   isInDrawer = false,
   origin,
-  isEnriched = true
+  isEnriched = true,
+  heroPaused = false,
+  heroAside
 }) => {
   const { downloadingMovies } = useDownloadingMovies();
   const navigate = useNavigate();
@@ -74,6 +83,9 @@ export const MovieDetailsContainer: React.FC<MovieDetailsContainerProps> = ({
   const { isMobile, isTablet } = useViewportDetection();
   const { fixedWithRightStyle, isDesktop } = useSidebarLayout();
   const isSmallOrMedium = isMobile || isTablet;
+  // Desktop pages get the full-width hero header; phones keep the square-image hero
+  // and the drawer is too narrow for one.
+  const heroEnabled = !isInDrawer && !isSmallOrMedium;
 
   // Get watch progress for movies available on Plex
   const watchStatus = useBatchedMovieWatchStatus(movie?.id);
@@ -125,7 +137,7 @@ export const MovieDetailsContainer: React.FC<MovieDetailsContainerProps> = ({
     if (onNavigate) {
       onNavigate(destination);
     } else {
-      navigate(destination);
+      navigate(destination, { state: restoreScrollState });
     }
   };
 
@@ -314,6 +326,27 @@ export const MovieDetailsContainer: React.FC<MovieDetailsContainerProps> = ({
         : `https://image.tmdb.org/t/p/w1280${details.backdrop_path}`)
     : null;
 
+  // The hero is full-bleed, so it asks TMDB for the original rather than w1280.
+  const heroBackdropUrl = details?.backdrop_path
+    ? (details.backdrop_path.startsWith('http')
+        ? details.backdrop_path
+        : `https://image.tmdb.org/t/p/original${details.backdrop_path}`)
+    : null;
+
+  const heroMetadata: React.ReactNode[] = [];
+  if (details) {
+    heroMetadata.push(<span key="type">Movie</span>);
+    const genreNames = (details.genres || []).slice(0, 3).map((g: { name: string }) => g.name);
+    if (genreNames.length) heroMetadata.push(<span key="genres">{genreNames.join(', ')}</span>);
+    if (details.content_rating) {
+      heroMetadata.push(
+        <span key="rating" className="rounded border border-white/40 px-1.5 py-px text-[11px] font-bold leading-tight text-white/90">
+          {details.content_rating}
+        </span>
+      );
+    }
+  }
+
   // For layout decisions, require both enrichment AND GraphQL to have completed.
   // isEnriched can be true prematurely (via cached/already-enriched shortcuts) without
   // backgroundSquare, while GraphQL may still return one from Plex. Waiting for both
@@ -393,6 +426,95 @@ export const MovieDetailsContainer: React.FC<MovieDetailsContainerProps> = ({
     status: 'downloaded' as const
   } : anyMovieRequest;
 
+
+  // Desktop hero: one round back button in its top left. It goes back through
+  // history (so Home and Discover come back where they were scrolled), or to
+  // where the details chain started when this page was opened directly.
+  const handleHeroBack = () => {
+    if (hasInAppHistory()) handleGoBack();
+    else handleCloseButton();
+  };
+  const heroNavButtons = (
+    <HeroButton label="Go back" onClick={handleHeroBack}>
+      <ArrowLeft className="h-5 w-5" />
+    </HeroButton>
+  );
+
+  // --- Hero layout (desktop): MovieInfo moves into the hero and the poster goes away ---
+  const isMovieInfo = (node: React.ReactNode): node is React.ReactElement => {
+    if (!React.isValidElement(node)) return false;
+    const type = node.type as { displayName?: string; name?: string };
+    return type?.displayName === 'MovieInfo' || type?.name === 'MovieInfo';
+  };
+  const containsMovieInfo = (node: React.ReactNode): boolean =>
+    React.isValidElement(node) &&
+    node.type === 'div' &&
+    React.Children.toArray((node.props as { children?: React.ReactNode }).children).some(isMovieInfo);
+
+  let heroMovieInfo: React.ReactNode = null;
+  if (heroEnabled) {
+    React.Children.forEach(children, (child) => {
+      if (heroMovieInfo) return;
+      const found = isMovieInfo(child)
+        ? child
+        : containsMovieInfo(child)
+          ? React.Children.toArray((child as unknown as React.ReactElement<{ children?: React.ReactNode }>).props.children).find(isMovieInfo)
+          : undefined;
+      if (found && React.isValidElement(found)) {
+        heroMovieInfo = React.cloneElement(found as React.ReactElement<{ onGoBack?: () => void; onClose?: () => void; isFadingOut?: boolean; effectiveBackgroundSquare?: string | null; isEnriched?: boolean; heroActive?: boolean }>, {
+          onGoBack: handleGoBack,
+          onClose: handleCloseButton,
+          isFadingOut: backdropFadingOut,
+          effectiveBackgroundSquare,
+          isEnriched: layoutResolved,
+          heroActive: true,
+        });
+      }
+    });
+  }
+
+  // With no poster, the download ring and watch progress sit above the actions.
+  const hasWatchProgress = !!enrichedMovie?.isAvailableOnPlex &&
+    (watchStatus.isWatched || !!(watchStatus.viewOffset && watchStatus.duration));
+  const heroStatus = heroEnabled && (isDownloading || hasWatchProgress) ? (
+    <div className="mb-4 flex flex-wrap items-center gap-4">
+      {isDownloading && (
+        <div data-testid="hero-progress-ring" className="flex items-center gap-2">
+          <CircularProgress
+            progress={displayProgress}
+            indeterminate={indeterminate}
+            complete={transferComplete}
+            warning={plexMissing}
+            status={transferStatus}
+            isStalled={downloadingMovie?.putioTransfer.isStalled ?? false}
+            size={40}
+            strokeWidth={3}
+          />
+          {downloadStageCaption && (
+            <span data-testid="card-stage-caption" className="text-xs text-white/80">{downloadStageCaption}</span>
+          )}
+        </div>
+      )}
+      {hasWatchProgress && (
+        <div className="flex items-center gap-3">
+          {!!(watchStatus.viewOffset && watchStatus.duration) && !watchStatus.isWatched && (
+            <div className="relative w-32 overflow-hidden rounded-full bg-white/20">
+              <WatchProgressBar viewOffset={watchStatus.viewOffset} duration={watchStatus.duration} showRemainingTime={false} />
+            </div>
+          )}
+          <WatchedIndicator
+            isEpisodeWatched={watchStatus.isWatched}
+            viewOffset={watchStatus.viewOffset}
+            duration={watchStatus.duration}
+            showAsLabel={true}
+            hideProgressBar={true}
+            className=""
+          />
+        </div>
+      )}
+    </div>
+  ) : null;
+
   return (
     <>
       {/* Poster gradient background - fills full viewport, renders in all modes (including drawer) */}
@@ -412,8 +534,8 @@ export const MovieDetailsContainer: React.FC<MovieDetailsContainerProps> = ({
         </div>
       )}
 
-      {/* Fixed Backdrop Image - On top of gradient on all viewports - Skip in drawer mode */}
-      {!isInDrawer && (
+      {/* Fixed Backdrop Image - On top of gradient - Skip in drawer mode and where the hero replaces it */}
+      {!isInDrawer && !heroEnabled && (
       <div
         className="fixed top-[var(--app-header-offset)] h-96 sm:h-[32rem] md:h-[36rem] lg:h-[40rem] z-0 overflow-hidden pointer-events-none"
         style={isDesktop ? fixedWithRightStyle : { left: 0, right: 0 }}
@@ -468,11 +590,12 @@ export const MovieDetailsContainer: React.FC<MovieDetailsContainerProps> = ({
       )}
 
 
-      {/* Sticky Banner - Outside stacking context - Hidden on mobile/tablet - Skip in drawer mode */}
-      {!isInDrawer && details && (
+      {/* Sticky Banner - Outside stacking context - Hidden on mobile/tablet - Skip in drawer mode.
+          The desktop hero brings its own sticky header. */}
+      {!isInDrawer && !heroEnabled && details && (
       <div
         className={`fixed top-[var(--app-header-offset)] z-[100] bg-white/5 backdrop-blur-xl border-b border-white/10 shadow-lg transition-all duration-300 hidden lg:block ${
-          showStickyBanner ? 'translate-y-0 opacity-100' : '-translate-y-full opacity-0'
+          showStickyBanner ? 'opacity-100' : 'pointer-events-none opacity-0'
         }`}
         style={fixedWithRightStyle}
       >
@@ -523,7 +646,7 @@ export const MovieDetailsContainer: React.FC<MovieDetailsContainerProps> = ({
               {!isAtDetailsRoot && (
                 <button
                   onClick={handleGoBack}
-                  className="flex items-center justify-center w-8 h-8 bg-black/60 backdrop-blur-md rounded-lg border border-white/20 shadow-lg text-white hover:text-plex-orange hover:bg-black/80 transition-all duration-200"
+                  className="flex items-center justify-center w-8 h-8 rounded-full border border-white/20 bg-black/40 backdrop-blur-md shadow-lg text-white hover:border-plex-orange/60 hover:text-plex-orange transition-colors duration-200"
                   title="Go back"
                 >
                   <ArrowLeft className="w-4 h-4" />
@@ -533,7 +656,7 @@ export const MovieDetailsContainer: React.FC<MovieDetailsContainerProps> = ({
               {/* Close Button */}
               <button
                 onClick={handleCloseButton}
-                className="flex items-center justify-center w-8 h-8 bg-black/60 backdrop-blur-md rounded-lg border border-white/20 shadow-lg text-white hover:text-plex-orange hover:bg-black/80 transition-all duration-200"
+                className="flex items-center justify-center w-8 h-8 rounded-full border border-white/20 bg-black/40 backdrop-blur-md shadow-lg text-white hover:border-plex-orange/60 hover:text-plex-orange transition-colors duration-200"
                 title="Close"
               >
                 <X className="w-4 h-4" />
@@ -547,8 +670,35 @@ export const MovieDetailsContainer: React.FC<MovieDetailsContainerProps> = ({
       <div ref={elementRef} className="relative z-10">
 
       {/* Header spacer - maintains the original layout - hidden on mobile/tablet when backgroundSquare is shown - Skip in drawer mode */}
-      {!isInDrawer && (
+      {!isInDrawer && !heroEnabled && (
         <div className={`relative h-32 sm:h-40 z-20 ${useHeroLayout ? 'hidden lg:block' : ''}`}></div>
+      )}
+
+      {/* Desktop hero header: backdrop → muted trailer, with the logo and facts over it */}
+      {heroEnabled && (
+        <DetailHero
+          title={details.title}
+          backdropUrl={heroBackdropUrl}
+          clearLogo={details.clearLogo}
+          metadata={heroMetadata}
+          badges={
+            <MovieStatusDisplay
+              isAvailable={details?.isAvailableOnPlex || false}
+              userRequest={adjustedUserRequest || undefined}
+              anyMovieRequest={adjustedAnyMovieRequest || undefined}
+              isRequestedByAnyone={isRequestedByAnyone || false}
+            />
+          }
+          overview={details.overview}
+          trailer={details.id ? { contentType: 'movie', tmdbId: details.id } : null}
+          paused={heroPaused}
+          detailsRef={posterRef}
+          topActions={heroNavButtons}
+          aside={heroAside}
+        >
+          {heroStatus}
+          {heroMovieInfo}
+        </DetailHero>
       )}
 
       {/* Mobile Title Banner - OUTSIDE transformed container for backdrop-filter to work - Skip in drawer mode */}
@@ -642,23 +792,23 @@ export const MovieDetailsContainer: React.FC<MovieDetailsContainerProps> = ({
       {/* In drawer mode: No fixed positioning, no backdrop blur (drawer provides separation) */}
       <div
         ref={containerRef}
-        className={`${isInDrawer ? '' : 'max-w-7xl mx-auto'} relative z-20 ${
+        className={`${isInDrawer ? '' : heroEnabled ? 'mx-auto w-[calc(100%-3rem)] max-w-[1680px] xl:w-[calc(100%-4rem)]' : 'max-w-7xl mx-auto'} relative z-20 ${
           isInDrawer
             ? 'pt-0 pb-8'  // Drawer mode: minimal styling, drawer provides container
             : effectiveBackgroundSquare
-              ? 'bg-white/[0.05] backdrop-blur-2xl rounded-t-3xl border-t border-white/10 shadow-2xl fixed inset-0 top-24 h-screen overflow-hidden lg:relative lg:inset-auto lg:h-auto lg:overflow-visible lg:px-4 lg:px-6 xl:px-8 lg:pt-8 lg:pb-8 lg:mt-8'
-              : 'bg-white/[0.05] backdrop-blur-2xl rounded-t-3xl border-t border-white/10 shadow-2xl px-4 sm:px-6 lg:px-8 pt-8 pb-8 mt-8'
+              ? `bg-white/[0.05] backdrop-blur-2xl rounded-t-3xl border-t border-white/10 shadow-2xl fixed inset-0 top-24 h-screen overflow-hidden lg:relative lg:inset-auto lg:h-auto lg:overflow-visible lg:px-4 lg:px-6 xl:px-8 lg:pb-8 ${heroEnabled ? 'lg:-mt-12 lg:pt-2' : 'lg:mt-8 lg:pt-8'}`
+              : `bg-white/[0.05] backdrop-blur-2xl rounded-t-3xl border-t border-white/10 shadow-2xl px-4 sm:px-6 lg:px-8 pb-8 ${heroEnabled ? '-mt-12 pt-2' : 'mt-8 pt-8'}`
         } ${!isInDrawer && isDragging ? 'select-none' : ''}`}
         style={isInDrawer ? undefined : getDragTransform()}
       >
         {/* Navigation Buttons - Hidden on mobile/tablet when backgroundSquare is shown - Skip in drawer mode */}
         {!isInDrawer && (
-        <div className={`absolute top-4 right-4 flex items-center space-x-2 z-30 ${useHeroLayout ? 'hidden lg:flex' : ''}`}>
+        <div className={`absolute top-4 right-4 flex items-center space-x-2 z-30 ${useHeroLayout ? 'hidden lg:flex' : ''} ${heroEnabled ? '!hidden' : ''}`}>
             {/* Back Arrow Button - Only show at deeper levels */}
             {!isAtDetailsRoot && (
               <button
                 onClick={handleGoBack}
-                className="flex items-center justify-center w-8 h-8 bg-black/60 backdrop-blur-md rounded-lg border border-white/20 shadow-lg text-white hover:text-plex-orange hover:bg-black/80 transition-all duration-200"
+                className="flex items-center justify-center w-8 h-8 rounded-full border border-white/20 bg-black/40 backdrop-blur-md shadow-lg text-white hover:border-plex-orange/60 hover:text-plex-orange transition-colors duration-200"
                 title="Go back"
               >
                 <ArrowLeft className="w-4 h-4" />
@@ -668,7 +818,7 @@ export const MovieDetailsContainer: React.FC<MovieDetailsContainerProps> = ({
             {/* Close Button */}
             <button
               onClick={handleCloseButton}
-              className="flex items-center justify-center w-8 h-8 bg-black/60 backdrop-blur-md rounded-lg border border-white/20 shadow-lg text-white hover:text-plex-orange hover:bg-black/80 transition-all duration-200"
+              className="flex items-center justify-center w-8 h-8 rounded-full border border-white/20 bg-black/40 backdrop-blur-md shadow-lg text-white hover:border-plex-orange/60 hover:text-plex-orange transition-colors duration-200"
               title="Close"
             >
               <X className="w-4 h-4" />
@@ -680,7 +830,14 @@ export const MovieDetailsContainer: React.FC<MovieDetailsContainerProps> = ({
         {/* Scrollable content wrapper - ONLY on mobile/tablet when backgroundSquare is shown AND not in drawer */}
         {/* In drawer mode, the drawer provides the scroll container, so we use simpler layout */}
         {/* On lg+ screens, always use the flex container layout with poster */}
-        {isSmallOrMedium && effectiveBackgroundSquare && !isInDrawer ? (
+        {heroEnabled ? (
+          // Everything after MovieInfo (cast, collections, similar…); MovieInfo itself is in the hero.
+          <div>
+            {React.Children.map(children, (child) =>
+              isMovieInfo(child) || containsMovieInfo(child) ? null : child
+            )}
+          </div>
+        ) : isSmallOrMedium && effectiveBackgroundSquare && !isInDrawer ? (
           <div ref={scrollableContentRef} className="h-full overflow-y-auto overscroll-y-contain rounded-t-3xl">
             <div className="flex flex-col px-4 sm:px-6 pb-32">
               {/* Render all children with MovieInfo getting special props */}
@@ -839,12 +996,13 @@ export const MovieDetailsContainer: React.FC<MovieDetailsContainerProps> = ({
                     
                     if (movieInfoChild && React.isValidElement(movieInfoChild)) {
                       // Return just the MovieInfo, not the wrapper div
-                      return React.cloneElement(movieInfoChild as React.ReactElement<{ onGoBack?: () => void; onClose?: () => void; isFadingOut?: boolean; effectiveBackgroundSquare?: string | null; isEnriched?: boolean }>, {
+                      return React.cloneElement(movieInfoChild as React.ReactElement<{ onGoBack?: () => void; onClose?: () => void; isFadingOut?: boolean; effectiveBackgroundSquare?: string | null; isEnriched?: boolean; heroActive?: boolean }>, {
                         onGoBack: handleGoBack,
                         onClose: handleCloseButton,
                         isFadingOut: backdropFadingOut,
                         effectiveBackgroundSquare,
-                        isEnriched: layoutResolved
+                        isEnriched: layoutResolved,
+                        heroActive: heroEnabled
                       });
                     }
                     return null;
@@ -852,12 +1010,13 @@ export const MovieDetailsContainer: React.FC<MovieDetailsContainerProps> = ({
 
                   // Direct MovieInfo child
                   if (displayName === 'MovieInfo' || name === 'MovieInfo') {
-                    return React.cloneElement(child as React.ReactElement<{ onGoBack?: () => void; onClose?: () => void; isFadingOut?: boolean; effectiveBackgroundSquare?: string | null; isEnriched?: boolean }>, {
+                    return React.cloneElement(child as React.ReactElement<{ onGoBack?: () => void; onClose?: () => void; isFadingOut?: boolean; effectiveBackgroundSquare?: string | null; isEnriched?: boolean; heroActive?: boolean }>, {
                       onGoBack: handleGoBack,
                       onClose: handleCloseButton,
                       isFadingOut: backdropFadingOut,
                       effectiveBackgroundSquare,
-                      isEnriched: layoutResolved
+                      isEnriched: layoutResolved,
+                      heroActive: heroEnabled
                     });
                   }
 

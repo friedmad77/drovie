@@ -85,9 +85,6 @@ vi.mock('../../../src/features/tv-shows/hooks/useCachedTVShowEnrichment', () => 
   useCachedTVShowEnrichment: (tv: any) => ({ enrichedTVShow: tv, elementRef: { current: null } }),
 }));
 
-vi.mock('../../../src/shared/hooks/useSectionDetection', () => ({
-  useSectionDetection: () => ({ sectionRef: { current: null } }),
-}));
 
 vi.mock('../../../src/shared/hooks/useHorizontalScroll', () => ({
   useHorizontalScroll: () => ({
@@ -278,5 +275,20 @@ describe('UserRequests tracked rows', () => {
     // activeRequests is empty), so nothing should render for Fight Club at all.
     expect(screen.queryByText('Fight Club')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Tracking')).not.toBeInTheDocument();
+  });
+
+  // PLX-322: the empty state used to flash before the first fetch answered.
+  it('holds the shelf with poster outlines until own requests have loaded, then shows the empty state', async () => {
+    (apiClient.getTrackedRequests as any).mockResolvedValue({ movies: [], shows: [] });
+    useUserRequestsMock.mockReturnValue({ activeRequests: [], hasLoaded: false, refetch: vi.fn() } as any);
+    const { rerender } = render(<UserRequests />, { wrapper });
+    await flushFollowsLoad();
+    expect(screen.getByTestId('user-requests-loading')).toBeInTheDocument();
+    expect(screen.queryByText(/haven't requested anything yet/i)).not.toBeInTheDocument();
+
+    useUserRequestsMock.mockReturnValue({ activeRequests: [], hasLoaded: true, refetch: vi.fn() } as any);
+    rerender(<UserRequests />);
+    expect(screen.queryByTestId('user-requests-loading')).not.toBeInTheDocument();
+    expect(screen.getByText(/haven't requested anything yet/i)).toBeInTheDocument();
   });
 });

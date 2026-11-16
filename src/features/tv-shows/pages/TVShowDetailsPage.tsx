@@ -10,6 +10,7 @@ import { FeaturedInLists } from '../../../shared/components/FeaturedInLists';
 import { useTVShowDetails } from '../hooks/useTVShowDetails';
 import { CastSection } from '../../../shared/components/layout/CastSection';
 import { ExtrasSection } from '../../../shared/components/layout/ExtrasSection';
+import { HeroCredits, DetailLinks } from '../../../shared/components/detail-hero';
 import { ActorMovies } from '../../movies/components/ActorMovies';
 import { TVShow, Season } from '../../../shared/types';
 import { apiClient } from '../../../shared/utils/apiClient';
@@ -105,6 +106,7 @@ export const TVShowDetailsPage: React.FC = () => {
   const [backdropFadingOut, setBackdropFadingOut] = useState(false);
   const [showStickyBanner, setShowStickyBanner] = useState(false);
   const [showTrailerModal, setShowTrailerModal] = useState(false);
+  const [isPlayerOpen, setIsPlayerOpen] = useState(false);
   const elementRef = useRef<HTMLDivElement>(null);
   const posterRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -230,7 +232,7 @@ export const TVShowDetailsPage: React.FC = () => {
   // Handle Escape key to trigger close button
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !document.fullscreenElement) {
         handleBack();
       }
     };
@@ -378,6 +380,14 @@ export const TVShowDetailsPage: React.FC = () => {
     return null;
   }
 
+  const showFollowChip = (
+    <FollowChip
+      contentType="show"
+      tmdbId={enhancedTVShow.id}
+      isOwnRequest={existingShowRequest?.requestedBy === user?.username}
+    />
+  );
+
   return (
     <div className="min-h-[448px] sm:min-h-[576px] md:min-h-[640px] lg:min-h-[704px] bg-gradient-to-b from-black/20 via-black/30 to-black/40 relative">
       <div ref={elementRef}>
@@ -398,6 +408,16 @@ export const TVShowDetailsPage: React.FC = () => {
             setScrollableContainerAvailable(!!ref?.current);
           }}
           origin={state?.origin}
+          heroPaused={showTrailerModal || isPlayerOpen}
+          heroAside={
+            <HeroCredits
+              leadLabel="Creator"
+              leads={(enhancedTVShow.created_by || []).map((c) => ({ id: c.id, name: c.name }))}
+              cast={(enhancedTVShow.cast || []).slice(0, 4).map((c) => ({ id: c.id, name: c.name }))}
+              onPersonClick={handlePersonClick}
+              onPersonSearch={handlePersonSearch}
+            />
+          }
         >
           {/* TV Show Details with ref for sticky banner detection */}
           <div>
@@ -413,15 +433,12 @@ export const TVShowDetailsPage: React.FC = () => {
               isOnWatchlist={tvShowId ? isOnWatchlist(tvShowId) : false}
               isTogglingWatchlist={isTogglingWatchlist}
               onToggleWatchlist={user?.hasPlexToken ? handleToggleWatchlist : undefined}
+              heroActive={!isSmallOrMedium}
+              heroLeadAction={showFollowChip}
+              onPlayerOpenChange={setIsPlayerOpen}
             />
-            {enhancedTVShow && (
-              <div className="mt-3">
-                <FollowChip
-                  contentType="show"
-                  tmdbId={enhancedTVShow.id}
-                  isOwnRequest={existingShowRequest?.requestedBy === user?.username}
-                />
-              </div>
+            {enhancedTVShow && isSmallOrMedium && (
+              <div className="mt-3">{showFollowChip}</div>
             )}
             {/* Show loading status for debugging */}
             {loading && (
@@ -461,6 +478,16 @@ export const TVShowDetailsPage: React.FC = () => {
                 contentTitle={enhancedTVShow?.name || ''}
                 contentType="tv"
                 clearLogo={enhancedTVShow?.clearLogo}
+                // Desktop moves the links and networks out of the hero to here.
+                footer={!isSmallOrMedium && enhancedTVShow ? (
+                  <DetailLinks
+                    mediaType="tv"
+                    tmdbId={enhancedTVShow.id}
+                    imdbId={enhancedTVShow.imdb_id}
+                    title={enhancedTVShow.name}
+                    networks={enhancedTVShow.networks}
+                  />
+                ) : undefined}
               />
             </div>
           )}

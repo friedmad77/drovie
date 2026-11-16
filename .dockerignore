@@ -21,6 +21,9 @@ backend/.env
 .env.test.local
 .env.production.local
 
+# The push relay is a separate Cloudflare Worker, not part of any image (PLX-240)
+push-relay
+
 # Git
 .git
 .gitignore

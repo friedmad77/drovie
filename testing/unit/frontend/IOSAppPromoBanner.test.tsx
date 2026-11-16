@@ -53,15 +53,14 @@ describe('IOSAppPromoBanner', () => {
   it('does not render unless the build enables the promo', () => {
     vi.stubEnv('VITE_IOS_APP_PROMO', '');
     render(<IOSAppPromoBanner />);
-    expect(screen.queryByText(/PlexDrop is here/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Drovie for Plex is here/i)).not.toBeInTheDocument();
   });
 
   it('renders for desktop visitors by default and opens marketing page in a new tab', () => {
     render(<IOSAppPromoBanner />);
-    expect(screen.getByText(/PlexDrop is here/i)).toBeInTheDocument();
+    expect(screen.getByText(/Drovie for Plex is here/i)).toBeInTheDocument();
     const link = screen.getByRole('link', { name: /get the app/i });
-    // Default build base is '/'; a /plex build would give /plex/app/.
-    expect(link).toHaveAttribute('href', '/app/');
+    expect(link).toHaveAttribute('href', 'https://drovie.app/');
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', expect.stringContaining('noopener') as unknown as string);
   });
@@ -69,40 +68,40 @@ describe('IOSAppPromoBanner', () => {
   it('renders for iOS visitors', () => {
     setUserAgent(IOS_UA);
     render(<IOSAppPromoBanner />);
-    expect(screen.getByText(/PlexDrop is here/i)).toBeInTheDocument();
+    expect(screen.getByText(/Drovie for Plex is here/i)).toBeInTheDocument();
   });
 
   it('does not render for Android visitors', () => {
     setUserAgent(ANDROID_UA);
     render(<IOSAppPromoBanner />);
-    expect(screen.queryByText(/PlexDrop is here/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Drovie for Plex is here/i)).not.toBeInTheDocument();
   });
 
   it('does not render when dismissed within the last 30 days', () => {
     const fiveDaysAgo = Date.now() - 5 * 24 * 60 * 60 * 1000;
     localStorage.setItem(STORAGE_KEY, new Date(fiveDaysAgo).toISOString());
     render(<IOSAppPromoBanner />);
-    expect(screen.queryByText(/PlexDrop is here/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Drovie for Plex is here/i)).not.toBeInTheDocument();
   });
 
   it('renders again when dismissal is older than 30 days', () => {
     const fortyDaysAgo = Date.now() - 40 * 24 * 60 * 60 * 1000;
     localStorage.setItem(STORAGE_KEY, new Date(fortyDaysAgo).toISOString());
     render(<IOSAppPromoBanner />);
-    expect(screen.getByText(/PlexDrop is here/i)).toBeInTheDocument();
+    expect(screen.getByText(/Drovie for Plex is here/i)).toBeInTheDocument();
   });
 
   it('dismisses on click and persists to localStorage', () => {
     render(<IOSAppPromoBanner />);
     const dismissButton = screen.getByRole('button', { name: /dismiss/i });
     fireEvent.click(dismissButton);
-    expect(screen.queryByText(/PlexDrop is here/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Drovie for Plex is here/i)).not.toBeInTheDocument();
     expect(localStorage.getItem(STORAGE_KEY)).toBeTruthy();
   });
 
   it('treats malformed localStorage value as not dismissed', () => {
     localStorage.setItem(STORAGE_KEY, 'not-a-date');
     render(<IOSAppPromoBanner />);
-    expect(screen.getByText(/PlexDrop is here/i)).toBeInTheDocument();
+    expect(screen.getByText(/Drovie for Plex is here/i)).toBeInTheDocument();
   });
 });

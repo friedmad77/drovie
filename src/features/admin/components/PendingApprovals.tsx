@@ -13,7 +13,6 @@ import { FadeInPoster } from '../../../shared/components/ui/FadeInPoster';
 import { useCachedEnrichment } from '../../../features/movies/hooks/useCachedEnrichment';
 import { useCachedTVShowEnrichment } from '../../../features/tv-shows/hooks/useCachedTVShowEnrichment';
 import { formatTmdbRatingAsPercentage, isValidTmdbRating } from '../../../shared/utils/ratingUtils';
-import { useSectionDetection } from '../../../shared/hooks/useSectionDetection';
 import { useHorizontalScroll } from '../../../shared/hooks/useHorizontalScroll';
 import { REQUEST_CARD_GRID, REQUEST_CARD_SHELF } from '../../../shared/components/ui/mediaGridClasses';
 import { MovieRequest } from '../../../shared/utils/apiTypes';
@@ -30,6 +29,8 @@ import { TorrentSearchModal } from '../../../shared/components/modals/TorrentSea
 import { transferBadgeClasses, transferBadgeText } from '../../../shared/utils/transferBadge';
 import { deriveCardProgress } from '../../../shared/utils/transferCardProgress';
 import { getTransferStageCaption } from '../../../shared/utils/transferStageCaptions';
+import { requestStatusLabel } from '../../../shared/utils/requestStatusLabels';
+import { EmptyState } from '../../../shared/components/ui/EmptyState';
 
 // Helper function to get the appropriate filter icon based on episode count
 const getEpisodeCountIcon = (count: number) => {
@@ -83,24 +84,7 @@ const getStatusColor = (status: string) => {
   }
 };
 
-const getStatusText = (status: string) => {
-  switch (status) {
-    case 'wanted':
-      return 'Wanted';
-    case 'pending':
-      return 'Awaiting approval';  // Radarr mode: waits for an admin
-    case 'acquiring':
-      return 'Downloading';
-    case 'downloaded':
-      return 'Downloaded';
-    case 'available':
-      return 'Available';
-    case 'rejected':
-      return 'Rejected';
-    default:
-      return 'Unknown';
-  }
-};
+const getStatusText = (status: string) => requestStatusLabel(status);
 
 interface PendingApprovalsProps {
   title?: string;
@@ -727,7 +711,6 @@ export const PendingApprovals: React.FC<PendingApprovalsProps> = ({ title = 'Awa
   const { refreshTVShowRequests } = useTVShowRequests();
   const { user } = useAuth();
   const { navigateToMovie, navigateToTVShow, navigateToSeason } = useDetailsNavigation();
-  const { sectionRef } = useSectionDetection('pending-approvals');
   const [isRefreshing, setIsRefreshing] = useState(false);
   const { subscribe } = useServerEvents();
 
@@ -833,7 +816,7 @@ export const PendingApprovals: React.FC<PendingApprovalsProps> = ({ title = 'Awa
   // Count all individual episodes (not consolidated groups)
   const totalEpisodeCount = consolidatedGroups.reduce((sum, group) => sum + group.totalEpisodes, 0) + individualEpisodes.length;
   const totalPendingCount = pendingMovieRequests.length + totalEpisodeCount;
-  const { scrollPosition, scrollbarWidth, scrollContainerRef } = useHorizontalScroll(totalPendingCount);
+  const { scrollPosition, scrollbarWidth, scrollContainerRef } = useHorizontalScroll(totalPendingCount, { restoreKey: 'pending-approvals' });
 
   // Handle expansion toggle for episode groups
   const handleToggleExpansion = useCallback((tvShowId: number) => {
@@ -899,7 +882,7 @@ export const PendingApprovals: React.FC<PendingApprovalsProps> = ({ title = 'Awa
   // Show empty state if no pending requests
   if (totalPendingCount === 0) {
     return (
-      <div ref={sectionRef} className="mb-8">
+      <div className="mb-8">
           <div className="flex items-center space-x-2 sm:space-x-3 mb-4 sm:mb-6">
             <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0">
               <Settings className="h-5 w-5 sm:h-6 sm:w-6 text-plex-orange flex-shrink-0" />
@@ -911,17 +894,13 @@ export const PendingApprovals: React.FC<PendingApprovalsProps> = ({ title = 'Awa
             </div>
             <div className="flex-1 h-px bg-gradient-to-r from-plex-orange/50 to-transparent"></div>
           </div>
-          <div className="text-center py-8 text-gray-400">
-            <Settings className="h-12 w-12 mx-auto mb-4 text-gray-600" />
-            <p>No movies or episodes awaiting approval.</p>
-            <p className="text-sm mt-2">New requests will appear here for admin review.</p>
-          </div>
+          <EmptyState icon={Settings} message="Nothing is waiting for a source. Approved requests show up here until a release is found." />
         </div>
     );
   }
 
   return (
-    <div ref={sectionRef} className="mb-8">
+    <div className="mb-8">
         <div className="flex items-center space-x-2 sm:space-x-3 mb-4 sm:mb-6">
           <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0">
             <Hourglass className="h-5 w-5 sm:h-6 sm:w-6 text-plex-orange flex-shrink-0" />

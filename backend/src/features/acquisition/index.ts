@@ -7,6 +7,7 @@ import type { AcquisitionContentType, AcquisitionProvider, DeletedRequestRow } f
 export type * from './types';
 export { approveMovieRequest, movieRequestAdmission, MovieApprovalError } from './movieApproval';
 export { approveEpisodeRequests, episodeRequestAdmission, EpisodeApprovalError, type ShowApprovalResult } from './tvApproval';
+export { assertWithinRequestLimit, getRequestLimitStatus, RequestLimitError, seasonsInEpisodeRequest, REQUEST_LIMIT_SETTING_KEYS, type RequestLimitKind, type RequestLimitStatus } from './requestLimits';
 export { autoPickRelease, autoPickNewRequests, isAutoPickEnabled, type AutoPickOutcome } from './putioAutoPick';
 
 /** Thrown when an admin picks a release for a media type that Radarr or Sonarr handles. */

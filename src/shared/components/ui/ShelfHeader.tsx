@@ -10,6 +10,8 @@ interface ShelfHeaderProps {
   onRefresh?: () => void;
   isRefreshing?: boolean;
   onTitleClick?: () => void;
+  /** Pin the title row under the app header while its shelf scrolls (Home/Discover). Must render as a direct child of a `.shelf-section`. */
+  sticky?: boolean;
 }
 
 export const ShelfHeader: React.FC<ShelfHeaderProps> = ({
@@ -20,6 +22,7 @@ export const ShelfHeader: React.FC<ShelfHeaderProps> = ({
   onRefresh,
   isRefreshing = false,
   onTitleClick,
+  sticky = false,
 }) => {
   const titleElement = onTitleClick ? (
     <button
@@ -34,9 +37,8 @@ export const ShelfHeader: React.FC<ShelfHeaderProps> = ({
     <h2 className="text-base sm:text-2xl font-bold text-white truncate">{title}</h2>
   );
 
-  return (
-    <div className="mb-4 sm:mb-6">
-      <div className="flex items-center space-x-2 sm:space-x-3">
+  const row = (
+      <div className={`flex items-center space-x-2 sm:space-x-3${sticky ? ' shelf-sticky-header' : ''}`}>
         <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0">
           <Icon className="h-5 w-5 sm:h-6 sm:w-6 text-plex-orange flex-shrink-0" />
           {titleElement}
@@ -56,6 +58,24 @@ export const ShelfHeader: React.FC<ShelfHeaderProps> = ({
         </div>
         <div className="flex-1 h-px bg-gradient-to-r from-plex-orange/50 to-transparent"></div>
       </div>
+  );
+
+  if (sticky) {
+    // A fragment, so the sticky row's containing block is the whole shelf
+    // (that's what lets the next shelf push it out). The subtitle scrolls away.
+    return (
+      <>
+        {row}
+        {subtitle && (
+          <p className="shelf-subtitle mb-4 sm:mb-6 text-xs leading-5 text-gray-400">{subtitle}</p>
+        )}
+      </>
+    );
+  }
+
+  return (
+    <div className="mb-4 sm:mb-6">
+      {row}
       {subtitle && (
         <p className="mt-2 text-xs leading-5 text-gray-400">{subtitle}</p>
       )}

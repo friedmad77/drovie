@@ -8,14 +8,19 @@ import { MemoryRouter } from 'react-router-dom';
  */
 
 const getPlexServerInfo = vi.fn();
+const getHealthChecks = vi.fn();
 vi.mock('../../../utils/apiClient', () => {
-  const client = { getPlexServerInfo: (...args: unknown[]) => getPlexServerInfo(...args) };
+  const client = {
+    getPlexServerInfo: (...args: unknown[]) => getPlexServerInfo(...args),
+    getHealthChecks: (...args: unknown[]) => getHealthChecks(...args),
+  };
   return { apiClient: client, default: client };
 });
 
 let isAuthenticated = true;
+let isAdmin = false;
 vi.mock('../../../../features/authentication/AuthContext', () => ({
-  useAuth: () => ({ isAuthenticated, user: { isAdmin: false, hasPlexToken: true } }),
+  useAuth: () => ({ isAuthenticated, user: { isAdmin, hasPlexToken: true } }),
 }));
 vi.mock('../../../hooks/useViewportDetection', () => ({
   useViewportDetection: () => ({ isDesktop: true, isMobile: false, isTablet: false }),
@@ -28,8 +33,6 @@ vi.mock('../../../contexts/SideNavigationContext', () => ({
   useSideNavigation: () => ({
     isExpanded,
     setIsExpanded: vi.fn(),
-    isHoverExpanded: false,
-    setIsHoverExpanded: vi.fn(),
     expandedWidth: 240,
     setExpandedWidth: vi.fn(),
     isResizing: false,
@@ -45,6 +48,7 @@ vi.mock('../../../hooks/useSetupReminders', () => ({
 
 import { SideNavigation } from '../SideNavigation';
 import { usePlexServerName } from '../../../hooks/usePlexServerName';
+import { __resetHealthChecksForTests } from '../../../hooks/useHealthChecks';
 
 const renderNav = () =>
   render(
@@ -56,7 +60,10 @@ const renderNav = () =>
 describe('Plex server name in the side nav', () => {
   beforeEach(() => {
     getPlexServerInfo.mockReset();
+    getHealthChecks.mockReset();
+    __resetHealthChecksForTests();
     isAuthenticated = true;
+    isAdmin = false;
     isExpanded = true;
   });
 
@@ -74,7 +81,8 @@ describe('Plex server name in the side nav', () => {
     getPlexServerInfo.mockResolvedValue({ machineIdentifier: 'abc', name: 'Basement NAS' });
     renderNav();
     const footer = await screen.findByTestId('sidebar-plex-server');
-    expect(footer).toHaveAttribute('title', 'Plex server: Basement NAS');
+    expect(footer).not.toHaveAttribute('title');
+    expect(footer.querySelector('[data-testid="nav-tooltip"]')).toHaveTextContent('Plex server: Basement NAS');
   });
 
   it('shows nothing when the server is unreachable', async () => {
@@ -96,5 +104,51 @@ describe('Plex server name in the side nav', () => {
     const { result } = renderHook(() => usePlexServerName());
     expect(result.current).toBeNull();
     expect(getPlexServerInfo).not.toHaveBeenCalled();
+  });
+});
+
+describe('Server health in the side nav (PLX-323)', () => {
+  const at = '2026-11-16T03:00:00.000Z';
+  beforeEach(() => {
+    getPlexServerInfo.mockReset();
+    getHealthChecks.mockReset();
+    __resetHealthChecksForTests();
+    isAuthenticated = true;
+    isAdmin = true;
+    isExpanded = true;
+    getPlexServerInfo.mockResolvedValue({ machineIdentifier: 'abc', name: 'Basement NAS' });
+  });
+
+  it('links admins to Status and shows a green dot when all is well', async () => {
+    getHealthChecks.mockResolvedValue({
+      checkedAt: at,
+      checks: [{ id: 'plex', label: 'Plex', state: 'ok', message: 'Connected.', fixPath: null, checkedAt: at }],
+    });
+    renderNav();
+    const link = await screen.findByRole('link', { name: /Server status: Basement NAS, All good/ });
+    expect(link).toHaveAttribute('href', '/settings/system/status');
+    expect(screen.getByTestId('sidebar-plex-server-dot')).toHaveClass('bg-green-500');
+  });
+
+  it('turns the dot red and counts problems', async () => {
+    getHealthChecks.mockResolvedValue({
+      checkedAt: at,
+      checks: [
+        { id: 'tmdb', label: 'TMDB', state: 'problem', message: 'Bad key.', fixPath: null, checkedAt: at },
+        { id: 'radarr', label: 'Radarr', state: 'off', message: 'Not used.', fixPath: null, checkedAt: at },
+      ],
+    });
+    renderNav();
+    const link = await screen.findByRole('link', { name: /1 problem/ });
+    expect(link).toHaveAttribute('href', '/settings/system/status');
+    expect(screen.getByTestId('sidebar-plex-server-dot')).toHaveClass('bg-red-500');
+  });
+
+  it('is a plain row with no health fetch for non-admins', async () => {
+    isAdmin = false;
+    renderNav();
+    const footer = await screen.findByTestId('sidebar-plex-server');
+    expect(footer.querySelector('a')).toBeNull();
+    expect(getHealthChecks).not.toHaveBeenCalled();
   });
 });

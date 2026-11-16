@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { hasInAppHistory, restoreScrollState } from '../../../shared/utils/navigationHistory';
+import { HeroQualityBadges } from '../../../shared/components/detail-hero/HeroQualityBadges';
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import { Button } from '../../../shared/components/ui/Button';
 import { ArrowLeft, TMDBIcon, Home, Clock, X, Building2, ChevronDown } from '../../../shared/components/ui/icons';
@@ -28,6 +30,15 @@ import { NextEpisodeButton } from '../components/NextEpisodeButton';
 import { PlexPlayerModal } from '../../streaming/components/PlexPlayerModal';
 import { useExplicitMark } from '../../personalization/hooks/useExplicitMark';
 import { DetailTasteButtons } from '../../personalization/components/DetailTasteButtons';
+import { DetailHero, DetailHeroSkeleton, HeroCredits, DetailLinks, HeroButton } from '../../../shared/components/detail-hero';
+
+/** Hero layout: keep a gap between the content and the side nav and window edge. */
+const HERO_CONTENT_WIDTH = 'mx-auto w-[calc(100%-3rem)] max-w-[1680px] xl:w-[calc(100%-4rem)]';
+import { ExtrasSection } from '../../../shared/components/layout/ExtrasSection';
+import { useDetailsNavigation } from '../../../shared/hooks/useDetailsNavigation';
+import { useOpenSearch } from '../../search/unified/DesktopSearchContext';
+import { REQUEST_STATUS_LABELS } from '../../../shared/utils/requestStatusLabels';
+import { requestFailureMessage } from '../../../shared/utils/requestFailureMessage';
 
 interface LocationState {
   tvShowName?: string;
@@ -93,6 +104,11 @@ export const SeasonDetailsPage: React.FC = () => {
   const { isMobile, isTablet, isDesktop } = useViewportDetection();
   const { fixedWithRightStyle } = useSidebarLayout();
   const isSmallOrMedium = isMobile || isTablet;
+  // Desktop gets the full-width hero header (the show's backdrop and trailer);
+  // phones keep the square-image layout.
+  const heroEnabled = !isSmallOrMedium;
+  const { navigateToPerson } = useDetailsNavigation();
+  const openSearch = useOpenSearch();
   const headerHeight = useHeaderHeight();
   const { state: drawerState } = useDetailsDrawer();
 
@@ -482,7 +498,7 @@ export const SeasonDetailsPage: React.FC = () => {
   // Handle Escape key to trigger back button
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !document.fullscreenElement) {
         handleGoBack();
       }
     };
@@ -767,7 +783,7 @@ export const SeasonDetailsPage: React.FC = () => {
       console.error('Error requesting episodes:', err);
       updateProcessingModal({
         steps: [
-          { id: 'create', label: 'Creating episode requests...', status: 'error', errorMessage: 'Request failed' },
+          { id: 'create', label: 'Creating episode requests...', status: 'error', errorMessage: requestFailureMessage(err) },
           { id: 'availability', label: 'Checking torrent availability...', status: 'pending' }
         ],
         isComplete: true
@@ -792,7 +808,7 @@ export const SeasonDetailsPage: React.FC = () => {
   // X button - go to origin page (where user entered the details chain) or homepage
   const handleCloseButton = () => {
     const destination = state?.origin || '/';
-    navigate(destination);
+    navigate(destination, { state: restoreScrollState });
   };
 
   // When drawer is open on mobile/tablet, it handles the display
@@ -802,6 +818,7 @@ export const SeasonDetailsPage: React.FC = () => {
   }
 
   if (loading) {
+    if (heroEnabled) return <DetailHeroSkeleton />;
     return (
       <div className="min-h-screen bg-plex-black text-white">
         <div className="max-w-7xl mx-auto px-6 lg:px-8 py-8">
@@ -843,6 +860,22 @@ export const SeasonDetailsPage: React.FC = () => {
   // Check if any episodes in this season are requested
   const hasRequestedEpisodes = requestedEpisodes.length > 0;
   const backdropUrl = tvShow?.backdrop_path ? `https://image.tmdb.org/t/p/w1280${tvShow.backdrop_path}` : null;
+  // Seasons have no backdrop of their own, so the hero uses the show's, at full size.
+  const heroBackdropUrl = tvShow?.backdrop_path
+    ? (tvShow.backdrop_path.startsWith('http')
+        ? tvShow.backdrop_path
+        : `https://image.tmdb.org/t/p/original${tvShow.backdrop_path}`)
+    : null;
+  const heroMetadata: React.ReactNode[] = [];
+  heroMetadata.push(<span key="type">{seasonDisplayName}</span>);
+  const heroEpisodeCount = season.episode_count || episodes.length;
+  if (tvShow?.content_rating) {
+    heroMetadata.push(
+      <span key="rating" className="rounded border border-white/40 px-1.5 py-px text-[11px] font-bold leading-tight text-white/90">
+        {tvShow.content_rating}
+      </span>
+    );
+  }
   
   // Calculate season availability
   const seasonAvailabilityState = calculateSingleSeasonAvailability(season, episodes);
@@ -852,11 +885,328 @@ export const SeasonDetailsPage: React.FC = () => {
     totalCount: episodes.length
   } : undefined;
 
+  const seasonBadges = (
+    <>
+      <span className={`px-2 py-1 rounded text-xs font-medium ${getSeasonStatusStyles(getSeasonStatus(season))}`}>
+        {getSeasonStatus(season)}
+      </span>
+
+      {availabilityData && (
+        <span className="hidden lg:inline-flex">
+          <PlexAvailabilityBadge
+            availability={availabilityData}
+            className="!py-1 !font-medium"
+          />
+        </span>
+      )}
+
+      {hasRequestedEpisodes && (
+        <div className="flex items-center space-x-1 px-2 py-1 rounded shadow-lg bg-yellow-900/50 border border-yellow-600 text-yellow-300 text-xs font-medium">
+          <Clock className="h-2.5 w-2.5" />
+          <span>{REQUEST_STATUS_LABELS.wanted}</span>
+        </div>
+      )}
+    </>
+  );
+
+  // Desktop hero: one round back button in its top left. It goes back through
+  // history (so Home and Discover come back where they were scrolled), or to
+  // where the details chain started when this page was opened directly.
+  const handleHeroBack = () => {
+    if (hasInAppHistory()) handleGoBack();
+    else handleCloseButton();
+  };
+  const heroNavButtons = (
+    <HeroButton label="Go back" onClick={handleHeroBack}>
+      <ArrowLeft className="h-5 w-5" />
+    </HeroButton>
+  );
+
+  // On desktop the season picker sits above the Episodes heading.
+  const heroSeasonPicker = (
+    <button
+      ref={seasonSelectorButtonRef}
+      onClick={toggleSeasonSelector}
+      aria-haspopup="listbox"
+      aria-expanded={isSeasonSelectorOpen}
+      className="group inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/[0.06] px-4 py-2 text-base font-semibold text-white transition-colors hover:border-plex-orange/60 hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-plex-orange"
+    >
+      <span>{seasonDisplayName}</span>
+      <ChevronDown className={`h-4 w-4 opacity-70 transition-transform duration-200 group-hover:opacity-100 ${isSeasonSelectorOpen ? 'rotate-180' : ''}`} />
+    </button>
+  );
+
+  // The season request; in the hero it joins the action row, otherwise it sits at the bottom.
+  const seasonRequestButton = (
+    <Button
+      variant="secondary"
+      onClick={handleRequestSeason}
+      disabled={isRequestLoading || tvRequestsLoading || availableEpisodes.length === 0}
+      className={`${heroEnabled ? 'px-5' : 'w-full'} flex items-center justify-center space-x-2`}
+    >
+      {isRequestLoading ? (
+        <>
+          <div className="animate-spin w-4 h-4 border-2 border-white border-t-transparent rounded-full" />
+          <span>Requesting...</span>
+        </>
+      ) : availableEpisodes.length === 0 && requestedEpisodes.length > 0 ? (
+        'All episodes requested'
+      ) : availableEpisodes.length === 0 ? (
+        'All episodes on Plex'
+      ) : isReadyToRequest ? (
+        `Request ${selectedEpisodes.length} Episode${selectedEpisodes.length !== 1 ? 's' : ''}`
+      ) : (
+        'Select All Episodes'
+      )}
+    </Button>
+  );
+
+  const seasonInfo = (
+    <div className={`flex-1 ${isSmallOrMedium && bgSquare ? 'space-y-2' : heroEnabled ? 'space-y-5' : 'space-y-6'}`}>
+      {/* Title Group - Hidden on mobile when backgroundSquare is shown (it's in the overlay) */}
+      {/* On desktop the season picker sits above the Episodes heading instead (see heroSeasonPicker) */}
+      {!heroEnabled && (
+      <div ref={titleRef} className={`space-y-1 text-center lg:text-left ${bgSquare ? 'hidden lg:block' : ''}`}>
+        {/* TV Show Title */}
+        <h1 className={`text-3xl sm:text-4xl font-bold text-white ${heroEnabled ? 'lg:hidden' : ''}`}>
+          <Link
+            to={`/tv/${tvShowId}`}
+            className="hover:underline transition-all"
+          >
+            {state?.tvShowName || tvShow?.name || 'TV Show'}
+          </Link>
+        </h1>
+
+        {/* Season Selector - Clickable subtitle */}
+        <button
+          ref={!isSmallOrMedium || !bgSquare ? seasonSelectorButtonRef : undefined}
+          onClick={toggleSeasonSelector}
+          className="flex items-center gap-2 text-xl sm:text-2xl font-medium text-gray-300 hover:text-white transition-colors group mx-auto lg:mx-0"
+        >
+          <span>{seasonDisplayName}</span>
+          <ChevronDown className={`w-5 h-5 opacity-60 group-hover:opacity-100 transition-all duration-200 ${isSeasonSelectorOpen ? 'rotate-180' : ''}`} />
+        </button>
+      </div>
+      )}
+
+      {/* Season Metadata */}
+      <div className="space-y-3 text-center lg:text-left">
+        {/* Year, Episode Count, Status, and Wanted - First line */}
+        <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 text-sm text-gray-300">
+          <div className={`flex items-center space-x-2 ${heroEnabled ? 'lg:hidden' : ''}`}>
+            {season.air_date && (
+              <span className="whitespace-nowrap">{formatYear(season.air_date)}</span>
+            )}
+            {season.air_date && season.episode_count && (
+              <span className="text-gray-500">•</span>
+            )}
+            {season.episode_count && (
+              <span>{season.episode_count} Episodes</span>
+            )}
+          </div>
+
+          {!heroEnabled && seasonBadges}
+        </div>
+
+        {/* Rating Row - Hidden on mobile when backgroundSquare is shown */}
+        <div className={`flex flex-wrap items-center justify-center lg:justify-start gap-3 text-sm text-gray-300 ${bgSquare ? 'hidden lg:flex' : ''}`}>
+          {/* In the hero the year and episode count lead this row (the season name takes their place up top) */}
+          {heroEnabled && season.air_date && (
+            <span className="hidden lg:inline">{formatYear(season.air_date)}</span>
+          )}
+          {heroEnabled && heroEpisodeCount > 0 && (
+            <>
+              {season.air_date && <span className="hidden lg:inline">•</span>}
+              <span className="hidden lg:inline">{heroEpisodeCount} {heroEpisodeCount === 1 ? 'Episode' : 'Episodes'}</span>
+            </>
+          )}
+          {heroEnabled && (season.air_date || heroEpisodeCount > 0) && isValidTmdbRating(season.vote_average) && (
+            <span className="hidden lg:inline">•</span>
+          )}
+          {availabilityData && (
+            <div className="lg:hidden">
+              <PlexAvailabilityBadge
+                availability={availabilityData}
+                className="!py-1 !font-medium"
+              />
+            </div>
+          )}
+          {isValidTmdbRating(season.vote_average) && (
+            <div className="flex items-center space-x-1">
+              <TMDBIcon className="w-8 h-8" />
+              <span>{formatTmdbRatingAsPercentage(season.vote_average)}</span>
+            </div>
+          )}
+          {heroEnabled && (
+            <HeroQualityBadges
+              ratingKey={episodes.find((ep) => ep.isAvailableOnPlex && ep.watchStatus?.plexRatingKey)?.watchStatus?.plexRatingKey}
+              className="hidden lg:inline-flex"
+            />
+          )}
+        </div>
+
+      </div>
+
+      {/* Mobile: Play + Request row */}
+      {(() => {
+        const isSeasonLoading = seasonAvailabilityState === 'loading';
+        const hasPlayableEpisodes = episodes.some(ep => ep.isAvailableOnPlex === true);
+        const showPlayButton = isSeasonLoading || hasPlayableEpisodes;
+        return (
+          <div className="lg:hidden flex gap-2 mb-4">
+            {showPlayButton && (
+              <div className="flex-1 min-w-0">
+                {tvShow && season && (
+                  <NextEpisodeButton
+                    seasons={[season]}
+                    seasonNumber={season.season_number}
+                    showId={tvShow.id}
+                    onPlay={handlePlayNextEpisode}
+                    context="season"
+                    isLoading={isSeasonLoading}
+                    className="w-full"
+                  />
+                )}
+              </div>
+            )}
+            <Button
+              variant="secondary"
+              onClick={handleRequestSeason}
+              disabled={isRequestLoading || tvRequestsLoading || availableEpisodes.length === 0}
+              className={`${showPlayButton ? 'flex-1' : 'w-full'} min-w-0 flex items-center justify-center space-x-2`}
+            >
+              {isRequestLoading ? (
+                <>
+                  <div className="animate-spin w-4 h-4 border-2 border-white border-t-transparent rounded-full" />
+                  <span>Requesting...</span>
+                </>
+              ) : availableEpisodes.length === 0 && requestedEpisodes.length > 0 ? (
+                'All episodes requested'
+              ) : availableEpisodes.length === 0 ? (
+                'All episodes on Plex'
+              ) : isReadyToRequest ? (
+                `Request ${selectedEpisodes.length} Episode${selectedEpisodes.length !== 1 ? 's' : ''}`
+              ) : (
+                'Select All Episodes'
+              )}
+            </Button>
+          </div>
+        );
+      })()}
+
+      {/* Mobile: Trailer + taste buttons */}
+      <div className="flex justify-center gap-4 lg:hidden mb-6">
+        <div className="flex flex-col items-center">
+          <button
+            onClick={() => setShowTrailerModal(true)}
+            className="flex items-center justify-center w-10 h-10 text-white bg-white/10 border border-white/20 backdrop-blur-xl rounded-full hover:bg-white/20 hover:border-white/30 transition-all duration-200 shadow-lg"
+            title="Play Trailer"
+          >
+            <TrailerIcon className="h-5 w-5" />
+          </button>
+          <span className="text-xs text-gray-400 mt-2 text-center w-14 min-h-[2lh]">Watch Trailer</span>
+        </div>
+        <DetailTasteButtons
+          likeMark={explicitMark.mark}
+          isMarkPending={explicitMark.isPending}
+          onToggleLike={user ? explicitMark.toggleLike : undefined}
+          onToggleDislike={user ? explicitMark.toggleDislike : undefined}
+          variant="mobile"
+        />
+      </div>
+
+      {/* Desktop: Play + Trailer + taste buttons */}
+      <div className={`hidden lg:flex justify-start gap-3 ${heroEnabled ? 'items-center' : 'mb-6'}`}>
+        {tvShow && season && (
+          <NextEpisodeButton
+            seasons={[season]}
+            seasonNumber={season.season_number}
+            showId={tvShow.id}
+            onPlay={handlePlayNextEpisode}
+            context="season"
+            isLoading={seasonAvailabilityState === 'loading'}
+          />
+        )}
+        {heroEnabled && seasonRequestButton}
+        <button
+          onClick={() => setShowTrailerModal(true)}
+          className="flex items-center justify-center p-2 rounded-md text-white hover:text-plex-orange transition-all duration-200"
+          title="Play Trailer"
+        >
+          <TrailerIcon className="h-5 w-5" />
+        </button>
+        <DetailTasteButtons
+          likeMark={explicitMark.mark}
+          isMarkPending={explicitMark.isPending}
+          onToggleLike={user ? explicitMark.toggleLike : undefined}
+          onToggleDislike={user ? explicitMark.toggleDislike : undefined}
+          variant="desktop"
+        />
+      </div>
+
+      {/* Season Overview - Below action buttons */}
+      {season.overview && (
+        <p className={`text-gray-300 text-base leading-relaxed max-w-3xl text-left mb-6 ${heroEnabled ? 'lg:hidden' : ''}`}>
+          {season.overview}
+        </p>
+      )}
+
+      {/* External Links - M3 Split Button (in the hero layout these move to the Extras section) */}
+      {tvShow && !heroEnabled && (
+        <div className="mb-6">
+          <ExternalLinksSplitButton
+            mediaType="tv"
+            tmdbId={tvShow.id}
+            imdbId={tvShow.imdb_id}
+            title={tvShow.name || ''}
+            seasonNumber={season.season_number}
+          />
+        </div>
+      )}
+
+      {/* Networks - Hidden on mobile/tablet */}
+      {!heroEnabled && tvShow?.networks && tvShow.networks.length > 0 && (
+        <div className="hidden lg:block mb-6">
+          <h3 className="text-lg font-semibold text-white mb-3 flex items-center space-x-2">
+            <Building2 className="w-5 h-5" />
+            <span>Networks</span>
+          </h3>
+          <div className="flex flex-wrap gap-3">
+            {tvShow.networks.map((network: Network) => (
+              <div
+                key={network.id}
+                className="flex items-center space-x-2 bg-white/10 rounded-lg px-3 py-2 border border-white/20"
+              >
+                {network.logo_path && (
+                  <img
+                    src={`https://image.tmdb.org/t/p/w92${network.logo_path}`}
+                    alt={network.name}
+                    className="h-4 w-auto object-contain"
+                  />
+                )}
+                <span className="text-white text-sm">{network.name}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Desktop: Request Button - At bottom of metadata section */}
+      {!heroEnabled && (
+      <div className="hidden lg:block pt-4 pb-2">
+        {seasonRequestButton}
+      </div>
+      )}
+
+    </div>
+  );
+
   return (
     <div className={`bg-gradient-to-b from-black/20 via-black/30 to-black/40 relative ${
       isSmallOrMedium ? 'h-screen overflow-hidden' : 'min-h-[448px] sm:min-h-[576px] md:min-h-[640px] lg:min-h-[704px]'
     }`}>
-      {/* Parallax Backdrop Background */}
+      {/* Parallax Backdrop Background - the desktop hero replaces it */}
+      {!heroEnabled && (
       <div
         className="fixed top-[var(--app-header-offset)] h-96 sm:h-[32rem] md:h-[36rem] lg:h-[40rem] z-0 overflow-hidden pointer-events-none"
         style={isDesktop ? fixedWithRightStyle : { left: 0, right: 0 }}
@@ -910,13 +1260,14 @@ export const SeasonDetailsPage: React.FC = () => {
           />
         )}
       </div>
+      )}
 
 
-      {/* Sticky Banner - Hidden on mobile/tablet */}
-      {season && (
+      {/* Sticky Banner - Hidden on mobile/tablet. The desktop hero brings its own sticky header. */}
+      {season && !heroEnabled && (
         <div
           className={`fixed top-[var(--app-header-offset)] z-[100] bg-white/5 backdrop-blur-xl border-b border-white/10 shadow-lg transition-all duration-300 hidden lg:block ${
-            showStickyBanner ? 'translate-y-0 opacity-100' : '-translate-y-full opacity-0'
+            showStickyBanner ? 'opacity-100' : 'pointer-events-none opacity-0'
           }`}
           style={fixedWithRightStyle}
         >
@@ -970,7 +1321,7 @@ export const SeasonDetailsPage: React.FC = () => {
                     {hasRequestedEpisodes && (
                       <div className="flex items-center space-x-1 px-2 py-1 rounded shadow-lg bg-yellow-900/50 border border-yellow-600 text-yellow-300 text-xs font-medium whitespace-nowrap">
                         <Clock className="h-2.5 w-2.5" />
-                        <span>Wanted</span>
+                        <span>{REQUEST_STATUS_LABELS.wanted}</span>
                       </div>
                     )}
                   </div>
@@ -1021,7 +1372,7 @@ export const SeasonDetailsPage: React.FC = () => {
                 {/* Close Button */}
                 <button
                   onClick={handleCloseButton}
-                  className="flex items-center justify-center w-8 h-8 bg-black/60 backdrop-blur-md rounded-lg border border-white/20 shadow-lg text-white hover:text-plex-orange hover:bg-black/80 transition-all duration-200"
+                  className="flex items-center justify-center w-8 h-8 rounded-full border border-white/20 bg-black/40 backdrop-blur-md shadow-lg text-white hover:border-plex-orange/60 hover:text-plex-orange transition-colors duration-200"
                   title="Close"
                 >
                   <X className="w-4 h-4" />
@@ -1034,7 +1385,35 @@ export const SeasonDetailsPage: React.FC = () => {
 
       <div className="relative z-10">
         {/* Header spacer - hidden on mobile/tablet */}
-        <div className="relative h-32 sm:h-40 z-20 hidden lg:block"></div>
+        {!heroEnabled && <div className="relative h-32 sm:h-40 z-20 hidden lg:block"></div>}
+
+        {/* Desktop hero header: the show's backdrop → muted trailer, with the season over it */}
+        {heroEnabled && (
+          <DetailHero
+            title={state?.tvShowName || tvShow?.name || 'TV Show'}
+            backdropUrl={heroBackdropUrl}
+            clearLogo={tvShow?.clearLogo}
+            metadata={heroMetadata}
+            badges={seasonBadges}
+            overview={season.overview || tvShow?.overview}
+            trailer={tvShowId ? { contentType: 'tv', tmdbId: tvShowId } : null}
+            paused={showTrailerModal || isNextEpisodePlayerOpen}
+            detailsRef={posterRef}
+            topActions={heroNavButtons}
+            aside={
+              <HeroCredits
+                leadLabel="Creator"
+                leads={(tvShow?.created_by || []).map((c) => ({ id: c.id, name: c.name }))}
+                cast={(season.cast || tvShow?.cast || []).slice(0, 4).map((c) => ({ id: c.id, name: c.name }))}
+                onPersonClick={(id, name) => navigateToPerson({ person: { id, name, profile_path: null }, context: 'home' })}
+                onPersonSearch={(name) => openSearch({ query: name })}
+              />
+            }
+          >
+            {/* The season picker, facts and actions; the poster is dropped */}
+            {seasonInfo}
+          </DetailHero>
+        )}
 
         {/* Mobile Title Banner - OUTSIDE transformed container for backdrop-filter to work */}
         {isSmallOrMedium && mobileTitleBannerOpacity > 0 && (
@@ -1193,20 +1572,20 @@ export const SeasonDetailsPage: React.FC = () => {
             )}
 
             {/* Main content section */}
-            <div className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8 ${
+            <div className={`${heroEnabled ? HERO_CONTENT_WIDTH : 'max-w-7xl mx-auto'} px-4 sm:px-6 lg:px-8 pb-8 ${
               isSmallOrMedium && bgSquare
                 ? 'pt-4 bg-white/[0.02] backdrop-blur-2xl'
                 : isSmallOrMedium
                   ? 'mt-32 pt-8 bg-white/[0.05] backdrop-blur-2xl rounded-t-3xl border-t border-white/10 shadow-2xl'
-                  : 'mt-8 pt-8 bg-white/[0.05] backdrop-blur-2xl rounded-t-3xl border-t border-white/10 shadow-2xl'
+                  : `${heroEnabled ? '-mt-12 pt-2' : 'mt-8 pt-8'} bg-white/[0.05] backdrop-blur-2xl rounded-t-3xl border-t border-white/10 shadow-2xl`
             }`}>
               {/* Navigation Buttons - Hidden on mobile/tablet */}
-              <div className="absolute top-4 right-4 flex items-center space-x-2 z-30 hidden lg:flex">
+              <div className={`absolute top-4 right-4 flex items-center space-x-2 z-30 hidden lg:flex ${heroEnabled ? '!hidden' : ''}`}>
             {/* Back Button - Only show at deeper levels */}
             {!isAtDetailsRoot && (
               <button
                 onClick={handleGoBack}
-                className="flex items-center justify-center w-8 h-8 bg-black/60 backdrop-blur-md rounded-lg border border-white/20 shadow-lg text-white hover:text-plex-orange hover:bg-black/80 transition-all duration-200"
+                className="flex items-center justify-center w-8 h-8 rounded-full border border-white/20 bg-black/40 backdrop-blur-md shadow-lg text-white hover:border-plex-orange/60 hover:text-plex-orange transition-colors duration-200"
                 title="Go back"
               >
                 <ArrowLeft className="w-4 h-4" />
@@ -1214,13 +1593,14 @@ export const SeasonDetailsPage: React.FC = () => {
             )}
             <button
               onClick={handleCloseButton}
-              className="flex items-center justify-center w-8 h-8 bg-black/60 backdrop-blur-md rounded-lg border border-white/20 shadow-lg text-white hover:text-plex-orange hover:bg-black/80 transition-all duration-200"
+              className="flex items-center justify-center w-8 h-8 rounded-full border border-white/20 bg-black/40 backdrop-blur-md shadow-lg text-white hover:border-plex-orange/60 hover:text-plex-orange transition-colors duration-200"
               title="Close"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
+          {!heroEnabled && (
           <div className="flex flex-col lg:flex-row gap-8">
             {/* Season Poster - Hidden on mobile when backgroundSquare is shown */}
             <div ref={posterRef} className={`flex-shrink-0 relative w-60 sm:w-72 mx-auto lg:mx-0 ${bgSquare ? 'hidden lg:block' : ''}`}>
@@ -1233,265 +1613,38 @@ export const SeasonDetailsPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Season Info */}
-            <div className={`flex-1 ${isSmallOrMedium && bgSquare ? 'space-y-2' : 'space-y-6'}`}>
-              {/* Title Group - Hidden on mobile when backgroundSquare is shown (it's in the overlay) */}
-              <div ref={titleRef} className={`space-y-1 text-center lg:text-left ${bgSquare ? 'hidden lg:block' : ''}`}>
-                {/* TV Show Title */}
-                <h1 className="text-3xl sm:text-4xl font-bold text-white">
-                  <Link
-                    to={`/tv/${tvShowId}`}
-                    className="hover:underline transition-all"
-                  >
-                    {state?.tvShowName || tvShow?.name || 'TV Show'}
-                  </Link>
-                </h1>
-
-                {/* Season Selector - Clickable subtitle */}
-                <button
-                  ref={!isSmallOrMedium || !bgSquare ? seasonSelectorButtonRef : undefined}
-                  onClick={toggleSeasonSelector}
-                  className="flex items-center gap-2 text-xl sm:text-2xl font-medium text-gray-300 hover:text-white transition-colors group mx-auto lg:mx-0"
-                >
-                  <span>{seasonDisplayName}</span>
-                  <ChevronDown className={`w-5 h-5 opacity-60 group-hover:opacity-100 transition-all duration-200 ${isSeasonSelectorOpen ? 'rotate-180' : ''}`} />
-                </button>
-              </div>
-
-              {/* Season Metadata */}
-              <div className="space-y-3 text-center lg:text-left">
-                {/* Year, Episode Count, Status, and Wanted - First line */}
-                <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 text-sm text-gray-300">
-                  <div className="flex items-center space-x-2">
-                    {season.air_date && (
-                      <span className="whitespace-nowrap">{formatYear(season.air_date)}</span>
-                    )}
-                    {season.air_date && season.episode_count && (
-                      <span className="text-gray-500">•</span>
-                    )}
-                    {season.episode_count && (
-                      <span>{season.episode_count} Episodes</span>
-                    )}
-                  </div>
-
-                  <span className={`px-2 py-1 rounded text-xs font-medium ${getSeasonStatusStyles(getSeasonStatus(season))}`}>
-                    {getSeasonStatus(season)}
-                  </span>
-
-                  {availabilityData && (
-                    <span className="hidden lg:inline-flex">
-                      <PlexAvailabilityBadge
-                        availability={availabilityData}
-                        className="!py-1 !font-medium"
-                      />
-                    </span>
-                  )}
-
-                  {hasRequestedEpisodes && (
-                    <div className="flex items-center space-x-1 px-2 py-1 rounded shadow-lg bg-yellow-900/50 border border-yellow-600 text-yellow-300 text-xs font-medium">
-                      <Clock className="h-2.5 w-2.5" />
-                      <span>Wanted</span>
-                    </div>
-                  )}
-                </div>
-
-                {/* Rating Row - Hidden on mobile when backgroundSquare is shown */}
-                <div className={`flex flex-wrap items-center justify-center lg:justify-start gap-3 text-sm text-gray-300 ${bgSquare ? 'hidden lg:flex' : ''}`}>
-                  {availabilityData && (
-                    <div className="lg:hidden">
-                      <PlexAvailabilityBadge
-                        availability={availabilityData}
-                        className="!py-1 !font-medium"
-                      />
-                    </div>
-                  )}
-                  {isValidTmdbRating(season.vote_average) && (
-                    <div className="flex items-center space-x-1">
-                      <TMDBIcon className="w-8 h-8" />
-                      <span>{formatTmdbRatingAsPercentage(season.vote_average)}</span>
-                    </div>
-                  )}
-                </div>
-
-              </div>
-
-              {/* Mobile: Play + Request row */}
-              {(() => {
-                const isSeasonLoading = seasonAvailabilityState === 'loading';
-                const hasPlayableEpisodes = episodes.some(ep => ep.isAvailableOnPlex === true);
-                const showPlayButton = isSeasonLoading || hasPlayableEpisodes;
-                return (
-                  <div className="lg:hidden flex gap-2 mb-4">
-                    {showPlayButton && (
-                      <div className="flex-1 min-w-0">
-                        {tvShow && season && (
-                          <NextEpisodeButton
-                            seasons={[season]}
-                            seasonNumber={season.season_number}
-                            showId={tvShow.id}
-                            onPlay={handlePlayNextEpisode}
-                            context="season"
-                            isLoading={isSeasonLoading}
-                            className="w-full"
-                          />
-                        )}
-                      </div>
-                    )}
-                    <Button
-                      variant="secondary"
-                      onClick={handleRequestSeason}
-                      disabled={isRequestLoading || tvRequestsLoading || availableEpisodes.length === 0}
-                      className={`${showPlayButton ? 'flex-1' : 'w-full'} min-w-0 flex items-center justify-center space-x-2`}
-                    >
-                      {isRequestLoading ? (
-                        <>
-                          <div className="animate-spin w-4 h-4 border-2 border-white border-t-transparent rounded-full" />
-                          <span>Requesting...</span>
-                        </>
-                      ) : availableEpisodes.length === 0 && requestedEpisodes.length > 0 ? (
-                        'All episodes requested'
-                      ) : availableEpisodes.length === 0 ? (
-                        'All episodes on Plex'
-                      ) : isReadyToRequest ? (
-                        `Request ${selectedEpisodes.length} Episode${selectedEpisodes.length !== 1 ? 's' : ''}`
-                      ) : (
-                        'Select All Episodes'
-                      )}
-                    </Button>
-                  </div>
-                );
-              })()}
-
-              {/* Mobile: Trailer + taste buttons */}
-              <div className="flex justify-center gap-4 lg:hidden mb-6">
-                <div className="flex flex-col items-center">
-                  <button
-                    onClick={() => setShowTrailerModal(true)}
-                    className="flex items-center justify-center w-10 h-10 text-white bg-white/10 border border-white/20 backdrop-blur-xl rounded-full hover:bg-white/20 hover:border-white/30 transition-all duration-200 shadow-lg"
-                    title="Play Trailer"
-                  >
-                    <TrailerIcon className="h-5 w-5" />
-                  </button>
-                  <span className="text-xs text-gray-400 mt-2 text-center w-14 min-h-[2lh]">Watch Trailer</span>
-                </div>
-                <DetailTasteButtons
-                  likeMark={explicitMark.mark}
-                  isMarkPending={explicitMark.isPending}
-                  onToggleLike={user ? explicitMark.toggleLike : undefined}
-                  onToggleDislike={user ? explicitMark.toggleDislike : undefined}
-                  variant="mobile"
-                />
-              </div>
-
-              {/* Desktop: Play + Trailer + taste buttons */}
-              <div className="hidden lg:flex justify-start gap-3 mb-6">
-                {tvShow && season && (
-                  <NextEpisodeButton
-                    seasons={[season]}
-                    seasonNumber={season.season_number}
-                    showId={tvShow.id}
-                    onPlay={handlePlayNextEpisode}
-                    context="season"
-                    isLoading={seasonAvailabilityState === 'loading'}
-                  />
-                )}
-                <button
-                  onClick={() => setShowTrailerModal(true)}
-                  className="flex items-center justify-center p-2 rounded-md text-white hover:text-plex-orange transition-all duration-200"
-                  title="Play Trailer"
-                >
-                  <TrailerIcon className="h-5 w-5" />
-                </button>
-                <DetailTasteButtons
-                  likeMark={explicitMark.mark}
-                  isMarkPending={explicitMark.isPending}
-                  onToggleLike={user ? explicitMark.toggleLike : undefined}
-                  onToggleDislike={user ? explicitMark.toggleDislike : undefined}
-                  variant="desktop"
-                />
-              </div>
-
-              {/* Season Overview - Below action buttons */}
-              {season.overview && (
-                <p className="text-gray-300 text-base leading-relaxed max-w-3xl text-left mb-6">
-                  {season.overview}
-                </p>
-              )}
-
-              {/* External Links - M3 Split Button */}
-              {tvShow && (
-                <div className="mb-6">
-                  <ExternalLinksSplitButton
-                    mediaType="tv"
-                    tmdbId={tvShow.id}
-                    imdbId={tvShow.imdb_id}
-                    title={tvShow.name || ''}
-                    seasonNumber={season.season_number}
-                  />
-                </div>
-              )}
-
-              {/* Networks - Hidden on mobile/tablet */}
-              {tvShow?.networks && tvShow.networks.length > 0 && (
-                <div className="hidden lg:block mb-6">
-                  <h3 className="text-lg font-semibold text-white mb-3 flex items-center space-x-2">
-                    <Building2 className="w-5 h-5" />
-                    <span>Networks</span>
-                  </h3>
-                  <div className="flex flex-wrap gap-3">
-                    {tvShow.networks.map((network: Network) => (
-                      <div
-                        key={network.id}
-                        className="flex items-center space-x-2 bg-white/10 rounded-lg px-3 py-2 border border-white/20"
-                      >
-                        {network.logo_path && (
-                          <img
-                            src={`https://image.tmdb.org/t/p/w92${network.logo_path}`}
-                            alt={network.name}
-                            className="h-4 w-auto object-contain"
-                          />
-                        )}
-                        <span className="text-white text-sm">{network.name}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Desktop: Request Button - At bottom of metadata section */}
-              <div className="hidden lg:block pt-4 pb-2">
-                <Button
-                  variant="secondary"
-                  onClick={handleRequestSeason}
-                  disabled={isRequestLoading || tvRequestsLoading || availableEpisodes.length === 0}
-                  className="w-full flex items-center justify-center space-x-2"
-                >
-                  {isRequestLoading ? (
-                    <>
-                      <div className="animate-spin w-4 h-4 border-2 border-white border-t-transparent rounded-full" />
-                      <span>Requesting...</span>
-                    </>
-                  ) : availableEpisodes.length === 0 && requestedEpisodes.length > 0 ? (
-                    'All episodes requested'
-                  ) : availableEpisodes.length === 0 ? (
-                    'All episodes on Plex'
-                  ) : isReadyToRequest ? (
-                    `Request ${selectedEpisodes.length} Episode${selectedEpisodes.length !== 1 ? 's' : ''}`
-                  ) : (
-                    'Select All Episodes'
-                  )}
-                </Button>
-              </div>
-
-            </div>
+            {seasonInfo}
           </div>
+          )}
             </div>
 
             {/* Flex container for Cast and Episodes with responsive ordering */}
             <div className="flex flex-col">
+              {/* Desktop: the show's extras, with the season's links and networks under the shelf */}
+              {heroEnabled && tvShow && (
+                <div className={`order-3 ${heroEnabled ? HERO_CONTENT_WIDTH : 'max-w-7xl mx-auto w-full'} pl-4 sm:pl-6 lg:pl-8 bg-white/[0.02] backdrop-blur-2xl pt-8 pb-8`}>
+                  <ExtrasSection
+                    contentId={String(tvShow.id)}
+                    contentTitle={tvShow.name || ''}
+                    contentType="tv"
+                    clearLogo={tvShow.clearLogo}
+                    footer={
+                      <DetailLinks
+                        mediaType="tv"
+                        tmdbId={tvShow.id}
+                        imdbId={tvShow.imdb_id}
+                        title={tvShow.name || ''}
+                        seasonNumber={season.season_number}
+                        networks={tvShow.networks}
+                      />
+                    }
+                  />
+                </div>
+              )}
+
               {/* Cast Section - always below episodes */}
               {season?.cast && season.cast.length > 0 && (
-                <div className="order-2 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 bg-white/[0.02] backdrop-blur-2xl pt-8 pb-8 border-b border-white/5">
+                <div className={`order-2 ${heroEnabled ? HERO_CONTENT_WIDTH : 'max-w-7xl mx-auto w-full'} px-4 sm:px-6 lg:px-8 bg-white/[0.02] backdrop-blur-2xl pt-8 pb-8 border-b border-white/5`}>
                   <CastSection
                     cast={season.cast}
                   />
@@ -1499,8 +1652,10 @@ export const SeasonDetailsPage: React.FC = () => {
               )}
 
               {/* Episodes Section - always above cast */}
-              <div className="order-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 bg-white/[0.05] backdrop-blur-2xl border-b border-white/10 shadow-2xl rounded-b-3xl pt-0 pb-4">
+              <div className={`order-1 ${heroEnabled ? HERO_CONTENT_WIDTH : 'max-w-7xl mx-auto w-full'} px-4 sm:px-6 lg:px-8 bg-white/[0.05] backdrop-blur-2xl border-b border-white/10 shadow-2xl rounded-b-3xl pt-0 pb-4`}>
           <div className="space-y-6">
+            {heroEnabled && <div>{heroSeasonPicker}</div>}
+
             {/* Episodes Header */}
             <div className="flex items-center space-x-3 mb-6">
               <div className="flex items-center space-x-2">

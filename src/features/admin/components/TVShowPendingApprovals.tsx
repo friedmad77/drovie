@@ -7,11 +7,11 @@ import { useAuth } from '../../authentication/AuthContext';
 import { FadeInPoster } from '../../../shared/components/ui/FadeInPoster';
 import { useCachedTVShowEnrichment } from '../../../features/tv-shows/hooks/useCachedTVShowEnrichment';
 import { formatTmdbRatingAsPercentage, isValidTmdbRating } from '../../../shared/utils/ratingUtils';
-import { useSectionDetection } from '../../../shared/hooks/useSectionDetection';
 import { countGroupedEpisodes } from '../../../shared/utils/tvShowTransformers';
 import { useHorizontalScroll } from '../../../shared/hooks/useHorizontalScroll';
 import { TVShowRequest } from '../../../shared/types';
 import { extractYear } from '../../../shared/utils/dateUtils';
+import { REQUEST_STATUS_LABELS } from '../../../shared/utils/requestStatusLabels';
 
 interface TVShowPendingApprovalsProps {
   title?: string;
@@ -65,7 +65,7 @@ const TVShowRequestCard: React.FC<TVShowRequestCardProps> = ({ request, onTVShow
         <div className="absolute top-2 right-2 z-10">
           <div className="flex items-center space-x-1 px-2 py-0.5 rounded shadow-lg bg-yellow-900/50 border border-yellow-600 text-yellow-300">
             <Clock className="h-2.5 w-2.5" />
-            <span className="text-xs font-medium">Wanted</span>
+            <span className="text-xs font-medium">{REQUEST_STATUS_LABELS.wanted}</span>
           </div>
         </div>
 
@@ -123,8 +123,7 @@ export const TVShowPendingApprovals: React.FC<TVShowPendingApprovalsProps> = ({
   // Filter for pending (wanted) TV show requests
   const pendingRequests = requests.filter(request => request.status === 'wanted');
   
-  const { sectionRef } = useSectionDetection('pending-tv-approvals');
-  const { scrollContainerRef, scrollPosition, scrollbarWidth } = useHorizontalScroll(pendingRequests.length);
+  const { scrollContainerRef, scrollPosition, scrollbarWidth } = useHorizontalScroll(pendingRequests.length, { restoreKey: 'pending-tv-approvals' });
 
   const handleTVShowClick = (tvShow: TVShow) => {
     navigate(`/tv/${tvShow.id}`);
@@ -136,7 +135,7 @@ export const TVShowPendingApprovals: React.FC<TVShowPendingApprovalsProps> = ({
   }
 
   return (
-    <div ref={sectionRef} className="space-y-4">
+    <div className="space-y-4">
       {/* Header */}
       <div className="flex items-center justify-between mb-4 sm:mb-6">
         <div className="flex items-center space-x-2 sm:space-x-3">

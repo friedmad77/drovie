@@ -3,6 +3,7 @@ import { Clock, Download, Check, X } from '../../../shared/components/ui/icons';
 import { SignalStrength } from '../../../shared/components/ui/SignalStrength';
 import { ScreenerBadge } from '../../../shared/components/ui/ScreenerBadge';
 import { MovieRequest } from '../../../shared/utils/apiTypes';
+import { REQUEST_STATUS_LABELS } from '../../../shared/utils/requestStatusLabels';
 
 export interface StatusDisplayConfig {
   color: string;
@@ -50,42 +51,42 @@ export const MovieStatusDisplay: React.FC<MovieStatusDisplayProps> = ({
           return {
             color: 'bg-gray-800/70 border border-gray-500',
             icon: <Clock className="h-4 w-4 text-gray-300" />,
-            text: 'Awaiting approval',
+            text: REQUEST_STATUS_LABELS.pending,
             textColor: 'text-gray-200'
           };
         case 'wanted':
           return {
             color: 'bg-yellow-900/50 border border-yellow-600',
             icon: <Clock className="h-4 w-4 text-yellow-400" />,
-            text: 'Wanted',
+            text: REQUEST_STATUS_LABELS.wanted,
             textColor: 'text-yellow-300'
           };
         case 'acquiring':
           return {
             color: 'bg-blue-900/50 border border-blue-600',
             icon: <Download className="h-4 w-4 text-blue-400" />,
-            text: 'Downloading',
+            text: REQUEST_STATUS_LABELS.acquiring,
             textColor: 'text-blue-300'
           };
         case 'available':
           return {
             color: 'bg-green-900/50 border border-green-600',
             icon: <Check className="h-4 w-4 text-green-400" />,
-            text: 'Available',
+            text: REQUEST_STATUS_LABELS.available,
             textColor: 'text-green-300'
           };
         case 'downloaded':
           return {
             color: 'bg-blue-900/50 border border-blue-600',
             icon: <Check className="h-4 w-4 text-blue-400" />,
-            text: 'Downloaded',
+            text: REQUEST_STATUS_LABELS.downloaded,
             textColor: 'text-blue-300'
           };
         case 'rejected':
           return {
             color: 'bg-red-900/50 border border-red-600',
             icon: <X className="h-4 w-4 text-red-400" />,
-            text: 'Rejected',
+            text: REQUEST_STATUS_LABELS.rejected,
             textColor: 'text-red-300'
           };
       }
@@ -98,42 +99,42 @@ export const MovieStatusDisplay: React.FC<MovieStatusDisplayProps> = ({
           return {
             color: 'bg-gray-800/70 border border-gray-500',
             icon: <Clock className="h-4 w-4 text-gray-300" />,
-            text: 'Awaiting approval',
+            text: REQUEST_STATUS_LABELS.pending,
             textColor: 'text-gray-200'
           };
         case 'wanted':
           return {
             color: 'bg-yellow-900/50 border border-yellow-600',
             icon: <Clock className="h-4 w-4 text-yellow-400" />,
-            text: 'Wanted',
+            text: REQUEST_STATUS_LABELS.wanted,
             textColor: 'text-yellow-300'
           };
         case 'acquiring':
           return {
             color: 'bg-blue-900/50 border border-blue-600',
             icon: <Download className="h-4 w-4 text-blue-400" />,
-            text: 'Downloading',
+            text: REQUEST_STATUS_LABELS.acquiring,
             textColor: 'text-blue-300'
           };
         case 'available':
           return {
             color: 'bg-green-900/50 border border-green-600',
             icon: <Check className="h-4 w-4 text-green-400" />,
-            text: 'Available',
+            text: REQUEST_STATUS_LABELS.available,
             textColor: 'text-green-300'
           };
         case 'downloaded':
           return {
             color: 'bg-blue-900/50 border border-blue-600',
             icon: <Check className="h-4 w-4 text-blue-400" />,
-            text: 'Downloaded',
+            text: REQUEST_STATUS_LABELS.downloaded,
             textColor: 'text-blue-300'
           };
         case 'rejected':
           return {
             color: 'bg-red-900/50 border border-red-600',
             icon: <X className="h-4 w-4 text-red-400" />,
-            text: 'Rejected',
+            text: REQUEST_STATUS_LABELS.rejected,
             textColor: 'text-red-300'
           };
         default:

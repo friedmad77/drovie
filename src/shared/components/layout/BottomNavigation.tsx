@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { useViewportDetection } from '../../hooks/useViewportDetection';
 import { useSettings } from '../../contexts/SettingsContext';
 import { useSafeAreaInsets } from '../../hooks/useSafeAreaInsets';
-import { navItems, getActiveTab, filterNavItems } from '../../config/navigation';
+import { navItems, getActiveTab, filterNavItems, navItemTarget } from '../../config/navigation';
 import { useRequestsBadgeCount } from '../../hooks/useRequestsBadgeCount';
 import { useAuth } from '../../../features/authentication/AuthContext';
 import { useScrollDirection } from '../../hooks/useScrollDirection';
@@ -56,10 +56,11 @@ export const BottomNavigation: React.FC = React.memo(() => {
         {visibleNavItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
+          const target = navItemTarget(item, { isAdmin, requestsBadgeCount });
 
           const handleClick = (e: React.MouseEvent) => {
             // Only reload if we're on the exact same page as the nav item links to
-            if (location.pathname === item.path) {
+            if (location.pathname === target) {
               e.preventDefault();
               window.location.reload();
             }
@@ -68,7 +69,7 @@ export const BottomNavigation: React.FC = React.memo(() => {
           return (
             <Link
               key={item.id}
-              to={item.path}
+              to={target}
               onClick={handleClick}
               className={`flex flex-col items-center justify-center flex-1 h-full min-w-[64px] transition-colors duration-200 ${
                 isActive

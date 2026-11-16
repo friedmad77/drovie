@@ -20,6 +20,7 @@ import { GENRE_MAP } from '../../../constants/movieSearchConstants';
 import { itemTitle, itemYear } from './mapping';
 import { MEDIA_FILTER_LABELS, type MediaFilter, type SearchItem } from './types';
 import type { UnifiedSearch } from './useUnifiedSearch';
+import { REQUEST_STATUS_LABELS } from '../../../shared/utils/requestStatusLabels';
 
 export interface UnifiedSearchResultsProps {
   search: UnifiedSearch;
@@ -110,11 +111,11 @@ function useAvailabilityChip(item: SearchItem): ChipStyle {
   if (onPlex) return { label: 'On Plex', className: 'bg-green-700 text-white' };
   if (item.kind !== 'movie') return null;
   switch (getMovieRequestStatus(item.movie.id)) {
-    case 'pending': return { label: 'Awaiting approval', className: 'bg-gray-300 text-black' };
-    case 'wanted': return { label: 'Requested', className: 'bg-yellow-400 text-black' };
-    case 'acquiring': return { label: 'Downloading', className: 'bg-sky-400 text-black' };
+    case 'pending': return { label: REQUEST_STATUS_LABELS.pending, className: 'bg-gray-300 text-black' };
+    case 'wanted': return { label: REQUEST_STATUS_LABELS.wanted, className: 'bg-yellow-400 text-black' };
+    case 'acquiring': return { label: REQUEST_STATUS_LABELS.acquiring, className: 'bg-sky-400 text-black' };
     case 'available':
-    case 'downloaded': return { label: 'Downloaded', className: 'bg-sky-400 text-black' };
+    case 'downloaded': return { label: REQUEST_STATUS_LABELS.downloaded, className: 'bg-sky-400 text-black' };
     default: return null;
   }
 }

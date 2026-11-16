@@ -50,6 +50,15 @@ export default {
           '0%': { opacity: '0' },
           '100%': { opacity: '1' },
         },
+        // Detail hero title block, revealed in tiers like the iOS Discover hero
+        'hero-reveal': {
+          '0%': { opacity: '0', transform: 'translateY(18px)' },
+          '100%': { opacity: '1', transform: 'translateY(0)' },
+        },
+        'hero-fade': {
+          '0%': { opacity: '0' },
+          '100%': { opacity: '1' },
+        },
         'fadeInUp': {
           '0%': { opacity: '0', transform: 'translateY(20px)' },
           '100%': { opacity: '1', transform: 'translateY(0)' },
@@ -87,6 +96,8 @@ export default {
         'slide-up': 'slide-up 0.3s ease-out',
         'fade-in': 'fade-in 0.2s ease-out',
         'fadeInUp': 'fadeInUp 0.6s ease-out forwards',
+        'hero-reveal': 'hero-reveal 0.65s cubic-bezier(0.22, 1, 0.36, 1) both',
+        'hero-fade': 'hero-fade 0.6s ease-in both',
         'slideInRight': 'slideInRight 1s ease-out forwards',
         'slide-in-right': 'slide-in-right 0.3s ease-out forwards',
         'shimmer': 'shimmer 2s infinite',

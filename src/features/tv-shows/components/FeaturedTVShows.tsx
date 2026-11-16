@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback, useImperativeHandle, forwardRef } fro
 import { createPortal } from 'react-dom';
 import { TvGen } from '../../../shared/components/ui/icons';
 import { TVShow } from '../../../shared/types';
-import { useSectionDetection } from '../../../shared/hooks/useSectionDetection';
 import { RichTVShowListSection } from './RichTVShowListSection';
 import { PlexPlayerModal } from '../../streaming/components/PlexPlayerModal';
 import { usePlexAvailabilityEvents } from '../../../shared/hooks/usePlexAvailabilityEvents';
@@ -23,7 +22,6 @@ export const FeaturedTVShows = forwardRef<FeaturedTVShowsRef, FeaturedTVShowsPro
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [playerTVShow, setPlayerTVShow] = useState<TVShow | null>(null);
-  const { sectionRef } = useSectionDetection('featured-tv');
   const { getTrendingTVShows, getCachedTrendingTVShows, bustTrendingTVShowsCache } = useTVShowCache();
   const { navigateToTVShow } = useDetailsNavigation();
   const { subscribe } = useServerEvents();
@@ -112,7 +110,7 @@ export const FeaturedTVShows = forwardRef<FeaturedTVShowsRef, FeaturedTVShowsPro
         tvShows={tvShows || []}
         loading={loading}
         error={error}
-        sectionRef={sectionRef}
+        stickyHeader
         sectionId="featured-tv"
         navigationContext="featured"
         onTVShowClick={handleTVShowClick}

@@ -5,6 +5,7 @@ import { useRequests } from '../../../shared/contexts/RequestContext';
 import { useAuth } from '../../authentication/AuthContext';
 import { useUI } from '../../../shared/contexts/UIContext';
 import { api } from '../../../shared/utils/api';
+import { requestFailureMessage } from '../../../shared/utils/requestFailureMessage';
 
 export interface UseMovieActionsProps {
   movie: Movie | null;
@@ -162,7 +163,7 @@ export const useMovieActions = ({
       setError(err instanceof Error ? err.message : 'Failed to submit request. Please try again.');
       updateProcessingModal({
         steps: [
-          { id: 'create', label: 'Creating request...', status: 'error', errorMessage: 'Request failed' },
+          { id: 'create', label: 'Creating request...', status: 'error', errorMessage: requestFailureMessage(err) },
           { id: 'availability', label: 'Checking torrent availability...', status: 'pending' }
         ],
         isComplete: true

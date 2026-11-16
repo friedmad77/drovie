@@ -2,7 +2,8 @@ import { Router } from 'express';
 import { pool } from '../../../shared/database/db';
 import { MovieRequest } from '../../../shared/types/index';
 import { authenticateToken, requireAdmin, AuthenticatedRequest } from '../../../shared/middleware/auth';
-import { approveMovieRequest, autoPickNewRequests, getAcquisitionProvider, ManualDownloadUnavailableError, MovieApprovalError, movieRequestAdmission, releaseDeletedRequests } from '../../acquisition';
+import { assertRequestAllowedForCap, ContentRestrictedError } from '../../parental';
+import { approveMovieRequest, assertWithinRequestLimit, autoPickNewRequests, getAcquisitionProvider, ManualDownloadUnavailableError, MovieApprovalError, movieRequestAdmission, releaseDeletedRequests, RequestLimitError } from '../../acquisition';
 import { radarrQueueMonitor } from '../../acquisition/radarrQueueMonitor';
 import { plexMissingSql } from '../../external-services/services/plexMissing';
 import settingsService from '../../admin/services/settingsService';
@@ -231,6 +232,17 @@ router.post('/', authenticateToken, async (req: AuthenticatedRequest, res) => {
 
     if (existingRequest.rows.length > 0) {
       return res.status(409).json({ error: 'This movie has already been requested' });
+    }
+
+    // Kid accounts and the weekly request limit (PLX-291). Admins have neither.
+    try {
+      await assertRequestAllowedForCap(req.user!.id, { mediaType: 'movie', tmdbId: Number(movie.id) });
+      await assertWithinRequestLimit(req.user!.id, 'movie');
+    } catch (limitError) {
+      if (limitError instanceof RequestLimitError || limitError instanceof ContentRestrictedError) {
+        return res.status(limitError.httpStatus).json(limitError.toBody());
+      }
+      throw limitError;
     }
 
     // Extract year for various validations and database storage

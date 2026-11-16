@@ -4,7 +4,6 @@ import { MotionPlay } from '../../../shared/components/ui/icons';
 import { MovieListSection } from '../../../shared/components/ui/MovieListSection';
 import { PlexPlayerModal } from '../../streaming/components/PlexPlayerModal';
 import { Movie } from '../../../shared/types';
-import { useSectionDetection } from '../../../shared/hooks/useSectionDetection';
 import { useMovieCache, ContinueWatchingItem } from '../../../shared/contexts/MovieCacheContext';
 import { useAuth } from '../../authentication/AuthContext';
 import { apiClient } from '../../../shared/utils/apiClient';
@@ -50,7 +49,6 @@ export const ContinueWatching = forwardRef<ContinueWatchingRef, Props>(({ title 
   const [error, setError] = useState<string | null>(null);
   const [playerMovie, setPlayerMovie] = useState<Movie | null>(null);
   const [playerClearLogo, setPlayerClearLogo] = useState<string | undefined>();
-  const { sectionRef } = useSectionDetection('continue-watching');
   const { getContinueWatching, getCachedContinueWatching, bustContinueWatchingCache } = useMovieCache();
   const { user, isAuthenticated } = useAuth();
 
@@ -144,7 +142,7 @@ export const ContinueWatching = forwardRef<ContinueWatchingRef, Props>(({ title 
         movies={movies}
         loading={loading}
         error={error}
-        sectionRef={sectionRef}
+        stickyHeader
         navigationContext="continue-watching"
         emptyStateMessage={{
           primary: 'Nothing in progress.',

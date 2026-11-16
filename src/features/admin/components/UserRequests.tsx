@@ -13,7 +13,6 @@ import { useAuth } from '../../authentication/AuthContext';
 import { useUserRequests } from '../../user/hooks/useUserRequests';
 import { useDownloadingMovies } from '../../../features/movies/contexts/DownloadingMoviesContext';
 import { FadeInPoster } from '../../../shared/components/ui/FadeInPoster';
-import { useSectionDetection } from '../../../shared/hooks/useSectionDetection';
 import { useCachedEnrichment } from '../../../features/movies/hooks/useCachedEnrichment';
 import { useCachedTVShowEnrichment } from '../../../features/tv-shows/hooks/useCachedTVShowEnrichment';
 import { formatTmdbRatingAsPercentage, isValidTmdbRating } from '../../../shared/utils/ratingUtils';
@@ -35,6 +34,9 @@ import { getTransferStageCaption } from '../../../shared/utils/transferStageCapt
 import { useFollows } from '../../../shared/contexts/FollowsContext';
 import { TrackedShowCard } from './TrackedShowCard';
 import { scheduleUnfollowWithUndo } from '../../../shared/components/follows/UndoToastHelpers';
+import { REQUEST_STATUS_LABELS, requestStatusLabel } from '../../../shared/utils/requestStatusLabels';
+import { ShelfRowSkeleton } from '../../../shared/components/ui/ShelfSkeleton';
+import { EmptyState } from '../../../shared/components/ui/EmptyState';
 
 interface UserRequestsProps {
   title?: string;
@@ -166,24 +168,7 @@ const getStatusColor = (status: string) => {
   }
 };
 
-const getStatusText = (status: string) => {
-  switch (status) {
-    case 'wanted':
-      return 'Wanted';
-    case 'pending':
-      return 'Awaiting approval';  // Radarr mode: waits for an admin
-    case 'acquiring':
-      return 'Downloading';
-    case 'downloaded':
-      return 'Downloaded';
-    case 'available':
-      return 'On Plex';
-    case 'rejected':
-      return 'Rejected';
-    default:
-      return 'Unknown';
-  }
-};
+const getStatusText = (status: string) => requestStatusLabel(status);
 
 // Component to display each user request with enrichment
 interface UserRequestCardProps {
@@ -608,7 +593,7 @@ const EpisodeRequestCard: React.FC<EpisodeRequestCardProps> = ({
                     : getStatusIcon(actualStatus)}
                 <span className="ml-1">
                   {episodeIsAvailable || actualStatus === 'available'
-                    ? 'On Plex'
+                    ? REQUEST_STATUS_LABELS.available
                     : isDownloaded || isDownloading
                       ? transferBadgeText({ isDownloaded, isStalled, plexMissing })
                       : getStatusText(actualStatus)}
@@ -1108,9 +1093,9 @@ const ConsolidatedEpisodeCard: React.FC<ConsolidatedEpisodeCardProps> = ({
 export const UserRequests: React.FC<UserRequestsProps> = ({ title = 'Your Requests' }) => {
   const { deleteRequest, requests } = useRequests();
   const { removeEpisodeFromRequest, fetchTVShowRequests, requests: tvShowRequests } = useTVShowRequests();
-  const { episodeRequests, refetch: refetchEpisodeRequests } = useEpisodeRequests();
+  const { episodeRequests, hasLoaded: episodesLoaded, refetch: refetchEpisodeRequests } = useEpisodeRequests();
   const { user } = useAuth();
-  const { activeRequests, refetch: refetchUserRequests } = useUserRequests();
+  const { activeRequests, hasLoaded: moviesLoaded, refetch: refetchUserRequests } = useUserRequests();
   const { navigateToMovie, navigateToTVShow, navigateToSeason } = useDetailsNavigation();
   const [deletingRequests, setDeletingRequests] = useState<Set<string>>(new Set());
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
@@ -1125,6 +1110,7 @@ export const UserRequests: React.FC<UserRequestsProps> = ({ title = 'Your Reques
   const {
     trackedMovies,
     trackedShows,
+    isLoading: trackedLoading,
     unfollow,
     refetchTracked,
     optimisticRemoveMovie,
@@ -1329,8 +1315,7 @@ export const UserRequests: React.FC<UserRequestsProps> = ({ title = 'Your Reques
   // Calculate total request count (should match the sticky header count)
   // Use activeRequests for movies + userEpisodeRequests for episodes to match RequestPage calculation
   const totalRequests = activeRequests.length + userEpisodeRequests.length;
-  const { scrollPosition, scrollbarWidth, scrollContainerRef } = useHorizontalScroll(totalRequests);
-  const { sectionRef } = useSectionDetection('user-requests');
+  const { scrollPosition, scrollbarWidth, scrollContainerRef } = useHorizontalScroll(totalRequests, { restoreKey: 'user-requests' });
 
   const handleMovieClick = (movie: Movie) => {
     navigateToMovie({ movie, context: 'request' });
@@ -1530,11 +1515,29 @@ export const UserRequests: React.FC<UserRequestsProps> = ({ title = 'Your Reques
     return null;
   }
 
-  // Show empty state if no own requests AND no tracked items.
-  if (totalRequests === 0 && trackedMoviesToRender.length === 0 && trackedShowsToRender.length === 0) {
+  // Nothing to show yet and a source is still loading: hold the shelf's space with
+  // poster outlines rather than flashing the empty state first (PLX-322).
+  const nothingToShow = totalRequests === 0 && trackedMoviesToRender.length === 0 && trackedShowsToRender.length === 0;
+  if (nothingToShow && (moviesLoaded === false || episodesLoaded === false || trackedLoading)) {
     return (
-      <div ref={sectionRef} className="mb-8">
-        <div className="flex items-center space-x-2 sm:space-x-3 mb-4 sm:mb-6">
+      <div className="shelf-section" data-testid="user-requests-loading" aria-busy="true">
+        <div className="shelf-sticky-header flex items-center space-x-2 sm:space-x-3">
+          <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0 h-6 sm:h-8">
+            <PersonRaisedHand className="h-5 w-5 sm:h-6 sm:w-6 text-plex-orange flex-shrink-0" />
+            <h2 className="text-base sm:text-2xl font-bold text-white truncate">{title}</h2>
+          </div>
+          <div className="flex-1 h-px bg-gradient-to-r from-plex-orange/50 to-transparent"></div>
+        </div>
+        <ShelfRowSkeleton count={8} />
+      </div>
+    );
+  }
+
+  // Show empty state if no own requests AND no tracked items.
+  if (nothingToShow) {
+    return (
+      <div className="shelf-section">
+        <div className="shelf-sticky-header flex items-center space-x-2 sm:space-x-3">
           <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0">
             <List className="h-5 w-5 sm:h-6 sm:w-6 text-plex-orange flex-shrink-0" />
             <Link
@@ -1563,18 +1566,18 @@ export const UserRequests: React.FC<UserRequestsProps> = ({ title = 'Your Reques
           </div>
           <div className="flex-1 h-px bg-gradient-to-r from-plex-orange/50 to-transparent"></div>
         </div>
-        <div className="text-center py-8 text-gray-400">
-          <List className="h-12 w-12 mx-auto mb-4 text-gray-600" />
-          <p>You haven't made any requests yet.</p>
-          <p className="text-sm mt-2">Search for movies and TV shows above to make your first request!</p>
-        </div>
+        <EmptyState
+          icon={List}
+          message="You haven't requested anything yet. Find a movie or show and tap Request."
+          action={{ label: 'Browse Discover', to: '/discover' }}
+        />
       </div>
     );
   }
 
   return (
-    <div ref={sectionRef} className="mb-8">
-        <div className="flex items-center space-x-2 sm:space-x-3 mb-4 sm:mb-6">
+    <div className="shelf-section">
+        <div className="shelf-sticky-header flex items-center space-x-2 sm:space-x-3">
         <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0">
             <PersonRaisedHand className="h-5 w-5 sm:h-6 sm:w-6 text-plex-orange flex-shrink-0" />
             <Link

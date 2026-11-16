@@ -6,6 +6,7 @@ import { addReminder, isSkippableStep } from '../services/setupReminderService';
 import { detectBundledJackett } from '../services/bundledJackettService';
 import { storageSetupService } from '../services/storageSetupService';
 import { createServiceLogger } from '../../../utils/logger';
+import apnsService from '../../external-services/services/apnsService';
 
 const logger = createServiceLogger('SetupRoutes');
 const router = Router();
@@ -189,6 +190,31 @@ router.post('/email/test', ...ownerOnly, async (_req: AuthenticatedRequest, res:
     res.json(await setupService.testEmail());
   } catch (error) {
     sendError(res, error, 'Failed to test email');
+  }
+});
+
+/**
+ * iOS push through the Drovie push relay (PLX-240). `available` is false when
+ * the server has its own Apple key, in which case the wizard skips the step.
+ */
+router.get('/push-relay', ...ownerOnly, async (_req: AuthenticatedRequest, res: Response) => {
+  try {
+    res.json({ available: apnsService.isRelayAvailable(), enabled: apnsService.getMode() === 'relay' });
+  } catch (error) {
+    sendError(res, error, 'Failed to read the push relay setting');
+  }
+});
+
+router.post('/push-relay', ...ownerOnly, async (req: AuthenticatedRequest, res: Response) => {
+  const { enabled } = req.body ?? {};
+  if (typeof enabled !== 'boolean') {
+    return res.status(400).json({ error: 'enabled must be true or false' });
+  }
+  try {
+    await apnsService.setRelayEnabled(enabled);
+    res.json({ available: apnsService.isRelayAvailable(), enabled: apnsService.getMode() === 'relay' });
+  } catch (error) {
+    sendError(res, error, 'Failed to save the push relay setting');
   }
 });
 

@@ -6,6 +6,8 @@ import { setupRequest } from '../api';
 import { IntegrationsStep } from './IntegrationsStep';
 import { EmailStep } from './EmailStep';
 import { DownloadsStep } from './DownloadsStep';
+import { PushStep, type PushRelayStatus } from './PushStep';
+import { REMINDER_CONSEQUENCES } from '../../../shared/utils/setupPaths';
 
 interface ServerConnection {
   uri: string;
@@ -25,7 +27,7 @@ interface SetupState {
   appUrl: string | null;
 }
 
-type Step = 'plex' | 'tmdb' | 'appUrl' | 'email' | 'downloads' | 'integrations' | 'finish';
+type Step = 'plex' | 'tmdb' | 'appUrl' | 'email' | 'push' | 'downloads' | 'integrations' | 'finish';
 
 /** Optional steps the owner can skip. Each one skipped becomes a reminder dot in Settings. */
 type SkippableStep = 'appUrl' | 'email' | 'downloads' | 'integrations';
@@ -42,6 +44,7 @@ const STEPS: Array<{ id: Step; label: string }> = [
   { id: 'tmdb', label: 'TMDB' },
   { id: 'appUrl', label: 'Address' },
   { id: 'email', label: 'Email' },
+  { id: 'push', label: 'iPhone push' },
   { id: 'downloads', label: 'Downloads' },
   { id: 'integrations', label: 'Extras' },
   { id: 'finish', label: 'Finish' },
@@ -78,6 +81,9 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ ownerName, onComplete,
   const [extras, setExtras] = useState<string[]>([]);
   const [emailSummary, setEmailSummary] = useState<string | null>(null);
   const [downloadsSummary, setDownloadsSummary] = useState<string | null>(null);
+  /** Null until known; the push step only shows on a server without its own Apple key. */
+  const [pushRelay, setPushRelay] = useState<PushRelayStatus | null>(null);
+  const [pushSummary, setPushSummary] = useState<string | null>(null);
   const [skipped, setSkipped] = useState<SkippableStep[]>([]);
   const [appUrlValue, setAppUrlValue] = useState(`${window.location.origin}${BASE_PATH}`.replace(/\/+$/, ''));
 
@@ -109,10 +115,18 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ ownerName, onComplete,
       if (current.appUrl) setAppUrlValue(current.appUrl);
     });
     void loadServers();
+    // Not run(): a server that can't answer simply doesn't get the push step.
+    setupRequest<PushRelayStatus>('/push-relay')
+      .then(setPushRelay)
+      .catch(() => setPushRelay({ available: false, enabled: false }));
   }, [run, loadServers]);
 
+  const showPush = pushRelay?.available === true;
+  const steps = showPush ? STEPS : STEPS.filter(s => s.id !== 'push');
+  const afterEmail: Step = showPush ? 'push' : 'downloads';
+
   const selectedServer = servers?.find(s => s.machineIdentifier === serverId) ?? null;
-  const stepIndex = STEPS.findIndex(s => s.id === step);
+  const stepIndex = steps.findIndex(s => s.id === step);
   const go = (next: Step) => { setError(null); setStep(next); };
 
   const saveServer = () => run(async () => {
@@ -161,7 +175,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ ownerName, onComplete,
         </div>
 
         <ol className="flex gap-2 mb-6 text-xs" aria-label="Setup steps">
-          {STEPS.map((s, i) => (
+          {steps.map((s, i) => (
             <li
               key={s.id}
               aria-current={s.id === step ? 'step' : undefined}
@@ -288,14 +302,22 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ ownerName, onComplete,
             <EmailStep
               busy={busy}
               onBack={() => go('appUrl')}
-              onDone={summary => { setEmailSummary(summary); markDone('email'); go('downloads'); }}
-              onSkip={() => void skip('email', 'downloads')}
+              onDone={summary => { setEmailSummary(summary); markDone('email'); go(afterEmail); }}
+              onSkip={() => void skip('email', afterEmail)}
+            />
+          )}
+
+          {step === 'push' && (
+            <PushStep
+              initiallyEnabled={pushRelay?.enabled ?? false}
+              onBack={() => go('email')}
+              onDone={(summary, enabled) => { setPushSummary(summary); setPushRelay({ available: true, enabled }); go('downloads'); }}
             />
           )}
 
           {step === 'downloads' && (
             <DownloadsStep
-              onBack={() => go('email')}
+              onBack={() => go(afterEmail)}
               onDone={summary => { setDownloadsSummary(summary); markDone('downloads'); go('integrations'); }}
               onSkip={() => void skip('downloads', 'integrations')}
             />
@@ -317,14 +339,28 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ ownerName, onComplete,
                 <li>{state?.tmdbConfigured ? '✓' : '✗'} TMDB key</li>
                 {!skipped.includes('appUrl') && <li>✓ Address: {appUrlValue}</li>}
                 {emailSummary && <li>✓ Email: {emailSummary}</li>}
+                {pushSummary && <li>✓ {pushSummary}</li>}
                 {downloadsSummary && <li>✓ Downloads: {downloadsSummary}</li>}
                 {extras.length > 0 && <li>✓ Extras: {extras.join(', ')}</li>}
               </ul>
               {skipped.length > 0 && (
-                <p className="text-sm text-gray-300">
-                  Skipped for now: {skipped.map(item => SKIPPED_LABELS[item]).join(', ')}. An orange dot on
-                  Settings will remind you until {skipped.length > 1 ? 'they are' : 'it is'} set up.
-                </p>
+                <>
+                  <ul className="text-sm space-y-2" aria-label="Skipped for now">
+                    {skipped.map(item => (
+                      <li key={item} className="flex gap-2">
+                        <span aria-hidden="true" className="text-gray-500">○</span>
+                        <span>
+                          <span className="text-gray-300">{SKIPPED_LABELS[item]}: <span className="text-gray-400">Not set</span></span>
+                          <span className="block text-xs text-gray-400">{REMINDER_CONSEQUENCES[item]}</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="text-sm text-gray-300">
+                    Home and Settings will list {skipped.length > 1 ? 'these' : 'this'} until{' '}
+                    {skipped.length > 1 ? 'they are' : 'it is'} set up.
+                  </p>
+                </>
               )}
               <p className="text-sm text-gray-400">
                 Anyone you share your Plex server with can now sign in with Plex. Everything here can be

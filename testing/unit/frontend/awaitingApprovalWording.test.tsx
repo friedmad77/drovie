@@ -6,23 +6,23 @@ import type { MovieRequest } from '../../../src/shared/utils/apiTypes';
 
 // While movies go through Radarr, a new request is `pending` until an admin
 // approves it. Requesters must see that, not "Wanted" or the raw word.
-describe('pending requests read "Awaiting approval"', () => {
+describe('pending requests read "Waiting for approval"', () => {
   it('on the poster badge', () => {
     render(<MovieStatusBadge status="pending" />);
-    expect(screen.getByText('Awaiting approval')).toBeInTheDocument();
+    expect(screen.getByText('Waiting for approval')).toBeInTheDocument();
   });
 
   it('on the movie details status, for my request and for someone else\'s', () => {
     const request = { status: 'pending' } as unknown as MovieRequest;
     const { unmount } = render(<MovieStatusDisplay isAvailable={false} userRequest={request} isRequestedByAnyone />);
-    expect(screen.getByText('Awaiting approval')).toBeInTheDocument();
+    expect(screen.getByText('Waiting for approval')).toBeInTheDocument();
     unmount();
     render(<MovieStatusDisplay isAvailable={false} anyMovieRequest={request} isRequestedByAnyone />);
-    expect(screen.getByText('Awaiting approval')).toBeInTheDocument();
+    expect(screen.getByText('Waiting for approval')).toBeInTheDocument();
   });
 
-  it('leaves wanted as Wanted', () => {
+  it('shows wanted as Approved', () => {
     render(<MovieStatusBadge status="wanted" />);
-    expect(screen.getByText('Wanted')).toBeInTheDocument();
+    expect(screen.getByText('Approved')).toBeInTheDocument();
   });
 });

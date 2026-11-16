@@ -152,7 +152,7 @@ describe('MovieCard — the ring follows the final mile, not put.io', () => {
     h.downloadingMovies = [downloadingMovie({ stage: 'library_copy', localProgress: 63 })];
     render(<MovieCard movie={movie} />);
 
-    expect(screen.queryByText('Downloaded')).toBeNull();
+    expect(screen.queryByText('Adding to Plex')).toBeNull();
     expect(screen.getByText('Downloading')).toBeTruthy();
   });
 
@@ -173,7 +173,7 @@ describe('MovieCard — the ring follows the final mile, not put.io', () => {
     const { container } = render(<MovieCard movie={movie} />);
 
     expect(checkmark(container)).toBeTruthy();
-    expect(screen.getByText('Downloaded')).toBeTruthy();
+    expect(screen.getByText('Adding to Plex')).toBeTruthy();
   });
 
   it('DEPLOYABILITY: with no stage, put.io COMPLETED still completes the card', () => {
@@ -181,7 +181,7 @@ describe('MovieCard — the ring follows the final mile, not put.io', () => {
     const { container } = render(<MovieCard movie={movie} />);
 
     expect(checkmark(container)).toBeTruthy();
-    expect(screen.getByText('Downloaded')).toBeTruthy();
+    expect(screen.getByText('Adding to Plex')).toBeTruthy();
   });
 
   it('leaves the put.io stages rendering exactly as before', () => {

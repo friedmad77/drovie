@@ -18,7 +18,7 @@ cp environments/.env.example .env
 cp backend/.env.example backend/.env
 docker compose -f deployment/docker/docker-compose.local.yml up -d   # Postgres (+ optional Jackett)
 (cd backend && npm run dev)   # start the backend first: it owns port 3001
-npm run dev                   # then the frontend, at http://localhost:3000/plex/
+npm run dev                   # then the frontend, at http://localhost:3000/
 ```
 
 Database migrations run automatically when the backend starts.
@@ -40,6 +40,51 @@ Note that a bare `npx tsc --noEmit` at the repo root checks nothing; use `npm ru
 - Use [Conventional Commits](https://www.conventionalcommits.org/) for commit messages and PR titles, for example `fix(api): handle empty search results`.
 - New database changes go in a new numbered migration in `backend/src/shared/database/db/migrations/`. Never edit a migration that has already shipped, and write migrations to be safe to re-run (`IF NOT EXISTS`, `ON CONFLICT DO NOTHING`).
 - If you change an API route, a response shape or an SSE event, update [docs/API.md](docs/API.md). Native clients decode these responses and break silently on renamed fields.
+
+## Tech stack
+
+- Frontend: React 18, TypeScript, Vite, Tailwind CSS (`src/`)
+- Backend: Express, TypeScript, Node.js (`backend/`)
+- Data: PostgreSQL with SQL migrations; GraphQL for Plex API queries, with codegen
+- Infrastructure: Docker, nginx, GitHub Actions
+- Tests: Vitest (frontend), Jest (backend)
+
+The web app is served at `/` by default; set `VITE_BASE_PATH` at build time (and `BASE_PATH` at runtime) to serve it under a sub-path.
+
+## Common scripts
+
+- `npm run dev`: start the frontend (Vite)
+- `npm run dev:db`: start Postgres and Jackett in Docker
+- `npm run dev:backend`: start the backend API
+- `npm run build`: build the production bundle (and typecheck)
+- `npm run lint`: run ESLint
+- `npm test` / `cd backend && npm test`: frontend / backend tests
+- `npm run codegen`: generate TypeScript types from the GraphQL schema
+- `npm run setup:env`: configure API keys interactively
+- `npm run test:circular`: check for circular dependencies
+
+## Project structure
+
+```
+src/                # React frontend
+backend/            # Express API + migrations
+configs/            # Build, database and indexer configuration
+deployment/         # Docker, nginx, monitoring
+docs/               # Architecture, API and ops guides
+environments/       # Environment templates (.env.example)
+security/           # Security documentation
+testing/            # Test helpers and fixtures
+tools/              # Maintenance, CI and dev scripts
+```
+
+## Further reading
+
+- [Getting started](docs/development/getting-started.md) and [development guide](docs/development/DEVELOPMENT.md)
+- [Client API contract](docs/API.md)
+- [Deployment](deployment/README.md) and [self-hosting](docs/self-hosting/README.md)
+- [Testing](docs/testing/TESTING.md)
+- [Architecture](docs/architecture/)
+- [Security](security/README.md)
 
 ## License
 

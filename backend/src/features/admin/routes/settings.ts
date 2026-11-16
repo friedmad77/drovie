@@ -1238,14 +1238,14 @@ router.post('/resend/test', authenticateToken, requireAdmin, async (req: Authent
         result = await resendEmailProvider.sendMediaAvailableEmail(
           toEmail,
           sampleMovieProps.toName,
-          `[TEST] 🎬 "${sampleMovieProps.mediaTitle}" is now available on Plex!`,
+          `[TEST] 🎬 "${sampleMovieProps.mediaTitle}" is ready to watch on Plex`,
           { ...sampleMovieProps, plexUrl: moviePlexUrl }
         );
       } else if (templateKey === 'mediaAvailableTV') {
         result = await resendEmailProvider.sendMediaAvailableEmail(
           toEmail,
           sampleTVProps.toName,
-          `[TEST] 📺 "${sampleTVProps.mediaTitle}" is now available on Plex!`,
+          `[TEST] 📺 "${sampleTVProps.mediaTitle}" is ready to watch on Plex`,
           { ...sampleTVProps, plexUrl: tvPlexUrl }
         );
       } else if (templateKey === 'requestAck') {

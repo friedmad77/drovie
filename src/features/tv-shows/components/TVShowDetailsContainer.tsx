@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { hasInAppHistory, restoreScrollState } from '../../../shared/utils/navigationHistory';
 import { useNavigate } from 'react-router-dom';
 import { X, ArrowLeft } from '../../../shared/components/ui/icons';
 import { FadeInPoster } from '../../../shared/components/ui/FadeInPoster';
@@ -8,6 +9,7 @@ import { getShowAvailabilityStatus, isShowCurrentlyAiring, getAiringStatusStyles
 import { TVShow } from '../../../shared/types';
 import { useViewportDetection } from '../../../shared/hooks/useViewportDetection';
 import { useSidebarLayout } from '../../../shared/hooks/useSidebarLayout';
+import { DetailHero, HeroButton } from '../../../shared/components/detail-hero';
 
 interface TVShowDetailsContainerProps {
   children: React.ReactNode;
@@ -33,6 +35,10 @@ interface TVShowDetailsContainerProps {
   isInDrawer?: boolean;
   /** Origin path for close button navigation (where user entered the details chain) */
   origin?: string;
+  /** Hold the hero trailer, e.g. while the trailer modal is open. */
+  heroPaused?: boolean;
+  /** Credit lines for the hero's right side (creators, starring). */
+  heroAside?: React.ReactNode;
 }
 
 // Utility functions
@@ -72,6 +78,8 @@ export const TVShowDetailsContainer: React.FC<TVShowDetailsContainerProps> = ({
   fromSeason,
   onScrollableContainerRef,
   isInDrawer = false,
+  heroPaused = false,
+  heroAside,
   origin
   // Note: backgroundSquareRef is passed to TVShowDetail directly from page, not through container
 }) => {
@@ -84,6 +92,9 @@ export const TVShowDetailsContainer: React.FC<TVShowDetailsContainerProps> = ({
   const { isMobile, isTablet } = useViewportDetection();
   const { fixedWithRightStyle, isDesktop } = useSidebarLayout();
   const isSmallOrMedium = isMobile || isTablet;
+  // Desktop pages get the full-width hero header; phones keep the square-image hero
+  // and the drawer is too narrow for one.
+  const heroEnabled = !isInDrawer && !isSmallOrMedium;
 
   // Ref for scrollable content container (mobile/tablet with backgroundSquare)
   const scrollableContentRef = useRef<HTMLDivElement>(null);
@@ -304,6 +315,64 @@ export const TVShowDetailsContainer: React.FC<TVShowDetailsContainerProps> = ({
 
   const details = tvShow;
 
+  // The hero is full-bleed, so it asks TMDB for the original rather than w1280.
+  const heroBackdropUrl = details.backdrop_path
+    ? (details.backdrop_path.startsWith('http')
+        ? details.backdrop_path
+        : `https://image.tmdb.org/t/p/original${details.backdrop_path}`)
+    : null;
+
+  // Hero layout (desktop): the TVShowDetail block moves into the hero and the poster goes away.
+  const isShowDetail = (node: React.ReactNode): boolean => {
+    if (!React.isValidElement(node)) return false;
+    const type = node.type as { displayName?: string; name?: string };
+    return type?.displayName === 'TVShowDetail' || type?.name === 'TVShowDetail';
+  };
+  const holdsShowDetail = (node: React.ReactNode): boolean =>
+    isShowDetail(node) ||
+    (React.isValidElement(node) &&
+      node.type === 'div' &&
+      React.Children.toArray((node.props as { children?: React.ReactNode }).children).some(isShowDetail));
+  const heroDetails = heroEnabled ? React.Children.toArray(children).find(holdsShowDetail) ?? null : null;
+
+  const heroBadges = (
+    <>
+      <PlexAvailabilityBadge
+        availability={getShowAvailabilityStatus(details)}
+        isAvailableOnPlex={!!details.isAvailableOnPlex}
+        isManualOverride={!!details.isManualOverride}
+      />
+      {isShowCurrentlyAiring(details) && (
+        <span className={`rounded ${getAiringStatusStyles()}`}>Airing</span>
+      )}
+      {details.status && (
+        <span className={`rounded ${
+          details.status === 'Ended'
+            ? 'bg-red-900 text-red-200'
+            : details.status === 'Returning Series'
+            ? 'bg-cyan-900 text-cyan-200'
+            : 'bg-gray-700 text-gray-200'
+        }`}>
+          {details.status === 'Returning Series' ? 'Returning' : details.status}
+        </span>
+      )}
+    </>
+  );
+
+  const heroMetadata: React.ReactNode[] = [];
+  {
+    heroMetadata.push(<span key="type">TV Show</span>);
+    const genreNames = (details.genres || []).slice(0, 3).map((g: { name: string }) => g.name);
+    if (genreNames.length) heroMetadata.push(<span key="genres">{genreNames.join(', ')}</span>);
+    if (details.content_rating) {
+      heroMetadata.push(
+        <span key="rating" className="rounded border border-white/40 px-1.5 py-px text-[11px] font-bold leading-tight text-white/90">
+          {details.content_rating}
+        </span>
+      );
+    }
+  }
+
   const handleCloseButton = () => {
     // Clear all search-related state so homepage shows clean
     sessionStorage.removeItem('movie-search-state');
@@ -316,15 +385,28 @@ export const TVShowDetailsContainer: React.FC<TVShowDetailsContainerProps> = ({
     if (onNavigate) {
       onNavigate(destination);
     } else {
-      navigate(destination);
+      navigate(destination, { state: restoreScrollState });
     }
   };
 
 
+  // Desktop hero: one round back button in its top left. It goes back through
+  // history (so Home and Discover come back where they were scrolled), or to
+  // where the details chain started when this page was opened directly.
+  const handleHeroBack = () => {
+    if (hasInAppHistory()) handleGoBack();
+    else handleCloseButton();
+  };
+  const heroNavButtons = (
+    <HeroButton label="Go back" onClick={handleHeroBack}>
+      <ArrowLeft className="h-5 w-5" />
+    </HeroButton>
+  );
+
   return (
     <>
-      {/* Fixed Backdrop Background - Outside main container - Skip in drawer mode */}
-      {!isInDrawer && (
+      {/* Fixed Backdrop Background - Outside main container - Skip in drawer mode and where the hero replaces it */}
+      {!isInDrawer && !heroEnabled && (
       <div
         className="fixed top-[var(--app-header-offset)] h-96 sm:h-[32rem] md:h-[36rem] lg:h-[40rem] z-0 overflow-hidden pointer-events-none"
         style={isDesktop ? fixedWithRightStyle : { left: 0, right: 0 }}
@@ -384,11 +466,12 @@ export const TVShowDetailsContainer: React.FC<TVShowDetailsContainerProps> = ({
 
       {/* Breadcrumb Navigation - Separate fixed container with parallax */}
 
-      {/* Sticky Banner - Outside stacking context - Hidden on mobile/tablet - Skip in drawer mode */}
-      {!isInDrawer && details && (
+      {/* Sticky Banner - Outside stacking context - Hidden on mobile/tablet - Skip in drawer mode.
+          The desktop hero brings its own sticky header. */}
+      {!isInDrawer && !heroEnabled && details && (
         <div
           className={`fixed top-[var(--app-header-offset)] z-[100] bg-white/5 backdrop-blur-xl border-b border-white/10 shadow-lg transition-all duration-300 hidden lg:block ${
-            showStickyBanner ? 'translate-y-0 opacity-100' : '-translate-y-full opacity-0'
+            showStickyBanner ? 'opacity-100' : 'pointer-events-none opacity-0'
           }`}
           style={fixedWithRightStyle}
         >
@@ -472,7 +555,7 @@ export const TVShowDetailsContainer: React.FC<TVShowDetailsContainerProps> = ({
                 {!isAtDetailsRoot && (
                   <button
                     onClick={handleGoBack}
-                    className="flex items-center justify-center w-8 h-8 bg-black/60 backdrop-blur-md rounded-lg border border-white/20 shadow-lg text-white hover:text-plex-orange hover:bg-black/80 transition-all duration-200"
+                    className="flex items-center justify-center w-8 h-8 rounded-full border border-white/20 bg-black/40 backdrop-blur-md shadow-lg text-white hover:border-plex-orange/60 hover:text-plex-orange transition-colors duration-200"
                     title="Go back"
                   >
                     <ArrowLeft className="w-4 h-4" />
@@ -482,7 +565,7 @@ export const TVShowDetailsContainer: React.FC<TVShowDetailsContainerProps> = ({
                 {/* Close Button */}
                 <button
                   onClick={handleCloseButton}
-                  className="flex items-center justify-center w-8 h-8 bg-black/60 backdrop-blur-md rounded-lg border border-white/20 shadow-lg text-white hover:text-plex-orange hover:bg-black/80 transition-all duration-200"
+                  className="flex items-center justify-center w-8 h-8 rounded-full border border-white/20 bg-black/40 backdrop-blur-md shadow-lg text-white hover:border-plex-orange/60 hover:text-plex-orange transition-colors duration-200"
                   title="Close"
                 >
                   <X className="w-4 h-4" />
@@ -495,8 +578,27 @@ export const TVShowDetailsContainer: React.FC<TVShowDetailsContainerProps> = ({
 
       <div ref={elementRef} className="relative z-10">
         {/* Header spacer - maintains the original layout - hidden on mobile/tablet when backgroundSquare is shown - Skip in drawer mode */}
-        {!isInDrawer && (
+        {!isInDrawer && !heroEnabled && (
           <div className={`relative h-32 sm:h-40 z-20 ${effectiveBackgroundSquare ? 'hidden lg:block' : ''}`}></div>
+        )}
+
+        {/* Desktop hero header: backdrop → muted trailer, with the logo and facts over it */}
+        {heroEnabled && (
+          <DetailHero
+            title={details.name}
+            backdropUrl={heroBackdropUrl}
+            clearLogo={details.clearLogo}
+            metadata={heroMetadata}
+            badges={heroBadges}
+            overview={details.overview}
+            trailer={details.id ? { contentType: 'tv', tmdbId: details.id } : null}
+            paused={heroPaused}
+            detailsRef={posterRef}
+            topActions={heroNavButtons}
+            aside={heroAside}
+          >
+            {heroDetails}
+          </DetailHero>
         )}
 
         {/* Mobile Title Banner - OUTSIDE transformed container for backdrop-filter to work - Skip in drawer mode */}
@@ -578,23 +680,23 @@ export const TVShowDetailsContainer: React.FC<TVShowDetailsContainerProps> = ({
         {/* In drawer mode: No fixed positioning, no backdrop blur (drawer provides separation) */}
         <div
           ref={containerRef}
-          className={`${isInDrawer ? '' : 'max-w-7xl mx-auto'} relative z-20 ${
+          className={`${isInDrawer ? '' : heroEnabled ? 'mx-auto w-[calc(100%-3rem)] max-w-[1680px] xl:w-[calc(100%-4rem)]' : 'max-w-7xl mx-auto'} relative z-20 ${
             isInDrawer
               ? 'pt-0 pb-8'  // Drawer mode: minimal styling, drawer provides container
               : effectiveBackgroundSquare
-                ? 'bg-white/[0.05] backdrop-blur-2xl rounded-t-3xl border-t border-white/10 shadow-2xl fixed inset-0 top-24 h-screen overflow-hidden lg:relative lg:inset-auto lg:h-auto lg:overflow-visible lg:px-4 lg:px-6 xl:px-8 lg:pt-8 lg:pb-8 lg:mt-8'
-                : 'bg-white/[0.05] backdrop-blur-2xl rounded-t-3xl border-t border-white/10 shadow-2xl px-4 sm:px-6 lg:px-8 pt-8 pb-8 mt-8'
+                ? `bg-white/[0.05] backdrop-blur-2xl rounded-t-3xl border-t border-white/10 shadow-2xl fixed inset-0 top-24 h-screen overflow-hidden lg:relative lg:inset-auto lg:h-auto lg:overflow-visible lg:px-4 lg:px-6 xl:px-8 lg:pb-8 ${heroEnabled ? 'lg:-mt-12 lg:pt-2' : 'lg:mt-8 lg:pt-8'}`
+                : `bg-white/[0.05] backdrop-blur-2xl rounded-t-3xl border-t border-white/10 shadow-2xl px-4 sm:px-6 lg:px-8 pb-8 ${heroEnabled ? '-mt-12 pt-2' : 'mt-8 pt-8'}`
           } ${!isInDrawer && isDragging ? 'select-none' : ''}`}
           style={isInDrawer ? undefined : getDragTransform()}
         >
           {/* Navigation Buttons - Hidden on mobile/tablet when backgroundSquare is shown - Skip in drawer mode */}
           {!isInDrawer && (
-          <div className={`absolute top-4 right-4 flex items-center space-x-2 z-30 ${effectiveBackgroundSquare ? 'hidden lg:flex' : ''}`}>
+          <div className={`absolute top-4 right-4 flex items-center space-x-2 z-30 ${effectiveBackgroundSquare ? 'hidden lg:flex' : ''} ${heroEnabled ? '!hidden' : ''}`}>
             {/* Back Arrow Button - Only show at deeper levels */}
             {!isAtDetailsRoot && (
               <button
                 onClick={handleGoBack}
-                className="flex items-center justify-center w-8 h-8 bg-black/60 backdrop-blur-md rounded-lg border border-white/20 shadow-lg text-white hover:text-plex-orange hover:bg-black/80 transition-all duration-200"
+                className="flex items-center justify-center w-8 h-8 rounded-full border border-white/20 bg-black/40 backdrop-blur-md shadow-lg text-white hover:border-plex-orange/60 hover:text-plex-orange transition-colors duration-200"
                 title="Go back"
               >
                 <ArrowLeft className="w-4 h-4" />
@@ -604,7 +706,7 @@ export const TVShowDetailsContainer: React.FC<TVShowDetailsContainerProps> = ({
             {/* Close Button */}
             <button
               onClick={handleCloseButton}
-              className="flex items-center justify-center w-8 h-8 bg-black/60 backdrop-blur-md rounded-lg border border-white/20 shadow-lg text-white hover:text-plex-orange hover:bg-black/80 transition-all duration-200"
+              className="flex items-center justify-center w-8 h-8 rounded-full border border-white/20 bg-black/40 backdrop-blur-md shadow-lg text-white hover:border-plex-orange/60 hover:text-plex-orange transition-colors duration-200"
               title="Close"
             >
               <X className="w-4 h-4" />
@@ -615,7 +717,12 @@ export const TVShowDetailsContainer: React.FC<TVShowDetailsContainerProps> = ({
           {/* Content wrapper - mobile/tablet when backgroundSquare is shown AND not in drawer */}
           {/* In drawer mode, the drawer provides the scroll container, so we use simpler layout */}
           {/* On lg+ screens, always use the flex container layout with poster */}
-          {isSmallOrMedium && effectiveBackgroundSquare && !isInDrawer ? (
+          {heroEnabled ? (
+            // Seasons, cast, related…; the show's details are in the hero.
+            <div>
+              {React.Children.map(children, (child) => (holdsShowDetail(child) ? null : child))}
+            </div>
+          ) : isSmallOrMedium && effectiveBackgroundSquare && !isInDrawer ? (
             <div ref={scrollableContentRef} className="h-full overflow-y-auto overscroll-y-contain rounded-t-3xl">
               <div className="flex flex-col px-4 sm:px-6 pb-32">
                 {/* Render all children with TVShowDetail getting special props */}

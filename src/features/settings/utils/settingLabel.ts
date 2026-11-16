@@ -17,6 +17,8 @@ const LABEL_OVERRIDES: Record<string, string> = {
   server_name: 'Server name',
   email_app_url: 'Public address',
   auto_archive_after_hours: 'Archive available requests after (hours)',
+  request_limit_movies_weekly: 'Movie requests per person, per week',
+  request_limit_tv_weekly: 'TV seasons per person, per week',
   // Plex
   plex_server_url: 'Server address',
   plex_token: 'Plex token',

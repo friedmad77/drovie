@@ -37,6 +37,8 @@ export const useEpisodeRequests = () => {
   const [episodeRequests, setEpisodeRequests] = useState<EpisodeRequest[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // False until the first fetch settles (PLX-322).
+  const [hasLoaded, setHasLoaded] = useState(false);
 
   const fetchEpisodeRequests = useCallback(async () => {
     try {
@@ -92,6 +94,7 @@ export const useEpisodeRequests = () => {
       // Don't clear existing requests on error to avoid flickering
     } finally {
       setLoading(false);
+      setHasLoaded(true);
     }
   }, []);
 
@@ -162,6 +165,7 @@ export const useEpisodeRequests = () => {
   return {
     episodeRequests,
     loading,
+    hasLoaded,
     error,
     refetch: fetchEpisodeRequests
   };

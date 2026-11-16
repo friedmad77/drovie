@@ -23,6 +23,18 @@ interface PushStats {
 
 export interface ApnsStatus {
   ready: boolean;
+  /** Older servers omit it; treat a missing mode as direct. */
+  mode?: 'direct' | 'relay' | 'off';
+  /** No Apple key on this server, so iOS push needs the Drovie push relay (opt-in). */
+  relayAvailable?: boolean;
+  relay?: {
+    url: string;
+    registered: boolean;
+    disabled: boolean;
+    usedToday: number | null;
+    dailyCap: number | null;
+    encryptedDevices: number;
+  };
   bundleId: string | null;
   sandbox: boolean;
   production: boolean;
@@ -73,6 +85,8 @@ export function PushNotificationSettings({ settings, onSettingChange }: PushNoti
   const [apns, setApns] = useState<ApnsStatus | null>(null);
   const [iconFailed, setIconFailed] = useState<string | null>(null);
   const [testState, setTestState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
+  const [relaySaving, setRelaySaving] = useState(false);
+  const [relayError, setRelayError] = useState<string | null>(null);
   const pushOn = settings.push_notifications_enabled === 'true';
 
   useEffect(() => {
@@ -117,6 +131,20 @@ export function PushNotificationSettings({ settings, onSettingChange }: PushNoti
       setTestState('sent');
     } catch {
       setTestState('failed');
+    }
+  };
+
+  // Saved straight away, like the setup wizard: it changes what the server
+  // does now, not a value waiting for the page's Save button.
+  const handleRelayToggle = async (enabled: boolean) => {
+    setRelaySaving(true);
+    setRelayError(null);
+    try {
+      setApns(await apiClient.put<ApnsStatus>('/api/push/apns/relay', { enabled }));
+    } catch {
+      setRelayError('Could not change the push relay setting. Try again.');
+    } finally {
+      setRelaySaving(false);
     }
   };
 
@@ -185,7 +213,58 @@ export function PushNotificationSettings({ settings, onSettingChange }: PushNoti
                     </li>
                     {apns.bundleId && <li>App ID: <code className="text-gray-300">{apns.bundleId}</code></li>}
                   </ul>
-                  {apns.missing.length > 0 && (
+                  {apns.mode === 'relay' && apns.relay && (
+                    <div className="mt-3 space-y-1 text-xs text-gray-400">
+                      <p>
+                        iOS pushes go through the Drovie push relay at{' '}
+                        <code className="text-gray-300">{apns.relay.url.replace(/^https?:\/\//, '')}</code>, because
+                        this server has no Apple key of its own. The relay only sees &ldquo;You have a new
+                        notification&rdquo;. Titles and posters are encrypted so only each phone can read them.
+                      </p>
+                      <p>
+                        {apns.relay.encryptedDevices} of {apns.devices.total} devices get full notifications. Older
+                        app versions show the generic text until they update.
+                      </p>
+                      {apns.relay.dailyCap !== null && apns.relay.usedToday !== null && (
+                        <p>
+                          {apns.relay.usedToday} of {apns.relay.dailyCap} pushes used today.
+                        </p>
+                      )}
+                      {apns.relay.disabled && (
+                        <p className="text-amber-300">
+                          The relay has switched this server off, so iOS pushes are not being sent. That
+                          only happens to a server that sent far more pushes than normal.
+                        </p>
+                      )}
+                      {!apns.relay.registered && !apns.relay.disabled && (
+                        <p className="text-gray-400">
+                          Not registered with the relay yet. This server registers the first time it sends a push
+                          to an iPhone; the in-app inbox works either way.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                  {apns.relayAvailable && (
+                    <div className="mt-4 border-t border-plex-gray-light pt-3 space-y-2">
+                      <Toggle
+                        enabled={apns.mode === 'relay'}
+                        onChange={(enabled) => void handleRelayToggle(enabled)}
+                        label="Send iPhone pushes through the Drovie push relay"
+                        disabled={relaySaving}
+                      />
+                      {apns.mode !== 'relay' && (
+                        <p className="text-xs text-gray-400">
+                          Apple only delivers to the Drovie app from a server with Drovie's Apple key. This server
+                          doesn't have one, so iPhone pushes are off unless you send them through the relay at{' '}
+                          <code className="text-gray-300">push.drovie.app</code>. The relay only sees a generic
+                          &ldquo;You have a new notification&rdquo; and keeps an anonymous install ID and a daily
+                          count. Nothing is sent until there is a push for an iPhone.
+                        </p>
+                      )}
+                      {relayError && <p className="text-xs text-red-400" role="alert">{relayError}</p>}
+                    </div>
+                  )}
+                  {!apns.relayAvailable && apns.missing.length > 0 && (
                     <p className="mt-3 text-xs text-gray-400">
                       iOS push uses an Apple key that is set on the server, not here. Add{' '}
                       {apns.missing.map((name, i) => (

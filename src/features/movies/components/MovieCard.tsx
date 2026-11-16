@@ -22,6 +22,8 @@ import { formatTmdbRatingAsPercentage, isValidTmdbRating } from '../../../shared
 import { getTransferStageCaption } from '../../../shared/utils/transferStageCaptions';
 import { deriveCardProgress } from '../../../shared/utils/transferCardProgress';
 import { apiClient } from '../../../shared/utils/apiClient';
+import { REQUEST_STATUS_LABELS } from '../../../shared/utils/requestStatusLabels';
+import { requestFailureMessage } from '../../../shared/utils/requestFailureMessage';
 
 interface MovieCardProps {
   movie: Movie;
@@ -216,7 +218,7 @@ export const MovieCard: React.FC<MovieCardProps> = ({
         steps: currentSteps.map(s => ({
           ...s,
           status: s.status === 'processing' ? 'error' as const : s.status,
-          errorMessage: s.status === 'processing' ? 'Request failed' : undefined
+          errorMessage: s.status === 'processing' ? requestFailureMessage(error) : undefined
         })),
         isComplete: true
       });
@@ -408,9 +410,9 @@ export const MovieCard: React.FC<MovieCardProps> = ({
                     {displayStatus === 'acquiring' && <Download className="h-2.5 w-2.5" />}
                     {displayStatus === 'rejected' && <X className="h-2.5 w-2.5" />}
                     <span className="text-xs font-medium">
-                      {displayStatus === 'downloaded' ? 'Downloaded' :
-                       displayStatus === 'acquiring' ? 'Downloading' :
-                       displayStatus === 'rejected' ? 'Rejected' :
+                      {displayStatus === 'downloaded' ? REQUEST_STATUS_LABELS.downloaded :
+                       displayStatus === 'acquiring' ? REQUEST_STATUS_LABELS.acquiring :
+                       displayStatus === 'rejected' ? REQUEST_STATUS_LABELS.rejected :
                        displayStatus}
                     </span>
                   </div>

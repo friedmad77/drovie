@@ -205,6 +205,10 @@ The project uses reusable utility classes defined in `src/index.css` to maintain
 **Grid Utilities:**
 - `.responsive-media-grid` - Responsive grid layout for media cards (2-6 columns based on breakpoint)
 
+**Sticky shelf headers (Home/Discover, PLX-330):**
+- A shelf's header is plain CSS `position: sticky` inside its own shelf: root gets `.shelf-section`, the header row `.shelf-sticky-header` as its **direct child**, and the page wraps shelves in `.shelf-stack` (not `space-y-*`). The list sections do this for you with `stickyHeader`; `useStuckShelfHeaders()` on the page only toggles the pinned backdrop.
+- For the next header to push the previous one out, shelves must touch: never give the sticky header a `mb-*` or the shelf a margin/padding-bottom. A sticky element's margin box is held inside its parent's content box, so either opens a gap where the push should be. Spacing is the `::after` spacer and the header's next sibling's margin-top.
+
 ### Tailwind Configuration
 - **Colors**: Extended Plex theme colors including `orange-light` and `orange-hover` variants
 - **Z-Index**: Standardized z-index scale (`z-card-badge`, `z-card-overlay`, `z-card-indicator`, `z-header`, `z-dropdown`)

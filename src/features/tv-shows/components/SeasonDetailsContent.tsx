@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { restoreScrollState } from '../../../shared/utils/navigationHistory';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { Button } from '../../../shared/components/ui/Button';
 import { ArrowLeft, TMDBIcon, Home, Clock, X, Building2, ChevronDown } from '../../../shared/components/ui/icons';
@@ -26,6 +27,8 @@ import { NextEpisodeButton } from '../components/NextEpisodeButton';
 import { PlexPlayerModal } from '../../streaming/components/PlexPlayerModal';
 import { Bookmark, BookmarkFilled } from '../../../shared/components/ui/icons';
 import { useWatchlist } from '../../../shared/contexts/WatchlistContext';
+import { REQUEST_STATUS_LABELS } from '../../../shared/utils/requestStatusLabels';
+import { requestFailureMessage } from '../../../shared/utils/requestFailureMessage';
 
 export interface SeasonDetailsContentProps {
   /** TV Show ID */
@@ -427,7 +430,7 @@ export const SeasonDetailsContent: React.FC<SeasonDetailsContentProps> = ({
     if (isInDrawer) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !document.fullscreenElement) {
         handleGoBack();
       }
     };
@@ -571,7 +574,7 @@ export const SeasonDetailsContent: React.FC<SeasonDetailsContentProps> = ({
       console.error('Error requesting episodes:', err);
       updateProcessingModal({
         steps: [
-          { id: 'create', label: 'Creating episode requests...', status: 'error', errorMessage: 'Request failed' },
+          { id: 'create', label: 'Creating episode requests...', status: 'error', errorMessage: requestFailureMessage(err) },
           { id: 'availability', label: 'Checking torrent availability...', status: 'pending' }
         ],
         isComplete: true
@@ -593,7 +596,7 @@ export const SeasonDetailsContent: React.FC<SeasonDetailsContentProps> = ({
     if (isInDrawer && onBack) {
       onBack();
     } else {
-      navigate(originFromState || '/');
+      navigate(originFromState || '/', { state: restoreScrollState });
     }
   }, [navigate, isInDrawer, onBack, originFromState]);
 
@@ -734,7 +737,7 @@ export const SeasonDetailsContent: React.FC<SeasonDetailsContentProps> = ({
       {!isInDrawer && season && (
         <div
           className={`fixed top-[var(--app-header-offset)] z-[100] bg-white/5 backdrop-blur-xl border-b border-white/10 shadow-lg transition-all duration-300 hidden lg:block ${
-            showStickyBanner ? 'translate-y-0 opacity-100' : '-translate-y-full opacity-0'
+            showStickyBanner ? 'opacity-100' : 'pointer-events-none opacity-0'
           }`}
           style={fixedWithRightStyle}
         >
@@ -780,7 +783,7 @@ export const SeasonDetailsContent: React.FC<SeasonDetailsContentProps> = ({
                     {hasRequestedEpisodes && (
                       <div className="flex items-center space-x-1 px-2 py-1 rounded shadow-lg bg-yellow-900/50 border border-yellow-600 text-yellow-300 text-xs font-medium whitespace-nowrap">
                         <Clock className="h-2.5 w-2.5" />
-                        <span>Wanted</span>
+                        <span>{REQUEST_STATUS_LABELS.wanted}</span>
                       </div>
                     )}
                   </div>
@@ -819,7 +822,7 @@ export const SeasonDetailsContent: React.FC<SeasonDetailsContentProps> = ({
                 {!isAtDetailsRoot && (
                   <button
                     onClick={handleGoBack}
-                    className="flex items-center justify-center w-8 h-8 bg-black/60 backdrop-blur-md rounded-lg border border-white/20 shadow-lg text-white hover:text-plex-orange hover:bg-black/80 transition-all duration-200"
+                    className="flex items-center justify-center w-8 h-8 rounded-full border border-white/20 bg-black/40 backdrop-blur-md shadow-lg text-white hover:border-plex-orange/60 hover:text-plex-orange transition-colors duration-200"
                     title="Go back"
                   >
                     <ArrowLeft className="w-4 h-4" />
@@ -828,7 +831,7 @@ export const SeasonDetailsContent: React.FC<SeasonDetailsContentProps> = ({
 
                 <button
                   onClick={handleCloseButton}
-                  className="flex items-center justify-center w-8 h-8 bg-black/60 backdrop-blur-md rounded-lg border border-white/20 shadow-lg text-white hover:text-plex-orange hover:bg-black/80 transition-all duration-200"
+                  className="flex items-center justify-center w-8 h-8 rounded-full border border-white/20 bg-black/40 backdrop-blur-md shadow-lg text-white hover:border-plex-orange/60 hover:text-plex-orange transition-colors duration-200"
                   title="Close"
                 >
                   <X className="w-4 h-4" />
@@ -1019,7 +1022,7 @@ export const SeasonDetailsContent: React.FC<SeasonDetailsContentProps> = ({
                   {!isAtDetailsRoot && (
                     <button
                       onClick={handleGoBack}
-                      className="flex items-center justify-center w-8 h-8 bg-black/60 backdrop-blur-md rounded-lg border border-white/20 shadow-lg text-white hover:text-plex-orange hover:bg-black/80 transition-all duration-200"
+                      className="flex items-center justify-center w-8 h-8 rounded-full border border-white/20 bg-black/40 backdrop-blur-md shadow-lg text-white hover:border-plex-orange/60 hover:text-plex-orange transition-colors duration-200"
                       title="Go back"
                     >
                       <ArrowLeft className="w-4 h-4" />
@@ -1027,7 +1030,7 @@ export const SeasonDetailsContent: React.FC<SeasonDetailsContentProps> = ({
                   )}
                   <button
                     onClick={handleCloseButton}
-                    className="flex items-center justify-center w-8 h-8 bg-black/60 backdrop-blur-md rounded-lg border border-white/20 shadow-lg text-white hover:text-plex-orange hover:bg-black/80 transition-all duration-200"
+                    className="flex items-center justify-center w-8 h-8 rounded-full border border-white/20 bg-black/40 backdrop-blur-md shadow-lg text-white hover:border-plex-orange/60 hover:text-plex-orange transition-colors duration-200"
                     title="Close"
                   >
                     <X className="w-4 h-4" />
@@ -1098,7 +1101,7 @@ export const SeasonDetailsContent: React.FC<SeasonDetailsContentProps> = ({
                       {hasRequestedEpisodes && (
                         <div className="flex items-center space-x-1 px-2 py-1 rounded shadow-lg bg-yellow-900/50 border border-yellow-600 text-yellow-300 text-xs font-medium">
                           <Clock className="h-2.5 w-2.5" />
-                          <span>Wanted</span>
+                          <span>{REQUEST_STATUS_LABELS.wanted}</span>
                         </div>
                       )}
                     </div>

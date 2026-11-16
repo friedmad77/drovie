@@ -6,7 +6,8 @@ import emailService from '../../admin/services/emailService';
 import pushNotificationService from '../../external-services/services/pushNotificationService';
 import { groupEpisodesBySeasonNumber } from '../../../shared/utils/tvShowTransformers';
 import { stampAvailableAtWhen } from '../../../shared/utils/requestSql';
-import { approveEpisodeRequests, autoPickNewRequests, EpisodeApprovalError, episodeRequestAdmission, getAcquisitionProvider, releaseDeletedRequests } from '../../acquisition';
+import { assertRequestAllowedForCap, ContentRestrictedError } from '../../parental';
+import { approveEpisodeRequests, assertWithinRequestLimit, autoPickNewRequests, EpisodeApprovalError, episodeRequestAdmission, getAcquisitionProvider, releaseDeletedRequests, RequestLimitError, seasonsInEpisodeRequest } from '../../acquisition';
 import { plexMissingSql } from '../../external-services/services/plexMissing';
 import { sseManager } from '../../../shared/services/sseManager';
 import { transferStateTracker } from '../../external-services/services/transferStateTracker';
@@ -385,6 +386,18 @@ router.post('/', authenticateToken, async (req, res) => {
 
     if (!tmdbId || !showTitle) {
       return res.status(400).json({ error: 'TMDB ID and show title are required' });
+    }
+
+    // Kid accounts and the weekly request limit (PLX-291): each new season
+    // counts once. Admins have neither.
+    try {
+      await assertRequestAllowedForCap(user.id, { mediaType: 'tv', tmdbId: Number(tmdbId) });
+      await assertWithinRequestLimit(user.id, 'tv', seasonsInEpisodeRequest(tmdbId, requestedEpisodes));
+    } catch (limitError) {
+      if (limitError instanceof RequestLimitError || limitError instanceof ContentRestrictedError) {
+        return res.status(limitError.httpStatus).json(limitError.toBody());
+      }
+      throw limitError;
     }
 
     // With Sonarr as "Download with", requests wait for an admin unless the

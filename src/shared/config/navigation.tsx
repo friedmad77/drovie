@@ -91,3 +91,17 @@ export const getActiveTab = (pathname: string): NavItemId | null => {
   if (pathname.startsWith('/settings')) return 'settings';
   return null;
 };
+
+/**
+ * Where a nav item takes you. Usually its own path, but an admin's Requests item opens the
+ * Queue tab while its badge is showing, since the badge counts work waiting there (approvals
+ * and downloads). Everyone else's badge counts new arrivals in Mine, which is already the
+ * default tab.
+ */
+export const navItemTarget = (
+  item: NavItem,
+  { isAdmin, requestsBadgeCount }: { isAdmin: boolean; requestsBadgeCount: number },
+): string => {
+  if (item.id === 'requests' && isAdmin && requestsBadgeCount > 0) return '/requests/queue';
+  return item.path;
+};

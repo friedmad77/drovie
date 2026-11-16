@@ -4,7 +4,6 @@ import { PlayCircle } from '../../../shared/components/ui/icons';
 import { MovieListSection } from '../../../shared/components/ui/MovieListSection';
 import { PlexPlayerModal } from '../../streaming/components/PlexPlayerModal';
 import { Movie } from '../../../shared/types';
-import { useSectionDetection } from '../../../shared/hooks/useSectionDetection';
 import { useMovieCache } from '../../../shared/contexts/MovieCacheContext';
 import { usePlexCacheInvalidation } from '../../../shared/hooks/usePlexCacheInvalidation';
 import { usePlexAvailabilityEvents } from '../../../shared/hooks/usePlexAvailabilityEvents';
@@ -24,7 +23,6 @@ export const RecentlyAddedMovies = forwardRef<RecentlyAddedMoviesRef, Props>(({ 
   const [error, setError] = useState<string | null>(null);
   const [playerMovie, setPlayerMovie] = useState<Movie | null>(null);
   const [playerClearLogo, setPlayerClearLogo] = useState<string | undefined>();
-  const { sectionRef } = useSectionDetection('recently-added-movies');
   const { getRecentlyAddedPlexMovies, getCachedRecentlyAddedPlexMovies, bustRecentlyAddedPlexCache } = useMovieCache();
 
   // Enable periodic cache invalidation checking (every 5 minutes)
@@ -106,7 +104,7 @@ export const RecentlyAddedMovies = forwardRef<RecentlyAddedMoviesRef, Props>(({ 
         movies={movies}
         loading={loading}
         error={error}
-        sectionRef={sectionRef}
+        stickyHeader
         navigationContext="recent"
         emptyStateMessage={{
           primary: 'No recently added movies found.',

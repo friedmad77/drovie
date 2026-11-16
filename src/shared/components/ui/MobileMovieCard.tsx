@@ -17,6 +17,8 @@ import { WatchProgressBar } from './WatchProgressBar';
 import { formatTmdbRatingAsPercentage, isValidTmdbRating } from '../../utils/ratingUtils';
 import { getTransferStageCaption } from '../../utils/transferStageCaptions';
 import { deriveCardProgress } from '../../utils/transferCardProgress';
+import { REQUEST_STATUS_LABELS } from '../../utils/requestStatusLabels';
+import { requestFailureMessage } from '../../utils/requestFailureMessage';
 
 interface MobileMovieCardProps {
   movie: Movie;
@@ -160,7 +162,7 @@ export const MobileMovieCard: React.FC<MobileMovieCardProps> = ({
       console.error('Failed to request movie:', error);
       updateProcessingModal({
         steps: [
-          { id: 'create', label: 'Creating request...', status: 'error', errorMessage: 'Request failed' },
+          { id: 'create', label: 'Creating request...', status: 'error', errorMessage: requestFailureMessage(error) },
           { id: 'availability', label: 'Checking torrent availability...', status: 'pending' }
         ],
         isComplete: true
@@ -309,9 +311,9 @@ export const MobileMovieCard: React.FC<MobileMovieCardProps> = ({
                     {displayStatus === 'acquiring' && <Download className="h-3 w-3" />}
                     {displayStatus === 'rejected' && <X className="h-3 w-3" />}
                     <span className="text-xs font-medium">
-                      {displayStatus === 'downloaded' ? 'Downloaded' :
-                       displayStatus === 'acquiring' ? 'Downloading' :
-                       displayStatus === 'rejected' ? 'Rejected' :
+                      {displayStatus === 'downloaded' ? REQUEST_STATUS_LABELS.downloaded :
+                       displayStatus === 'acquiring' ? REQUEST_STATUS_LABELS.acquiring :
+                       displayStatus === 'rejected' ? REQUEST_STATUS_LABELS.rejected :
                        displayStatus}
                     </span>
                   </div>
