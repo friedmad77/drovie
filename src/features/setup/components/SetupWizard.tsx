@@ -164,7 +164,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ ownerName, onComplete,
   });
 
   return (
-    <div className="min-h-screen bg-plex-black text-white flex items-start sm:items-center justify-center px-4 py-10">
+    <div className="min-h-screen brand-backdrop text-white flex items-start sm:items-center justify-center px-4 py-10">
       <div className="w-full max-w-xl">
         <div className="mb-6">
           <h1 className="text-2xl font-bold">Set up your request server</h1>

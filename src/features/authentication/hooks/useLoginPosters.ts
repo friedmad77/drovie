@@ -43,7 +43,11 @@ export const useLoginPosters = (): UseLoginPostersReturn => {
         }
 
         const data: LoginPosterResponse = await response.json();
-        setPosterRows(data.rows);
+        // A new server with no requests yet answers with four empty rows. Drop
+        // them: LoginPosters waits for each rendered row's slide-off animation
+        // before redirecting to Plex, and an empty row never animates, so
+        // sign-in would hang on "Redirecting to Plex..." (PLX-348).
+        setPosterRows((data.rows ?? []).filter((row) => row.length > 0));
         setTotalPosters(data.totalPosters);
       } catch (err) {
         console.error('Error fetching login posters:', err);
