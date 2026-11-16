@@ -8,6 +8,7 @@ import { EmailStep } from './EmailStep';
 import { DownloadsStep } from './DownloadsStep';
 import { PushStep, type PushRelayStatus } from './PushStep';
 import { REMINDER_CONSEQUENCES } from '../../../shared/utils/setupPaths';
+import { plexAddress } from '../utils/plexAddress';
 
 interface ServerConnection {
   uri: string;
@@ -228,12 +229,21 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ ownerName, onComplete,
                           checked={uri === c.uri}
                           onChange={() => setUri(c.uri)}
                         />
-                        <span>
-                          <span className="block break-all">{c.uri}</span>
-                          <span className="text-gray-500">{connectionLabel(c)}</span>
+                        <span title={c.uri}>
+                          <span className="block break-all font-medium tabular-nums">{plexAddress(c.uri).display}</span>
+                          <span className="text-gray-500">
+                            {connectionLabel(c)}
+                            {plexAddress(c.uri).secure ? ' · Secure' : ''}
+                          </span>
                         </span>
                       </label>
                     ))}
+                    {selectedServer?.connections.some(c => plexAddress(c.uri).plexDirect) && (
+                      <p className="text-xs text-gray-500 pt-1">
+                        Secure addresses connect through Plex&apos;s plex.direct name for this IP, so HTTPS works
+                        with no setup. Hover an address to see it in full.
+                      </p>
+                    )}
                   </fieldset>
                 </div>
               )}
