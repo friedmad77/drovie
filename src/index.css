@@ -107,6 +107,20 @@ body.login-page-active {
 }
 
 /* Card hover effects - reusable utility classes */
+/* First-run backdrop for the sign-in and setup screens (no posters yet).
+   A warm Plex-orange glow from the top over a near-black vertical fade, with
+   a faint cool glow low left for depth. Fixed so a long setup step scrolls
+   over it rather than running out of gradient. */
+.brand-backdrop {
+  background-color: #0a0a0b;
+  background-image:
+    radial-gradient(ellipse 90% 55% at 50% -8%, rgba(229, 160, 13, 0.24), transparent 65%),
+    radial-gradient(ellipse 55% 45% at 100% 105%, rgba(229, 120, 13, 0.10), transparent 70%),
+    radial-gradient(ellipse 50% 45% at -5% 95%, rgba(90, 110, 160, 0.10), transparent 70%),
+    linear-gradient(180deg, #17171a 0%, #0a0a0b 70%);
+  background-attachment: fixed;
+}
+
 .card-hover-effect {
   @apply relative overflow-hidden rounded-lg border border-plex-gray shadow-lg bg-plex-dark lg:hover:outline lg:hover:outline-2 lg:hover:outline-plex-orange lg:hover:shadow-plex-orange/20 cursor-pointer transition-all duration-200;
 }

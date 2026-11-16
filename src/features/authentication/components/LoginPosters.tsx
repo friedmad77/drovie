@@ -64,9 +64,12 @@ export const LoginPosters: React.FC<LoginPostersProps> = ({ className = '', isEx
     return <div className="absolute inset-0 bg-plex-black" />;
   }
 
-  // Error or no data - fall back to dark background
-  if (error || posterRows.length === 0) {
-    return <div className="absolute inset-0 bg-plex-black" />;
+  // Failed, or a new server with no posters yet: show the brand gradient
+  // instead of a flat black screen. It sits above the Plex auth background
+  // and the poster scrim (z-0 and z-[5] in Login) so it isn't dimmed, and
+  // below the sign-in card (z-10).
+  if (!hasPosters) {
+    return <div className="brand-backdrop fixed inset-0 z-[6]" aria-hidden="true" />;
   }
 
   // Alternate directions for diagonal cascade effect
