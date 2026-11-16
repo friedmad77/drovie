@@ -1,10 +1,13 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { LegalLinks } from '../components/LegalLinks';
 import { LegalMarkdown } from '../components/LegalMarkdown';
 import { parseBlocks } from '../parseLegalMarkdown';
 import { LegalPage } from '../pages/LegalPage';
-import { LEGAL_DOCUMENTS, isLegalPath } from '../legalDocuments';
+import { isLegalPath } from '../legalDocuments';
 
 const renderAt = (path: string, ui: React.ReactElement) =>
   render(
@@ -55,26 +58,58 @@ describe('LegalMarkdown', () => {
   });
 });
 
+const legalSource = (slug: string) =>
+  readFileSync(path.resolve(__dirname, '../../../../docs/legal', `${slug}.md`), 'utf8');
+
 describe('LegalPage', () => {
-  it.each(LEGAL_DOCUMENTS.map((d) => [d.slug, d.title]))('renders /legal/%s', (slug, title) => {
-    renderAt(`/legal/${slug}`, <LegalPage />);
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('renders the credits in the app', () => {
+    renderAt('/legal/attributions', <LegalPage />);
     expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: LEGAL_DOCUMENTS.find((d) => d.slug === slug)!.label })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
-    expect(document.title).toBe(`${title} · Drovie`);
+    expect(screen.getByRole('link', { name: 'Credits' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', 'https://drovie.app/privacy');
+    expect(document.title).toBe('Credits and Attributions · Drovie');
+  });
+
+  // PLX-335: the privacy policy and terms are published only on drovie.app.
+  it.each([
+    ['privacy', 'https://drovie.app/privacy'],
+    ['terms', 'https://drovie.app/terms'],
+  ])('redirects /legal/%s to drovie.app', (slug, href) => {
+    const replace = vi.fn();
+    vi.stubGlobal('location', { ...window.location, replace });
+    renderAt(`/legal/${slug}`, <LegalPage />);
+    expect(replace).toHaveBeenCalledWith(href);
+    expect(screen.getByRole('link', { name: 'drovie.app' })).toHaveAttribute('href', href);
   });
 
   it('names Lowcontrast LLC in the privacy policy and terms', () => {
     for (const slug of ['privacy', 'terms']) {
-      expect(LEGAL_DOCUMENTS.find((d) => d.slug === slug)!.source).toContain('Lowcontrast LLC');
+      expect(legalSource(slug)).toContain('Lowcontrast LLC');
     }
   });
 
-  it('sends an unknown legal path to the privacy policy', () => {
+  it('sends an unknown legal path to the credits', () => {
     renderAt('/legal/nope', <LegalPage />);
-    expect(screen.getByRole('heading', { level: 1, name: 'Privacy Policy' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Credits and Attributions' })).toBeInTheDocument();
+  });
+});
+
+describe('LegalLinks', () => {
+  it('links Privacy and Terms to drovie.app in a new tab and Credits in the app', () => {
+    renderAt('/', <LegalLinks />);
+    for (const [name, href] of [
+      ['Privacy', 'https://drovie.app/privacy'],
+      ['Terms', 'https://drovie.app/terms'],
+    ]) {
+      const link = screen.getByRole('link', { name });
+      expect(link).toHaveAttribute('href', href);
+      expect(link).toHaveAttribute('target', '_blank');
+    }
+    expect(screen.getByRole('link', { name: 'Credits' })).toHaveAttribute('href', '/legal/attributions');
   });
 });
 

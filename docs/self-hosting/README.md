@@ -7,6 +7,7 @@ and the Plex account that owns that server.
 - [Quick start](#quick-start)
 - [Optional: bundled Jackett](#optional-bundled-jackett)
 - [Optional: NAS storage page](#optional-nas-storage-page)
+- [Plex webhook (optional)](plex-webhook.md)
 - [Radarr and Sonarr](radarr-sonarr.md)
 - [Reverse proxy and HTTPS](reverse-proxy.md)
 - [Upgrading](upgrading.md)

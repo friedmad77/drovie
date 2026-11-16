@@ -2,7 +2,7 @@ import React, { useState, useRef, useCallback } from 'react';
 import { useDetailsNavigation } from '../../../shared/hooks/useDetailsNavigation';
 import { TMDBIcon, Download, Filter1, Filter2, Filter3, Filter4, Filter5, Filter6, Filter7, Filter8, Filter9Plus, CalendarClock } from '../../../shared/components/ui/icons';
 import { RottenTomatoesIcon } from '../../../shared/components/ui/RottenTomatoesIcon';
-import { SignalStrength } from '../../../shared/components/ui/SignalStrength';
+import { ReadyBadge } from '../../../shared/components/ui/ReadyBadge';
 import { CircularProgress } from '../../../shared/components/ui/CircularProgress';
 import { DevelopmentBadge } from '../../../shared/components/ui/DevelopmentBadge';
 import { TorrentSearchModal } from '../../../shared/components/modals/TorrentSearchModal';
@@ -243,28 +243,19 @@ const MovieRequestCard: React.FC<MovieRequestCardProps> = ({ request, onMovieCli
             fallbackClassName="w-full aspect-[2/3] bg-gradient-to-br from-plex-gray to-plex-black flex items-center justify-center"
           />
           
-          {/* Status badge with integrated torrent availability */}
+          {/* Status badge: the shared Ready pill until a download starts (PLX-345) */}
           <div className="absolute top-2 right-2 z-10">
-            <div className={`px-2 py-0.5 rounded text-xs font-bold flex items-center space-x-1 shadow-lg ${
-              isDownloaded || isDownloading
-                ? transferBadgeClasses({ isDownloaded, isStalled, plexMissing })
-                : 'bg-green-900/50 border border-green-600 text-green-300'
-            }`}>
-              <Download className="h-2.5 w-2.5" />
-              <span>{isDownloaded || isDownloading ? transferBadgeText({ isDownloaded, isStalled, plexMissing }) : 'Ready'}</span>
-              
-              {/* Show torrent count - only for ready (not downloading) movies with count > 0 */}
-              {!isDownloading && request.torrentAvailability && request.torrentAvailability.count > 0 && (
-                <div className="ml-2 flex items-center space-x-1">
-                  <div className="w-px h-3 bg-green-500/50"></div>
-                  <SignalStrength
-                    strength={request.torrentAvailability.healthScore}
-                    count={request.torrentAvailability.count}
-                    size="sm"
-                  />
-                </div>
-              )}
-            </div>
+            {isDownloaded || isDownloading ? (
+              <div className={`px-2 py-0.5 rounded text-xs font-bold flex items-center space-x-1 shadow-lg ${transferBadgeClasses({ isDownloaded, isStalled, plexMissing })}`}>
+                <Download className="h-2.5 w-2.5" />
+                <span>{transferBadgeText({ isDownloaded, isStalled, plexMissing })}</span>
+              </div>
+            ) : (
+              <ReadyBadge
+                count={request.torrentAvailability?.count}
+                healthScore={request.torrentAvailability?.healthScore}
+              />
+            )}
           </div>
           
           {/* Dark gradient for better overlay visibility */}
@@ -609,25 +600,21 @@ const ConsolidatedEpisodeCard: React.FC<ConsolidatedEpisodeCardProps> = ({
             </div>
           )}
 
-          {/* Special consolidated status badge */}
+          {/* Consolidated status badge: the shared Ready pill while anything is wanted (PLX-345) */}
           <div className="absolute top-2 right-2 z-10">
-            <div className={`flex items-center px-2 py-1 rounded text-xs font-medium border-2 border-green-600/60 ${
-              showAggregatedStall ? 'bg-amber-900/50 text-amber-300' : getStatusColor(overallStatus)
-            }`}>
-              {getStatusIcon(overallStatus)}
-              <span className="ml-1">{showAggregatedStall ? 'Stalled' : getStatusText(overallStatus)}</span>
-              {/* Show aggregated torrent count */}
-              {aggregatedTorrentInfo.hasAnyTorrents && aggregatedTorrentInfo.totalTorrents > 0 && (
-                <div className="ml-2 flex items-center space-x-1">
-                  <div className="w-px h-3 bg-green-500/50"></div>
-                  <SignalStrength
-                    strength={aggregatedTorrentInfo.averageHealth}
-                    count={aggregatedTorrentInfo.totalTorrents}
-                    size="sm"
-                  />
-                </div>
-              )}
-            </div>
+            {overallStatus === 'wanted' && !showAggregatedStall ? (
+              <ReadyBadge
+                count={aggregatedTorrentInfo.hasAnyTorrents ? aggregatedTorrentInfo.totalTorrents : undefined}
+                healthScore={aggregatedTorrentInfo.averageHealth}
+              />
+            ) : (
+              <div className={`flex items-center px-2 py-1 rounded text-xs font-medium border-2 border-green-600/60 ${
+                showAggregatedStall ? 'bg-amber-900/50 text-amber-300' : getStatusColor(overallStatus)
+              }`}>
+                {getStatusIcon(overallStatus)}
+                <span className="ml-1">{showAggregatedStall ? 'Stalled' : getStatusText(overallStatus)}</span>
+              </div>
+            )}
           </div>
 
           {/* Expand indicator - Filter icon showing stack depth */}
@@ -840,28 +827,23 @@ const EpisodeRequestCard: React.FC<EpisodeRequestCardProps> = ({ request, onTVSh
           {/* Dark gradient for better overlay visibility */}
           <div className="card-gradient-overlay-strong"></div>
 
-          {/* Status badge - matching movie styling exactly */}
+          {/* Status badge: the shared Ready pill until a download starts (PLX-345) */}
           <div className="absolute top-2 right-2 z-10">
-            <div className={`px-2 py-0.5 rounded text-xs font-bold flex items-center space-x-1 shadow-lg ${
-              isDownloaded || isDownloading
-                ? transferBadgeClasses({ isDownloaded, isStalled, plexMissing })
-                : getStatusColor(request.status)
-            }`}>
-              {getStatusIcon(request.status)}
-              <span>{isDownloaded || isDownloading ? transferBadgeText({ isDownloaded, isStalled, plexMissing }) : getStatusText(request.status)}</span>
-
-              {/* Show torrent count - only for ready (not downloading) episodes with count > 0 */}
-              {!isDownloading && request.status === 'wanted' && (request.torrent_count ?? 0) > 0 && (
-                <div className="ml-2 flex items-center space-x-1">
-                  <div className="w-px h-3 bg-green-500/50"></div>
-                  <SignalStrength
-                    strength={request.torrent_health_score ?? 0}
-                    count={request.torrent_count ?? undefined}
-                    size="sm"
-                  />
-                </div>
-              )}
-            </div>
+            {isDownloaded || isDownloading || request.status !== 'wanted' ? (
+              <div className={`px-2 py-0.5 rounded text-xs font-bold flex items-center space-x-1 shadow-lg ${
+                isDownloaded || isDownloading
+                  ? transferBadgeClasses({ isDownloaded, isStalled, plexMissing })
+                  : getStatusColor(request.status)
+              }`}>
+                {getStatusIcon(request.status)}
+                <span>{isDownloaded || isDownloading ? transferBadgeText({ isDownloaded, isStalled, plexMissing }) : getStatusText(request.status)}</span>
+              </div>
+            ) : (
+              <ReadyBadge
+                count={request.torrent_count ?? undefined}
+                healthScore={request.torrent_health_score ?? 0}
+              />
+            )}
           </div>
 
           {/* Download progress indicator */}

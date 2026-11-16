@@ -27,8 +27,8 @@ on:
   push:
     branches: [main]
     tags: ['v*.*.*']
-    # A docs-only push to main publishes no new `edge`. Same list as ci.yml's push filter and
-    # DOCS_FILTER in tools/ci/docs-only.mjs (a unit test checks). GitHub does not evaluate path
+    # A docs-only or drovie.app site-only push to main publishes no new `edge`. Same list as
+    # ci.yml's push filter and DEPLOY_FILTER in tools/ci/docs-only.mjs (a unit test checks). GitHub does not evaluate path
     # filters for tag pushes, so a release tag always builds.
     paths:
       - '**'
@@ -38,6 +38,10 @@ on:
       - '!.claude/**'
       - '!LICENSE'
       - 'docs/legal/**'
+      - '!site/**'
+      - '!public/app/**'
+      - '!docs/legal/privacy.md'
+      - '!docs/legal/terms.md'
   pull_request:
     paths:
       - Dockerfile

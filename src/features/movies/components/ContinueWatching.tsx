@@ -130,6 +130,11 @@ export const ContinueWatching = forwardRef<ContinueWatchingRef, Props>(({ title 
     return null;
   }
 
+  // Nothing in progress: hide the shelf rather than show an empty one.
+  if (!loading && !error && items.length === 0) {
+    return null;
+  }
+
   // Convert items to Movie format for MovieListSection
   const movies: Movie[] = items.map(convertToMovie);
 

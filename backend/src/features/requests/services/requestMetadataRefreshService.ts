@@ -3,7 +3,7 @@
  *
  * `POST /api/requests` copies TMDB fields off the client-supplied payload at
  * insert time and nothing ever rewrites them (see the requests-snapshot trap in
- * backend/src/CLAUDE.md). That has shipped as a user-visible bug three times —
+ * backend/src/features/requests/CLAUDE.md). That has shipped as a user-visible bug three times —
  * synthesized `release_date`, episode air dates, and `vote_average` frozen at
  * the genuine pre-release `0` — each repaired by writing yet another one-shot
  * `backfill-*.js`.

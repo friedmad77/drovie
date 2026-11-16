@@ -161,6 +161,8 @@ interface TitleAccumulator {
   kinds: Set<TasteSignalKind>;
 }
 
+type TitleKey = Pick<TitleAccumulator, 'tmdbId' | 'mediaType'>;
+
 interface PersonAccumulator {
   tmdbId: number;
   weight: number;
@@ -418,8 +420,19 @@ class TasteProfileBuilder {
     return result.rows[0]?.n ?? 0;
   }
 
+  /**
+   * Title, year and poster for each title, read from the movie and TV caches
+   * (expired entries allowed). Keyed `${mediaType}:${tmdbId}`; titles with no
+   * cached metadata are absent. Used by the rate queue (PLX-337).
+   */
+  async resolveTitles(titles: TitleKey[]): Promise<Map<string, TitleReference>> {
+    if (titles.length === 0) return new Map();
+    const { movieCache, tvCache } = await this.fetchMetadataCaches(titles);
+    return this.resolveTitleReferences(titles, movieCache, tvCache);
+  }
+
   private async fetchMetadataCaches(
-    titles: TitleAccumulator[],
+    titles: TitleKey[],
   ): Promise<{
     movieCache: Map<string, unknown>;
     tvCache: Map<number, { name?: string; first_air_date?: string; enriched_data?: unknown }>;
@@ -455,7 +468,7 @@ class TasteProfileBuilder {
   // Titles without cached metadata are dropped silently — the panel
   // tolerates fewer rows better than "Untitled" placeholders.
   private resolveTitleReferences(
-    titles: TitleAccumulator[],
+    titles: TitleKey[],
     movieCache: Map<string, unknown>,
     tvCache: Map<number, { name?: string; first_air_date?: string; enriched_data?: unknown }>,
   ): Map<string, TitleReference> {

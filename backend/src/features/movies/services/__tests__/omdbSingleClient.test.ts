@@ -1,7 +1,8 @@
 /// <reference types="jest" />
 
 /**
- * Enforces the OMDb single-client invariant documented in backend/src/CLAUDE.md:
+ * Enforces the OMDb single-client invariant documented in
+ * backend/src/features/movies/CLAUDE.md:
  * `rottenTomatoesService` is the only module that may talk to OMDb.
  *
  * This exists because the invariant was asserted in prose and was false. Three

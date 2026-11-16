@@ -15,6 +15,7 @@ import { TrailerModal } from '../../../shared/components/modals/TrailerModal';
 import { PlexPlayerModal, useStreamingEnabled } from '../../streaming';
 import { useRequests } from '../../../shared/contexts/RequestContext';
 import { useAuth } from '../../authentication/AuthContext';
+import { useExplicitMark } from '../../personalization/hooks/useExplicitMark';
 import { useBreadcrumbs } from '../../../shared/contexts/BreadcrumbContext';
 import { useSettings } from '../../../shared/contexts/SettingsContext';
 import { useViewportDetection } from '../../../shared/hooks/useViewportDetection';
@@ -99,6 +100,7 @@ export const MovieDetailsPage: React.FC = () => {
   const [isTogglingWatchlist, setIsTogglingWatchlist] = useState(false);
 
   const movieId = id ? parseInt(id) : state?.movie?.id;
+  const explicitMark = useExplicitMark(movieId, 'movie');
   
   // Use refactored hooks
   const {
@@ -769,6 +771,10 @@ export const MovieDetailsPage: React.FC = () => {
           isOnWatchlist={movieId ? isOnWatchlist(movieId) : false}
           isTogglingWatchlist={isTogglingWatchlist}
           onToggleWatchlist={user?.hasPlexToken ? handleToggleWatchlist : undefined}
+          likeMark={explicitMark.mark}
+          isMarkPending={explicitMark.isPending}
+          onToggleLike={user ? explicitMark.toggleLike : undefined}
+          onToggleDislike={user ? explicitMark.toggleDislike : undefined}
         />
       </div>
 

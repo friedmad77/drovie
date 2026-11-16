@@ -273,8 +273,9 @@ class ForYouAggregator {
     }
 
     const tasteDriver = tasteDriverService.build(vector);
+    const tasteGenres = tasteDriverService.topGenreLabels(vector);
     return {
-      response: { sections: enrichedSections, tasteDriver, promptSurvey, generatedAt },
+      response: { sections: enrichedSections, tasteDriver, tasteGenres, promptSurvey, generatedAt },
       cacheable,
     };
   }

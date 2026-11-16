@@ -159,6 +159,11 @@ export interface ForYouResponse {
    * bar. Null when the user's signals point nowhere specific yet.
    */
   tasteDriver?: string | null;
+  /**
+   * Top genres as display labels, strongest first (at most 3). Drives the
+   * genre chips on the web For You taste hero. Empty with no signals.
+   */
+  tasteGenres?: string[];
   promptSurvey: boolean;       // true when user has < SURVEY_PROMPT_SIGNAL_THRESHOLD signals
   generatedAt: string;         // ISO — for client cache freshness display
 }

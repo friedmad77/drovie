@@ -1,3 +1,7 @@
+> **Setting it up?** Follow [docs/self-hosting/plex-webhook.md](../../docs/self-hosting/plex-webhook.md).
+> This page is older developer background. Its setup steps are out of date: Plex's
+> webhook form can't send headers, so the key goes in the URL as `?api_key=`.
+
 # Plex Webhook Integration Guide
 
 ## Overview

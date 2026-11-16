@@ -39,6 +39,14 @@ export interface StorageStatus {
   checks: StorageCheck[];
 }
 
+/** The optional Plex webhook (PLX-343). */
+export interface PlexWebhookStatus {
+  enabled: boolean;
+  keyConfigured: boolean;
+  /** Returned only when a key is issued; the stored key is hashed. */
+  url?: string;
+}
+
 type IntegrationId = 'omdb' | 'fanart' | 'trakt' | 'anthropic' | 'jackett';
 
 interface Field {
@@ -153,6 +161,7 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({ onBack, onDo
   const [capacityGb, setCapacityGb] = useState('');
   const [storageChecks, setStorageChecks] = useState<StorageCheck[]>([]);
   const [checking, setChecking] = useState(false);
+  const [webhook, setWebhook] = useState<PlexWebhookStatus | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -182,6 +191,10 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({ onBack, onDo
         setStorageChecks(current.checks);
       })
       .catch(() => { /* storage card hidden */ });
+    // Hint too: without it the webhook card stays hidden.
+    setupRequest<PlexWebhookStatus>('/plex-webhook')
+      .then(current => { if (!cancelled) setWebhook(current); })
+      .catch(() => { /* webhook card hidden */ });
     return () => { cancelled = true; };
   }, []);
 
@@ -263,7 +276,11 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({ onBack, onDo
       const result = await setupRequest<IntegrationStatus>('/integrations', body);
       setStatus(result);
       const titles = titlesOf(new Set(INTEGRATIONS.filter(i => isConfigured(i.id, result)).map(i => i.id)));
-      onDone(storageSaved?.enabled ? [...titles, 'NAS storage monitoring'] : titles);
+      const extras = [
+        ...(storageSaved?.enabled ? ['NAS storage monitoring'] : []),
+        ...(webhook?.enabled ? ['Plex webhook'] : []),
+      ];
+      onDone([...titles, ...extras]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save integrations');
     } finally {
@@ -332,6 +349,8 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({ onBack, onDo
               detectedCapacityGb={storage.detectedCapacityGb}
             />
           )}
+
+          {webhook && <PlexWebhookCard status={webhook} onEnabled={setWebhook} />}
 
           {INTEGRATIONS.map(integration => {
             const on = enabled.has(integration.id);
@@ -535,5 +554,89 @@ const StorageCard: React.FC<StorageCardProps> = ({
 };
 
 StorageCard.displayName = 'StorageCard';
+
+interface PlexWebhookCardProps {
+  status: PlexWebhookStatus;
+  onEnabled: (status: PlexWebhookStatus) => void;
+}
+
+/**
+ * The Plex webhook (PLX-343): Plex tells Drovie the moment something is added
+ * or finished, instead of Drovie finding out at the next sync. Plex's form
+ * takes only a URL, so the key goes in the URL. The key is stored hashed, so
+ * the URL can be shown only right after a key is made; asking again makes a
+ * new key and the old URL stops working.
+ */
+const PlexWebhookCard: React.FC<PlexWebhookCardProps> = ({ status, onEnabled }) => {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const turnOn = async () => {
+    setBusy(true);
+    setError(null);
+    setCopied(false);
+    try {
+      onEnabled(await setupRequest<PlexWebhookStatus>('/plex-webhook', { fallbackAppUrl: window.location.origin }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not turn on the webhook');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copy = async () => {
+    if (!status.url) return;
+    try {
+      await navigator.clipboard.writeText(status.url);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  return (
+    <div className="rounded-lg border border-gray-700 bg-plex-black/40 p-3 space-y-2">
+      <div className="flex items-center gap-2">
+        <span className="font-medium">Plex webhook</span>
+        {status.enabled && <span className="text-xs text-green-400">On</span>}
+      </div>
+      <p className="text-sm text-gray-400">
+        Plex tells Drovie the moment something new arrives or someone finishes watching, so requests flip to
+        available and recommendations update within seconds instead of at the next sync. Needs Plex Pass.
+      </p>
+      {status.url ? (
+        <div className="space-y-2 text-sm">
+          <p className="text-gray-300">
+            In Plex, open <span className="font-medium">Settings › Webhooks</span>, choose{' '}
+            <span className="font-medium">Add Webhook</span>, paste this URL and save:
+          </p>
+          <div className="flex gap-2 items-start">
+            <code className="flex-1 break-all rounded bg-black/50 px-2 py-1 text-xs" aria-label="Plex webhook URL">{status.url}</code>
+            <Button variant="ghost" onClick={() => void copy()}>{copied ? 'Copied' : 'Copy'}</Button>
+          </div>
+          <p className="text-xs text-gray-500">
+            It holds a secret key, and this is the only time it is shown. If you lose it, make a new one in
+            Settings › Connections › Plex › Instant updates.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {status.enabled && status.keyConfigured && (
+            <p className="text-xs text-gray-400">
+              Already on. Making a new URL replaces the old key, so update it in Plex too.
+            </p>
+          )}
+          <Button variant="ghost" onClick={() => void turnOn()} disabled={busy}>
+            {busy ? 'Working…' : status.enabled ? 'Make a new webhook URL' : 'Turn on and show the URL'}
+          </Button>
+        </div>
+      )}
+      {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+    </div>
+  );
+};
+
+PlexWebhookCard.displayName = 'PlexWebhookCard';
 
 export default IntegrationsStep;

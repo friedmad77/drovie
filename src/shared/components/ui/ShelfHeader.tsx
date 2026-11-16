@@ -12,6 +12,8 @@ interface ShelfHeaderProps {
   onTitleClick?: () => void;
   /** Pin the title row under the app header while its shelf scrolls (Home/Discover). Must render as a direct child of a `.shelf-section`. */
   sticky?: boolean;
+  /** Rendered after the orange rule, at the row's far end (e.g. a progress count). */
+  trailing?: React.ReactNode;
 }
 
 export const ShelfHeader: React.FC<ShelfHeaderProps> = ({
@@ -23,6 +25,7 @@ export const ShelfHeader: React.FC<ShelfHeaderProps> = ({
   isRefreshing = false,
   onTitleClick,
   sticky = false,
+  trailing,
 }) => {
   const titleElement = onTitleClick ? (
     <button
@@ -57,6 +60,7 @@ export const ShelfHeader: React.FC<ShelfHeaderProps> = ({
           {sectionId && <DevelopmentBadge sectionId={sectionId} />}
         </div>
         <div className="flex-1 h-px bg-gradient-to-r from-plex-orange/50 to-transparent"></div>
+        {trailing}
       </div>
   );
 

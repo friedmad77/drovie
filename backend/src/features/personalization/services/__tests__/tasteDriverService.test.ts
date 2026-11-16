@@ -63,3 +63,21 @@ describe('tasteDriverService.build', () => {
     expect(line).toBe('These picks lean Action.');
   });
 });
+
+describe('tasteDriverService.topGenreLabels', () => {
+  it('returns the same top genres as the sentence, strongest first', () => {
+    const v = vector({ genreScores: new Map([[12, 9], [35, 7], [28, 5], [18, 1]]) });
+    expect(tasteDriverService.topGenreLabels(v)).toEqual(['Adventure', 'Comedy', 'Action']);
+    expect(tasteDriverService.build(v)).toBe('These picks lean Adventure, Comedy, and Action.');
+  });
+
+  it('folds TV aliases onto one label', () => {
+    const v = vector({ genreScores: new Map([[28, 3], [10759, 3], [35, 4]]) });
+    expect(tasteDriverService.topGenreLabels(v)).toEqual(['Action', 'Comedy']);
+  });
+
+  it('is empty with no signals or personalization off', () => {
+    expect(tasteDriverService.topGenreLabels(vector({ totalSignals: 0 }))).toEqual([]);
+    expect(tasteDriverService.topGenreLabels(vector({ personalizationEnabled: false }))).toEqual([]);
+  });
+});

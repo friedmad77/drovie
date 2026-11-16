@@ -6,6 +6,7 @@ import { SchedulerService } from '../../admin/services/schedulerService';
 import { getPlexAvailabilityService } from '../../plex/services/plexAvailabilityService';
 import { getPlexSyncService } from '../../plex/services/plexSyncService';
 import plexSearchService from '../../plex/services/plexSearchService';
+import plexScrobbleSignalService from '../../personalization/services/plexScrobbleSignalService';
 import { createAvailabilityCheckService } from '../../requests/services/availabilityCheckService';
 import { resolveShowTmdbIdFromRatingKey, reconcileEpisodeRequestsForShow, resolveSyncRatingKeyForEvent } from '../services/tvRequestReconciler';
 import { pool } from '../../../shared/database/db';
@@ -380,6 +381,9 @@ router.post(
             // Invalidate watch status cache so fresh data is fetched immediately
             plexSearchService.invalidateWatchStatusCache(metadata.ratingKey);
           }
+          // Feed the watch into the account's taste profile (PLX-342).
+          // Never throws, and not awaited: Plex expects a quick 200.
+          void plexScrobbleSignalService.record(payload.Account, metadata);
           break;
 
         case 'library.new':

@@ -5,17 +5,22 @@ import { LegalMarkdown } from '../components/LegalMarkdown';
 import { LEGAL_DOCUMENTS, findLegalDocument } from '../legalDocuments';
 
 /**
- * /legal/privacy, /legal/terms and /legal/attributions. Rendered outside the app shell
- * and before the sign-in gate, so anyone can read them, including the App Store
- * reviewer following the privacy link (PLX-246).
+ * /legal/attributions, rendered outside the app shell and before the sign-in gate so
+ * anyone can read it (PLX-246). The privacy policy and terms live on drovie.app, and
+ * /legal/privacy and /legal/terms redirect there so old links keep working (PLX-335).
  */
 export const LegalPage: React.FC = () => {
   const { pathname } = useLocation();
   const slug = pathname.replace(/^\/legal\/?/, '').replace(/\/$/, '');
   const doc = findLegalDocument(slug);
+  const redirectTo = doc?.href;
 
   useEffect(() => {
-    if (!doc) return;
+    if (redirectTo) window.location.replace(redirectTo);
+  }, [redirectTo]);
+
+  useEffect(() => {
+    if (!doc || doc.href) return;
     const previous = document.title;
     document.title = `${doc.title} · Drovie`;
     window.scrollTo(0, 0);
@@ -24,7 +29,20 @@ export const LegalPage: React.FC = () => {
     };
   }, [doc]);
 
-  if (!doc) return <Navigate to="/legal/privacy" replace />;
+  if (!doc) return <Navigate to="/legal/attributions" replace />;
+  if (doc.href !== undefined) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-plex-black px-4 font-plex text-sm text-gray-400">
+        <p>
+          Opening the {doc.title} on{' '}
+          <a href={doc.href} className="text-plex-orange underline">
+            drovie.app
+          </a>
+          …
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-plex-black font-plex text-gray-300">
@@ -34,18 +52,24 @@ export const LegalPage: React.FC = () => {
             <img src={appUrl('static/images/logos/drovie-wordmark.svg')} alt="Drovie" className="h-7 w-auto" />
           </Link>
           <nav aria-label="Legal documents" className="flex gap-1 text-sm">
-            {LEGAL_DOCUMENTS.map((d) => (
-              <Link
-                key={d.slug}
-                to={`/legal/${d.slug}`}
-                aria-current={d.slug === doc.slug ? 'page' : undefined}
-                className={`rounded-md px-3 py-1.5 transition-colors ${
-                  d.slug === doc.slug ? 'bg-white/10 text-white' : 'text-gray-400 hover:text-white'
-                }`}
-              >
-                {d.label}
-              </Link>
-            ))}
+            {LEGAL_DOCUMENTS.map((d) =>
+              d.href ? (
+                <a key={d.slug} href={d.href} className="rounded-md px-3 py-1.5 text-gray-400 transition-colors hover:text-white">
+                  {d.label}
+                </a>
+              ) : (
+                <Link
+                  key={d.slug}
+                  to={`/legal/${d.slug}`}
+                  aria-current={d.slug === doc.slug ? 'page' : undefined}
+                  className={`rounded-md px-3 py-1.5 transition-colors ${
+                    d.slug === doc.slug ? 'bg-white/10 text-white' : 'text-gray-400 hover:text-white'
+                  }`}
+                >
+                  {d.label}
+                </Link>
+              ),
+            )}
           </nav>
         </div>
       </header>

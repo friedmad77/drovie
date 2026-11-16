@@ -10,6 +10,10 @@ import { useForYouShelves } from '../hooks/useForYouShelves';
 import { toTitleCase } from '../../../shared/utils/titleCase';
 import { ForYouShelfDrawer } from './ForYouShelfDrawer';
 import { PlexPlayerModal } from '../../streaming/components/PlexPlayerModal';
+import { ForYouTasteHero } from './ForYouTasteHero';
+import { SharpenPicksShelf } from './SharpenPicksShelf';
+
+const SHARPEN_SHELF_POSITION = 2;
 
 const SHELF_EMPTY_STATE = {
   primary: 'Nothing to show here yet.',
@@ -144,9 +148,23 @@ export const ForYouShelves: React.FC<ForYouShelvesProps> = ({ limit = 10 }) => {
   if (error || !data) return null;
 
   const showSurveyPrompt = data.promptSurvey;
+  // The rating shelf sits after the first two For You shelves: far enough
+  // down that the picks lead, close enough that it's seen.
+  const sharpenAt = Math.min(SHARPEN_SHELF_POSITION, shelves.length);
 
   // No shelves AND no survey prompt → nothing meaningful to show.
   if (shelves.length === 0 && !showSurveyPrompt) return null;
+
+  const renderShelf = (shelf: (typeof shelves)[number]) => (
+    <ForYouShelf
+      key={shelf.id}
+      shelf={shelf}
+      onOpenShelf={setOpenShelfId}
+      onRefresh={handleRefresh}
+      isRefreshing={isRefreshing}
+      onPlay={setPlaying}
+    />
+  );
 
   return (
     <>
@@ -175,34 +193,15 @@ export const ForYouShelves: React.FC<ForYouShelvesProps> = ({ limit = 10 }) => {
       )}
 
       {!showSurveyPrompt && shelves.length > 0 && (
-        <div className="w-full pr-4 sm:pr-6 lg:pr-8">
-          <Link
-            to="/personalization/profile"
-            className="group flex items-center justify-between gap-3 rounded-xl border border-white/5 bg-white/[0.02] px-4 py-2.5 hover:border-plex-orange/40 hover:bg-plex-orange/5 transition-colors"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <Sparkles className="h-4 w-4 text-plex-orange flex-shrink-0" />
-              <p className="text-gray-300 text-sm line-clamp-2 sm:line-clamp-none sm:truncate">
-                {data.tasteDriver ?? 'See what we know about your taste'}
-              </p>
-            </div>
-            <span className="text-plex-orange text-sm font-medium group-hover:translate-x-0.5 transition-transform flex-shrink-0">
-              View profile →
-            </span>
-          </Link>
-        </div>
+        <ForYouTasteHero genres={data.tasteGenres ?? []} />
       )}
 
-      {shelves.map((shelf) => (
-        <ForYouShelf
-          key={shelf.id}
-          shelf={shelf}
-          onOpenShelf={setOpenShelfId}
-          onRefresh={handleRefresh}
-          isRefreshing={isRefreshing}
-          onPlay={setPlaying}
-        />
-      ))}
+      {shelves.slice(0, sharpenAt).map(renderShelf)}
+      {/* A fixed slot, not inside a shelf's keyed fragment: refreshing the
+          picks can change which shelf sits here, and remounting would lose
+          the round in progress. */}
+      <SharpenPicksShelf onRefreshPicks={handleRefresh} />
+      {shelves.slice(sharpenAt).map(renderShelf)}
 
       <ForYouShelfDrawer
         isOpen={openShelf !== null}

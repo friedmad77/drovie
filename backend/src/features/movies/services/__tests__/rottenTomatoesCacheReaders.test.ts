@@ -2,7 +2,7 @@
 
 /**
  * The RT cache stores three shapes and only `rottenTomatoesService` knows how to
- * tell them apart (see the OMDb block in backend/src/CLAUDE.md). The failure
+ * tell them apart (see the OMDb block in backend/src/features/movies/CLAUDE.md). The failure
  * marker is a *truthy object with no score fields*, so a module that reads the
  * cache directly and does `if (data) { ... data.critics_score }` gets something
  * that passes the truthiness check and then silently yields no rating.

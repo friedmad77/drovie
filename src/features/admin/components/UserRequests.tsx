@@ -278,7 +278,7 @@ const UserRequestCard: React.FC<UserRequestCardProps> = ({
           {(() => {
             const displayStatus = isDownloaded ? 'downloaded' : request.status;
             if (displayStatus === 'wanted') {
-              return <EarmarkWanted torrentCount={request.torrentAvailability?.count} />;
+              return <EarmarkWanted torrentCount={request.torrentAvailability?.count} healthScore={request.torrentAvailability?.healthScore} />;
             }
             return null;
           })()}
@@ -573,7 +573,7 @@ const EpisodeRequestCard: React.FC<EpisodeRequestCardProps> = ({
 
           {/* Wanted earmark badge (for wanted/pending, not downloading/available) */}
           {!isDownloading && !isDownloaded && !episodeIsAvailable && (actualStatus === 'wanted' || actualStatus === 'pending') && (
-            <EarmarkWanted torrentCount={episodeItem.torrentAvailability?.count} />
+            <EarmarkWanted torrentCount={episodeItem.torrentAvailability?.count} healthScore={episodeItem.torrentAvailability?.healthScore} />
           )}
 
           {/* Status badge (non-wanted statuses) */}
@@ -927,7 +927,7 @@ const ConsolidatedEpisodeCard: React.FC<ConsolidatedEpisodeCardProps> = ({
 
           {/* Wanted earmark badge (for wanted status) */}
           {overallStatus === 'wanted' && (
-            <EarmarkWanted torrentCount={aggregatedTorrentInfo.totalTorrents > 0 ? aggregatedTorrentInfo.totalTorrents : undefined} />
+            <EarmarkWanted torrentCount={aggregatedTorrentInfo.totalTorrents > 0 ? aggregatedTorrentInfo.totalTorrents : undefined} healthScore={aggregatedTorrentInfo.averageHealth} />
           )}
 
           {/* Status badge (non-wanted statuses) */}

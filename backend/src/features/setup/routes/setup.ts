@@ -5,6 +5,7 @@ import { isSetupCompleted } from '../services/ownerService';
 import { addReminder, isSkippableStep } from '../services/setupReminderService';
 import { detectBundledJackett } from '../services/bundledJackettService';
 import { storageSetupService } from '../services/storageSetupService';
+import { plexWebhookSetupService } from '../services/plexWebhookSetupService';
 import { createServiceLogger } from '../../../utils/logger';
 import apnsService from '../../external-services/services/apnsService';
 
@@ -122,6 +123,35 @@ router.post('/integrations', ...ownerOnly, async (req: AuthenticatedRequest, res
     res.json(await setupService.saveIntegrations(body));
   } catch (error) {
     sendError(res, error, 'Failed to save integrations');
+  }
+});
+
+/** The optional Plex webhook (PLX-343): is it on, and is there a key? */
+router.get('/plex-webhook', ...ownerOnly, async (_req: AuthenticatedRequest, res: Response) => {
+  try {
+    res.json(await plexWebhookSetupService.getStatus());
+  } catch (error) {
+    sendError(res, error, 'Failed to read the Plex webhook settings');
+  }
+});
+
+/**
+ * Turn the webhook on with a fresh key and return the URL to paste into
+ * Plex. Built from the saved app address; `fallbackAppUrl` (the address the
+ * browser is on) is used only when none was saved.
+ */
+router.post('/plex-webhook', ...ownerOnly, async (req: AuthenticatedRequest, res: Response) => {
+  const fallback = req.body?.fallbackAppUrl;
+  try {
+    const saved = (await setupService.getStatus()).appUrl;
+    const candidate = saved || (typeof fallback === 'string' ? fallback : null);
+    const appUrl = candidate && /^https?:\/\/[^\s/]+/.test(candidate) ? candidate : null;
+    if (!appUrl) {
+      return res.status(400).json({ error: 'Set Drovie\'s address first (the Address step), so Plex knows where to send events.' });
+    }
+    res.json(await plexWebhookSetupService.enable(appUrl));
+  } catch (error) {
+    sendError(res, error, 'Failed to turn on the Plex webhook');
   }
 });
 

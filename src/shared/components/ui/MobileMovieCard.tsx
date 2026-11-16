@@ -276,6 +276,7 @@ export const MobileMovieCard: React.FC<MobileMovieCardProps> = ({
           {/* On Plex earmark badge */}
           <PlexAvailabilityBadge
             variant="earmark"
+            isWatched={!!watchStatus.isWatched}
             isAvailableOnPlex={!!enrichedMovie.isAvailableOnPlex}
             isManualOverride={!!enrichedMovie.isManualOverride}
           />

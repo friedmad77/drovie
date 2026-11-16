@@ -29,6 +29,7 @@ import { Bookmark, BookmarkFilled } from '../../../shared/components/ui/icons';
 import { useWatchlist } from '../../../shared/contexts/WatchlistContext';
 import { REQUEST_STATUS_LABELS } from '../../../shared/utils/requestStatusLabels';
 import { requestFailureMessage } from '../../../shared/utils/requestFailureMessage';
+import { seasonRequestLabel, isSeasonFullyOnPlex } from '../utils/seasonRequestLabel';
 
 export interface SeasonDetailsContentProps {
   /** TV Show ID */
@@ -679,6 +680,8 @@ export const SeasonDetailsContent: React.FC<SeasonDetailsContentProps> = ({
   });
 
   const hasRequestedEpisodes = requestedEpisodes.length > 0;
+  // Nothing to request once the whole season is on Plex: the request button is hidden.
+  const seasonFullyOnPlex = isSeasonFullyOnPlex(episodes);
   const backdropUrl = tvShow?.backdrop_path ? `https://image.tmdb.org/t/p/w1280${tvShow.backdrop_path}` : null;
 
   const seasonAvailabilityState = calculateSingleSeasonAvailability(season, episodes);
@@ -803,7 +806,7 @@ export const SeasonDetailsContent: React.FC<SeasonDetailsContentProps> = ({
                         ? 'bg-gray-600 text-gray-400 border border-gray-600/20 cursor-not-allowed'
                         : 'bg-gradient-to-r from-plex-orange to-orange-500 text-white hover:from-plex-orange/90 hover:to-orange-500/90 border border-orange-400/30 shadow-lg'
                     }`}
-                    title={isReadyToRequest ? `Request ${selectedEpisodes.length} episode${selectedEpisodes.length !== 1 ? 's' : ''}` : 'Select all episodes'}
+                    title={isReadyToRequest ? seasonRequestLabel(selectedEpisodes.length, availableEpisodes.length) : 'Select all episodes'}
                   >
                     {isRequestLoading ? (
                       <>
@@ -811,7 +814,7 @@ export const SeasonDetailsContent: React.FC<SeasonDetailsContentProps> = ({
                         <span className="whitespace-nowrap">Requesting...</span>
                       </>
                     ) : isReadyToRequest ? (
-                      <span className="whitespace-nowrap">Request {selectedEpisodes.length}</span>
+                      <span className="whitespace-nowrap">{seasonRequestLabel(selectedEpisodes.length, availableEpisodes.length)}</span>
                     ) : (
                       <span className="whitespace-nowrap">Select All Episodes</span>
                     )}
@@ -1146,27 +1149,27 @@ export const SeasonDetailsContent: React.FC<SeasonDetailsContentProps> = ({
                             )}
                           </div>
                         )}
-                        <Button
-                          variant="secondary"
-                          onClick={handleRequestSeason}
-                          disabled={isRequestLoading || tvRequestsLoading || availableEpisodes.length === 0}
-                          className={`${showPlayButton ? 'flex-1' : 'w-full'} min-w-0 flex items-center justify-center space-x-2`}
-                        >
-                          {isRequestLoading ? (
-                            <>
-                              <div className="animate-spin w-4 h-4 border-2 border-white border-t-transparent rounded-full" />
-                              <span>Requesting...</span>
-                            </>
-                          ) : availableEpisodes.length === 0 && requestedEpisodes.length > 0 ? (
-                            'All episodes requested'
-                          ) : availableEpisodes.length === 0 ? (
-                            'All episodes on Plex'
-                          ) : isReadyToRequest ? (
-                            `Request ${selectedEpisodes.length} Episode${selectedEpisodes.length !== 1 ? 's' : ''}`
-                          ) : (
-                            'Select All Episodes'
-                          )}
-                        </Button>
+                        {!seasonFullyOnPlex && (
+                          <Button
+                            variant={availableEpisodes.length === 0 ? 'secondary' : 'primary'}
+                            onClick={handleRequestSeason}
+                            disabled={isRequestLoading || tvRequestsLoading || availableEpisodes.length === 0}
+                            className={`${showPlayButton ? 'flex-1' : 'w-full'} min-w-0 flex items-center justify-center space-x-2`}
+                          >
+                            {isRequestLoading ? (
+                              <>
+                                <div className="animate-spin w-4 h-4 border-2 border-white border-t-transparent rounded-full" />
+                                <span>Requesting...</span>
+                              </>
+                            ) : availableEpisodes.length === 0 && requestedEpisodes.length > 0 ? (
+                              'All episodes requested'
+                            ) : isReadyToRequest ? (
+                              seasonRequestLabel(selectedEpisodes.length, availableEpisodes.length)
+                            ) : (
+                              'Select All Episodes'
+                            )}
+                          </Button>
+                        )}
                       </div>
                     );
                   })()}
@@ -1298,27 +1301,27 @@ export const SeasonDetailsContent: React.FC<SeasonDetailsContentProps> = ({
 
                   {/* Desktop: Request Button - At bottom of metadata section */}
                   <div className="hidden lg:block pt-4 pb-2">
-                    <Button
-                      variant="secondary"
-                      onClick={handleRequestSeason}
-                      disabled={isRequestLoading || tvRequestsLoading || availableEpisodes.length === 0}
-                      className="w-full flex items-center justify-center space-x-2"
-                    >
-                      {isRequestLoading ? (
-                        <>
-                          <div className="animate-spin w-4 h-4 border-2 border-white border-t-transparent rounded-full" />
-                          <span>Requesting...</span>
-                        </>
-                      ) : availableEpisodes.length === 0 && requestedEpisodes.length > 0 ? (
-                        'All episodes requested'
-                      ) : availableEpisodes.length === 0 ? (
-                        'All episodes on Plex'
-                      ) : isReadyToRequest ? (
-                        `Request ${selectedEpisodes.length} Episode${selectedEpisodes.length !== 1 ? 's' : ''}`
-                      ) : (
-                        'Select All Episodes'
-                      )}
-                    </Button>
+                    {!seasonFullyOnPlex && (
+                      <Button
+                        variant={availableEpisodes.length === 0 ? 'secondary' : 'primary'}
+                        onClick={handleRequestSeason}
+                        disabled={isRequestLoading || tvRequestsLoading || availableEpisodes.length === 0}
+                        className="w-full flex items-center justify-center space-x-2"
+                      >
+                        {isRequestLoading ? (
+                          <>
+                            <div className="animate-spin w-4 h-4 border-2 border-white border-t-transparent rounded-full" />
+                            <span>Requesting...</span>
+                          </>
+                        ) : availableEpisodes.length === 0 && requestedEpisodes.length > 0 ? (
+                          'All episodes requested'
+                        ) : isReadyToRequest ? (
+                          seasonRequestLabel(selectedEpisodes.length, availableEpisodes.length)
+                        ) : (
+                          'Select All Episodes'
+                        )}
+                      </Button>
+                    )}
                   </div>
                 </div>
               </div>

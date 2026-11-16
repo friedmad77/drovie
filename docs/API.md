@@ -537,6 +537,25 @@ interface RecommendedDirector {
 - **Clear:** `DELETE /signals/:directorId?mediaType=person` (optionally `&kind=like|dislike`).
 - **Hydrate:** the current mark is echoed on each director here as `thumb`; for a standalone check use `GET /explicit-marks?mediaType=person`.
 
+### Rate queue (web "Sharpen your picks" shelf, PLX-337)
+
+| Method | Path | Body / Query | Returns |
+|--------|------|-------------|---------|
+| GET | `/api/taste/rate-queue` | Query `?limit=12` (1-30), `?skip=movie:550,tv:1399` | `RateQueueResponse` |
+
+```ts
+interface RateQueueItem {
+  tmdbId: number;
+  mediaType: 'movie' | 'tv';
+  title: string;
+  year: number | null;
+  posterPath: string | null;  // TMDB path; never null in practice (posterless titles are dropped)
+}
+interface RateQueueResponse { items: RateQueueItem[]; }
+```
+
+Titles with a `watched` signal (from the one-time Plex history warmup, its nightly re-scan, or a `media.scrobble` webhook; PLX-342) and no explicit `like`/`dislike`, most recently watched first. Rating one with `POST /signals` removes it from the next response. There is no skip signal kind, so the web client keeps skipped keys in `localStorage` and passes them as `skip` (malformed keys are ignored, at most 200). Titles missing from the detail caches are looked up through `tmdb_cache`/TMDB (PLX-341); a title still without a poster is left out.
+
 A director the user explicitly likes who also directed films they've enjoyed surfaces as a `because-you-like-director` shelf in `/api/discover/for-you`.
 
 ### Personalized discovery
@@ -549,6 +568,7 @@ A director the user explicitly likes who also directed films they've enjoyed sur
 interface ForYouResponse {
   sections: PersonalizedSection[];   // 0..limit Band-2 shelves
   tasteDriver?: string | null;       // one-line "why these?", e.g. "These picks lean Action, Thriller, and Drama."
+  tasteGenres?: string[];            // the same top genres as labels, strongest first (≤3); [] with no signals
   promptSurvey: boolean;             // true when user has < 5 signals OR personalization disabled
   generatedAt: string;               // ISO; for client cache freshness display
 }
@@ -564,7 +584,7 @@ interface PersonalizedSection {
 
 Generators: `because-watched`, `because-liked`, `because-requested`, `because-watched-tv`, `because-you-like` (actor), `because-you-like-director`, `inferred-person`, `top-genre`, `coming-soon`, `recently-available`. When a user has at least one positive signal but no generator produces a shelf above the 6-item minimum, the server injects a single `trending-in-top-genre` fallback so iOS never renders an empty Band 2 alongside the survey CTA. Server caches per-user for 6h; the cache is invalidated automatically when the user writes a new taste signal (including survey pick/drop responses).
 
-`tasteDriver` is a single sentence naming the user's top 3 scoring genres, built by `tasteDriverService`. It is null when personalization is off, the user has no signals, or no genre scores above zero. Web renders it inline as the label of the "View profile →" bar above the shelves; it replaced an earlier `insights: ForYouInsight[]` array of three cards, two of which described the recommender rather than the user's taste. No native client consumed `insights`.
+`tasteDriver` is a single sentence naming the user's top 3 scoring genres, built by `tasteDriverService`. It is null when personalization is off, the user has no signals, or no genre scores above zero. `tasteGenres` carries the same genres as display labels from the same merge, so the two never disagree. Web renders `tasteGenres` as the chips on the For You taste hero (PLX-337), whose headline is the AI summary from `GET /api/taste/profile`, falling back to "You lean …" built from the chips. Until PLX-337 web rendered `tasteDriver` as the label of a "View profile →" bar; it is kept for clients that read it. `tasteDriver` replaced an earlier `insights: ForYouInsight[]` array of three cards, two of which described the recommender rather than the user's taste. No native client consumed `insights`.
 
 ---
 
@@ -750,7 +770,7 @@ type InboxNotificationType =
 
 `admin_health` rows (PLX-295) go to every admin when a health check has been a problem for two runs in a row, and again when it recovers. `data` carries `{ url, tag, check_id, recovered }`. They are written even when push is disabled globally; the push itself goes to admins with `notify_on_new_requests` on.
 
-Each row's `data` JSON carries `{ url, tag }` plus type-specific fields (`request_id`, `media_title`, etc.).
+Each row's `data` JSON carries `{ url, tag }` plus type-specific fields (`request_id`, `media_title`, etc.). `request_id` and `media_id` are always JSON integers when present; the server normalizes them on write (PLX-346), because the iOS client decodes them as `Int`.
 
 ---
 
@@ -773,6 +793,7 @@ Poster/backdrop URLs returned by the API may be:
 
 ## Changelog / versioning
 
+- **2026-11-16** — **Additive: Plex webhook in setup (PLX-343).** `GET /api/setup/plex-webhook` (owner, setup wizard) → `{ enabled, keyConfigured }`; `POST /api/setup/plex-webhook` (`{ fallbackAppUrl? }`) turns `webhook_enabled` on, issues a new key and returns `{ enabled, keyConfigured, url }`, where `url` is `<origin>/api/webhooks/plex-event?api_key=…` and is shown once. 400 when no app address is saved and no `fallbackAppUrl` is sent. No existing route changed.
 - **2026-11-16** — **Push relay is opt-in (PLX-240, PLX-328).** Migration 223 turns `apns_relay_enabled` off for every server that has never registered with the relay; one that already registered keeps it on. Turning it on contacts nothing: the server registers on its first iOS push. New: `GET`/`POST /api/setup/push-relay` (owner, setup wizard; `{ enabled: boolean }` → `{ available, enabled }`, where `available` is false on a server with its own Apple key), `PUT /api/push/apns/relay` (admin; `{ enabled: boolean }` → the `GET /api/push/apns/status` body). `GET /api/push/apns/status` gains `relayAvailable`. `GET /api/health-checks` gains a `push` check.
 - **2026-11-16** — **Additive: iOS push relay (PLX-240).** `POST /api/push/apns/subscribe` accepts an optional `encryptionKey` (base64, 32 bytes; 400 if malformed). `GET /api/push/apns/status` gains `mode` (`'direct' | 'relay' | 'off'`) and, in relay mode, `relay: { url, registered, disabled, usedToday, dailyCap, encryptedDevices }`; `missing` is empty in relay mode. Servers without `APNS_*` now send iOS pushes through the relay as described under *Relay mode: encrypted payloads*. New settings `apns_relay_enabled`, `apns_relay_install_id`, `apns_relay_secret` (migration 222). Direct mode is unchanged.
 - **2026-11-16** — **Additive + behavioural (only for accounts an admin caps): kid accounts (PLX-291).** New `users.max_content_rating` and `content_ratings` cache (migration 221, no caps on upgrade). Admin `PATCH /api/users/:userId/content-rating`; `GET /api/users` gains `max_content_rating`, `GET /api/users/me/request-limits` gains `maxContentRating`. For a capped account, browse responses drop titles above the cap (shelves can come back shorter), a title page above it is 404 `content_rating_restricted`, and requests for it are 409 `content_rating_restricted` (GraphQL `CONTENT_RATING_RESTRICTED`).

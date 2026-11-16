@@ -8,7 +8,7 @@ jest.mock('../../../../shared/services/sseManager', () => ({
 
 import { pool } from '../../../../shared/database/db';
 import { sseManager } from '../../../../shared/services/sseManager';
-import notificationLogService from '../notificationLogService';
+import notificationLogService, { normalizeInboxData } from '../notificationLogService';
 
 const mockedQuery = pool.query as unknown as jest.Mock;
 const mockedBroadcast = sseManager.broadcastToUser as unknown as jest.Mock;
@@ -229,5 +229,46 @@ describe('notificationLogService.deleteOne / deleteRead', () => {
       'DELETE FROM notifications WHERE user_id = $1 AND read = true',
       [42]
     );
+  });
+});
+
+describe('notificationLogService id normalization (PLX-346)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('stores a string request_id as a number, since iOS drops the whole inbox on one bad row', async () => {
+    mockedQuery.mockResolvedValueOnce({ rows: [sampleRow()] });
+
+    await notificationLogService.record({
+      userId: 1,
+      type: 'media_available',
+      title: 't',
+      body: 'b',
+      data: { request_id: '1098', media_id: 153312, url: '/tv/153312' },
+    });
+
+    const stored = JSON.parse(mockedQuery.mock.calls[0][1][4]);
+    expect(stored).toEqual({ request_id: 1098, media_id: 153312, url: '/tv/153312' });
+  });
+
+  it('normalizes admin fan-out rows too', async () => {
+    mockedQuery.mockResolvedValueOnce({ rows: [], rowCount: 0 });
+
+    await notificationLogService.recordForAdmins({
+      type: 'admin_new_request',
+      title: 't',
+      body: 'b',
+      data: { request_id: '42', media_id: '7' },
+    });
+
+    const stored = JSON.parse(mockedQuery.mock.calls[0][1][3]);
+    expect(stored).toEqual({ request_id: 42, media_id: 7 });
+  });
+
+  it('drops an id that is not an integer rather than writing a row clients cannot decode', () => {
+    expect(normalizeInboxData({ request_id: 'abc', media_id: null, tag: 'x' }))
+      .toEqual({ media_id: null, tag: 'x' });
+    expect(normalizeInboxData(undefined)).toEqual({});
   });
 });
