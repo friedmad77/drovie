@@ -9,18 +9,38 @@ import { DOWNLOAD_PROVIDER_KEYS, readDownloadProviders, usedForLabel } from '../
 
 type Choice = 'arr' | 'putio';
 
-const CHOICES: Array<{ id: Choice; title: string; badge: string; text: string }> = [
+// Links inside a <label> don't toggle its radio: an <a> is interactive
+// content, so the click opens the page and leaves the choice alone.
+const link = (href: string, text: string) => (
+  <a className="text-plex-orange underline" href={href} target="_blank" rel="noreferrer">{text}</a>
+);
+
+const DROVIE_DOWNLOADER_URL = 'https://github.com/friedmad77/drovie-downloader';
+
+const CHOICES: Array<{ id: Choice; title: string; badge: string; text: React.ReactNode }> = [
   {
     id: 'arr',
     title: 'Radarr and Sonarr',
     badge: 'Recommended',
-    text: 'Drovie adds each approved movie to Radarr and each show to Sonarr, and they find, download and import the files. Use this if you already run them.',
+    text: (
+      <>
+        Drovie adds each approved movie to {link('https://radarr.video', 'Radarr')} and each show
+        to {link('https://sonarr.tv', 'Sonarr')}, and they find, download and import the files. Use
+        this if you already run them.
+      </>
+    ),
   },
   {
     id: 'putio',
     title: 'put.io',
     badge: 'Advanced',
-    text: 'Drovie searches your indexers with Jackett and sends a release to put.io. Getting files from put.io into your library needs a sync tool on your side.',
+    text: (
+      <>
+        Drovie searches your indexers with {link('https://github.com/Jackett/Jackett', 'Jackett')} and
+        sends a release to {link('https://put.io', 'put.io')}. Getting files from put.io into your
+        library needs a sync tool on your side, such as {link(DROVIE_DOWNLOADER_URL, 'Drovie Downloader')}.
+      </>
+    ),
   },
 ];
 
@@ -144,7 +164,11 @@ export const DownloadsStep: React.FC<DownloadsStepProps> = ({ onBack, onDone, on
                     usedFor={usedForLabel(providers.movies === 'putio', providers.tv === 'putio')}
                   />
                   <p className="text-xs text-gray-400">
-                    put.io needs Jackett to find releases: turn it on in the next step, Extras.
+                    put.io needs {link('https://github.com/Jackett/Jackett', 'Jackett')} to find releases.
+                    It isn&apos;t installed by default: start the bundled one
+                    with <code>docker compose --profile jackett up -d</code> and the next step,
+                    Extras, fills in its address and key. To copy finished downloads into your
+                    library, set up {link(DROVIE_DOWNLOADER_URL, 'Drovie Downloader')}.
                   </p>
                 </>
               )}

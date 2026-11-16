@@ -88,8 +88,8 @@ describe('SetupWizard', () => {
 
     render(<SetupWizard ownerName="Dave" onComplete={onComplete} onSignOut={vi.fn()} />);
 
-    await screen.findByText('http://192.168.1.10:32400');
-    fireEvent.click(screen.getByText('https://relay.plex.direct:8443'));
+    await screen.findByText('192.168.1.10:32400');
+    fireEvent.click(screen.getByText('relay.plex.direct:8443'));
     fireEvent.click(screen.getByRole('button', { name: 'Use this server' }));
 
     const keyInput = await screen.findByPlaceholderText('TMDB API key');
@@ -442,7 +442,24 @@ describe('SetupWizard', () => {
 
       expect(screen.getByTestId('download-client-putio')).toBeInTheDocument();
       expect(screen.queryByTestId('download-client-radarr')).not.toBeInTheDocument();
-      expect(screen.getByText(/put.io needs Jackett/)).toBeInTheDocument();
+      expect(screen.getByText(/to find releases/)).toBeInTheDocument();
+      expect(screen.getByText('docker compose --profile jackett up -d')).toBeInTheDocument();
+    });
+
+    it('links to Radarr, Sonarr, Jackett and Drovie Downloader', async () => {
+      render(<DownloadsStep onBack={vi.fn()} onDone={vi.fn()} onSkip={vi.fn()} />);
+      await screen.findByLabelText('put.io');
+
+      const hrefs = screen.getAllByRole('link').map(a => a.getAttribute('href'));
+      expect(hrefs).toEqual(expect.arrayContaining([
+        'https://radarr.video',
+        'https://sonarr.tv',
+        'https://github.com/Jackett/Jackett',
+        'https://github.com/friedmad77/drovie-downloader',
+      ]));
+      // A link inside a choice card opens the page without picking that card.
+      fireEvent.click(screen.getAllByRole('link', { name: 'Radarr' })[0]);
+      expect(screen.getByLabelText('Radarr and Sonarr')).not.toBeChecked();
     });
 
     it('lets each media type use a different client', async () => {
@@ -579,7 +596,7 @@ describe('SetupWizard', () => {
     });
 
     const walkToEmail = async () => {
-      await screen.findByText('http://192.168.1.10:32400');
+      await screen.findByText('192.168.1.10:32400');
       fireEvent.click(screen.getByRole('button', { name: 'Use this server' }));
       fireEvent.change(await screen.findByPlaceholderText('TMDB API key'), { target: { value: 'abc123' } });
       fireEvent.click(screen.getByRole('button', { name: 'Save key' }));
