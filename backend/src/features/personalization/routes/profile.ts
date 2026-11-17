@@ -137,7 +137,7 @@ router.get('/profile', requireAuth, async (req: AuthenticatedRequest, res) => {
     // here so the next /profile read after a failure self-heals. The in-flight
     // guard inside `scheduleBackgroundRegeneration` prevents read amplification.
     if (!cached && liveSignalCount >= MIN_SIGNALS_FOR_GENERATION) {
-      tasteSummaryService.scheduleBackgroundRegeneration(user.id, liveSignalCount);
+      tasteSummaryService.scheduleBackgroundRegeneration(user.id);
     }
     res.json(buildResponse(structured, cached, liveSignalCount));
   } catch (error) {

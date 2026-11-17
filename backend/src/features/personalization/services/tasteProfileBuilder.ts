@@ -190,7 +190,17 @@ class TasteProfileBuilder {
   async getDailyStructuredProfile(userId: number): Promise<StructuredTasteProfile> {
     const cached = await this.getCachedStructuredProfile(userId);
     if (cached) return cached;
+    return this.getFreshStructuredProfile(userId);
+  }
 
+  /**
+   * Rebuild from the live signals, bypassing the 1-day cache, and persist the
+   * result. The taste summary regenerates from this: generating from the
+   * cached row both ignored the signals that triggered the regen and stamped
+   * a stale `signalCount`, which kept the regen delta permanently "due" and
+   * sent a push on nearly every rating (PLX-358).
+   */
+  async getFreshStructuredProfile(userId: number): Promise<StructuredTasteProfile> {
     const inFlight = inFlightStructuredProfileBuilds.get(userId);
     if (inFlight) return inFlight;
 

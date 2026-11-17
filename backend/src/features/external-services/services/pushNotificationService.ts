@@ -20,6 +20,13 @@ const logger = createServiceLogger('PushNotification');
  * on a later day still notifies. See `wasMediaAvailableRecentlySent`. */
 const MEDIA_AVAILABLE_COOLDOWN_HOURS = 24;
 
+/** At most one "taste profile updated" notification per user in this window.
+ * The portrait regenerates every 10 taste signals, so rating a run of titles
+ * (the Sharpen Your Picks shelf) can rewrite it several times in a few
+ * minutes; the user only needs to hear about it once (PLX-358). See
+ * `wasTasteProfileUpdatedRecentlySent`. */
+const TASTE_PROFILE_UPDATED_COOLDOWN_HOURS = 24;
+
 export interface PushSubscriptionData {
   endpoint: string;
   keys: {
@@ -1429,6 +1436,29 @@ class PushNotificationService {
   }
 
   /**
+   * True when this user already got a "taste profile updated" notification
+   * (inbox row) inside the cooldown window. Fails open, like
+   * `wasMediaAvailableRecentlySent`: a lookup error sends rather than drops.
+   */
+  async wasTasteProfileUpdatedRecentlySent(userId: number): Promise<boolean> {
+    try {
+      const result = await pool.query(
+        `SELECT 1
+         FROM notifications
+         WHERE user_id = $1
+           AND type = 'taste_profile_updated'
+           AND created_at > NOW() - ($2 || ' hours')::interval
+         LIMIT 1`,
+        [userId, String(TASTE_PROFILE_UPDATED_COOLDOWN_HOURS)]
+      );
+      return (result.rowCount ?? 0) > 0;
+    } catch (error) {
+      logger.error(`Taste-profile cooldown lookup failed for user ${userId}:`, error);
+      return false;
+    }
+  }
+
+  /**
    * Send a push notification when a user's taste profile summary has been
    * regenerated. Fires only on actual summary writes (not background
    * structured-profile rebuilds).
@@ -1438,6 +1468,16 @@ class PushNotificationService {
     headline?: string;
   }): Promise<void> {
     try {
+      // Suppress before the inbox write: a notification we decided not to
+      // deliver should leave no inbox row either. The summary itself is still
+      // saved; only the announcement is rate-limited.
+      if (await this.wasTasteProfileUpdatedRecentlySent(data.userId)) {
+        logger.info(
+          `Suppressed taste profile updated notification for user ${data.userId} — already notified within ${TASTE_PROFILE_UPDATED_COOLDOWN_HOURS}h`
+        );
+        return;
+      }
+
       const trimmedHeadline = data.headline?.trim();
       const body = trimmedHeadline && trimmedHeadline.length > 0
         ? trimmedHeadline
