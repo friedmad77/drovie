@@ -14,6 +14,7 @@ jest.mock('../tasteProfileBuilder', () => ({
   default: {
     buildStructuredProfile: jest.fn(),
     getDailyStructuredProfile: jest.fn(),
+    getFreshStructuredProfile: jest.fn(),
   },
 }));
 jest.mock('../../../admin/services/settingsService', () => ({
@@ -43,10 +44,13 @@ import settingsService from '../../../admin/services/settingsService';
 import pushNotificationService from '../../../external-services/services/pushNotificationService';
 import tasteSummaryService, {
   MIN_SIGNALS_FOR_GENERATION,
+  REGEN_DEBOUNCE_MS,
 } from '../tasteSummaryService';
 
 const mockedQuery = pool.query as jest.Mock;
-const mockedBuilder = tasteProfileBuilder.getDailyStructuredProfile as jest.Mock;
+// generateAndPersist must build fresh, never read the 1-day cache (PLX-358).
+const mockedBuilder = tasteProfileBuilder.getFreshStructuredProfile as jest.Mock;
+const mockedDailyBuilder = tasteProfileBuilder.getDailyStructuredProfile as jest.Mock;
 const mockedGetSetting = settingsService.getSetting as jest.Mock;
 const mockedSendTasteProfilePush = pushNotificationService.sendTasteProfileUpdatedNotification as jest.Mock;
 
@@ -552,22 +556,72 @@ describe('tasteSummaryService', () => {
   });
 
   describe('scheduleBackgroundRegeneration', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+    afterEach(() => {
+      tasteSummaryService._clearInFlightForTests();
+      jest.useRealTimers();
+    });
+
+    const respondTo = (signalCount: number, lastGeneratedAt: number | null) => {
+      mockedQuery.mockImplementation(async (sql: string) => {
+        if (sql.includes('COUNT(*)')) return { rows: [{ n: signalCount }] };
+        if (sql.includes('SELECT signal_count_at_generation')) {
+          return { rows: lastGeneratedAt === null ? [] : [{ signal_count_at_generation: lastGeneratedAt }] };
+        }
+        return { rows: [] };
+      });
+    };
+
     it('does not call Anthropic when the api key setting is empty', async () => {
       mockedGetSetting.mockResolvedValue({ value: '' });
       tasteSummaryService.invalidateApiKeyCache();
-      tasteSummaryService.scheduleBackgroundRegeneration(1, 100);
-      // Drain the setImmediate task; with no key the path returns before
-      // any DB / Anthropic interaction.
-      await new Promise(r => setImmediate(r));
+      respondTo(100, null);
+      tasteSummaryService.scheduleBackgroundRegeneration(1);
+      await jest.advanceTimersByTimeAsync(REGEN_DEBOUNCE_MS);
       expect(mockMessagesCreate).not.toHaveBeenCalled();
     });
 
-    it('guards against concurrent regenerations for the same user', () => {
-      tasteSummaryService.scheduleBackgroundRegeneration(1, 100);
-      tasteSummaryService.scheduleBackgroundRegeneration(1, 100);
-      // The in-flight set should prevent the second call from queuing a
-      // second background task. This test mainly asserts no throw escapes.
-      expect(true).toBe(true);
+    it('waits for the quiet period before checking anything', async () => {
+      respondTo(100, null);
+      tasteSummaryService.scheduleBackgroundRegeneration(1);
+      await jest.advanceTimersByTimeAsync(REGEN_DEBOUNCE_MS - 1);
+      expect(mockedQuery).not.toHaveBeenCalled();
+    });
+
+    it('collapses a burst of signal writes into one generation and one push', async () => {
+      respondTo(100, 20);
+      mockedBuilder.mockResolvedValue(makeProfile({ signalCount: 100 }));
+      mockMessagesCreate.mockResolvedValue(makeAnthropicResponse(JSON.stringify({
+        headline: 'Burst', paragraphs: [{ text: 'p', referencedTmdbIds: [] }], tone: 'warm',
+      })));
+
+      // Thirty ratings, a couple of seconds apart: the Sharpen Your Picks shape.
+      for (let i = 0; i < 30; i++) {
+        tasteSummaryService.scheduleBackgroundRegeneration(1);
+        await jest.advanceTimersByTimeAsync(2_000);
+      }
+      await jest.advanceTimersByTimeAsync(REGEN_DEBOUNCE_MS);
+
+      expect(mockMessagesCreate).toHaveBeenCalledTimes(1);
+      expect(mockedSendTasteProfilePush).toHaveBeenCalledTimes(1);
+    });
+
+    it('stamps the live signal count, so the next write is not due again', async () => {
+      respondTo(100, 20);
+      mockedBuilder.mockResolvedValue(makeProfile({ signalCount: 100 }));
+      mockMessagesCreate.mockResolvedValue(makeAnthropicResponse(JSON.stringify({
+        headline: 'Live', paragraphs: [{ text: 'p', referencedTmdbIds: [] }], tone: 'warm',
+      })));
+
+      tasteSummaryService.scheduleBackgroundRegeneration(1);
+      await jest.advanceTimersByTimeAsync(REGEN_DEBOUNCE_MS);
+
+      expect(mockedDailyBuilder).not.toHaveBeenCalled();
+      const insert = mockedQuery.mock.calls.find(([sql]) => String(sql).includes('INSERT INTO user_taste_summaries'));
+      expect(insert).toBeDefined();
+      expect(insert![1][3]).toBe(100);
     });
   });
 });
