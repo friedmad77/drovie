@@ -8,6 +8,7 @@ import { WatchedIndicator } from '../../../shared/components/ui/WatchedIndicator
 import { useSeasonWatchStatus } from '../hooks/useSeasonWatchStatus';
 import { useTVShowRequests } from '../../../shared/contexts/TVShowRequestContext';
 import { REQUEST_STATUS_LABELS } from '../../../shared/utils/requestStatusLabels';
+import { useShowReadySources } from '../contexts/DownloadingEpisodesContext';
 
 interface SeasonCardsProps {
   tvShowId: number;
@@ -28,6 +29,7 @@ interface SeasonCardProps {
 const SeasonCard: React.FC<SeasonCardProps> = ({ season, tvShowId, availabilityState, onSeasonClick }) => {
   const watchStatus = useSeasonWatchStatus(season);
   const { getSeasonRequestStatus } = useTVShowRequests();
+  const seasonReady = useShowReadySources()(tvShowId, season.season_number);
   
   // Get season request status
   const requestStatus = getSeasonRequestStatus(tvShowId, season.season_number);
@@ -65,7 +67,7 @@ const SeasonCard: React.FC<SeasonCardProps> = ({ season, tvShowId, availabilityS
 
           {/* Wanted earmark badge */}
           {requestStatus === 'wanted' && availabilityState !== 'full' && (
-            <EarmarkWanted />
+            <EarmarkWanted torrentCount={seasonReady?.count} healthScore={seasonReady?.healthScore} />
           )}
 
           {/* Status Badges - Top Right */}

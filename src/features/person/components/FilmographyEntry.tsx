@@ -10,6 +10,7 @@ import { Movie, TVShow, PersonCredit, PersonDetails } from '../../../shared/type
 import { useDetailsNavigation } from '../../../shared/hooks/useDetailsNavigation';
 import { Film, Tv, CheckCircle } from 'lucide-react';
 import { getPosterUrl } from '../../../shared/utils/posterUtils';
+import { requestStatusLabel } from '../../../shared/utils/requestStatusLabels';
 
 interface FilmographyEntryProps {
   credit: PersonCredit;
@@ -195,7 +196,9 @@ export const FilmographyEntry: React.FC<FilmographyEntryProps> = ({
           {credit.request_status && (
             <span
               className={`text-xs px-2 py-0.5 rounded ${
-                credit.request_status === 'available'
+                credit.request_status === 'ready'
+                  ? 'bg-green-600 text-white font-semibold'
+                  : credit.request_status === 'available'
                   ? 'bg-green-500/20 text-green-400'
                   : credit.request_status === 'wanted'
                   ? 'bg-yellow-500/20 text-yellow-400'
@@ -204,7 +207,12 @@ export const FilmographyEntry: React.FC<FilmographyEntryProps> = ({
                   : 'bg-gray-500/20 text-gray-400'
               }`}
             >
-              {credit.request_status.charAt(0).toUpperCase() + credit.request_status.slice(1)}
+              {credit.request_status === 'ready'
+                ? 'Ready to download'
+                : requestStatusLabel(
+                    credit.request_status,
+                    credit.request_status.charAt(0).toUpperCase() + credit.request_status.slice(1)
+                  )}
             </span>
           )}
         </div>

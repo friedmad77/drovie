@@ -12,7 +12,6 @@ import { useDownloadingMovies } from '../../../features/movies/contexts/Download
 import { useBatchedMovieWatchStatus } from '../../../features/movies/hooks/useBatchedMovieWatchStatus';
 import { CircularProgress } from './CircularProgress';
 import { PlexAvailabilityBadge, EarmarkWanted } from './PlexAvailabilityBadge';
-import { WatchedIndicator } from './WatchedIndicator';
 import { WatchProgressBar } from './WatchProgressBar';
 import { formatTmdbRatingAsPercentage, isValidTmdbRating } from '../../utils/ratingUtils';
 import { getTransferStageCaption } from '../../utils/transferStageCaptions';
@@ -48,7 +47,7 @@ export const MobileMovieCard: React.FC<MobileMovieCardProps> = ({
   onCancelRequest,
   hideRequestButton = false
 }) => {
-  const { isMovieRequested, getMovieRequestStatus, requests, addRequestWithAvailability, deleteRequest } = useRequests();
+  const { isMovieRequested, getMovieRequestStatus, getMovieReadySources, requests, addRequestWithAvailability, deleteRequest } = useRequests();
   const { user } = useAuth();
   const { modals: { openProcessingModal, updateProcessingModal } } = useUI();
   const { downloadingMovies } = useDownloadingMovies();
@@ -254,13 +253,6 @@ export const MobileMovieCard: React.FC<MobileMovieCardProps> = ({
             </div>
           )}
 
-          {/* Watched indicator badge (top left of poster) */}
-          {enrichedMovie.isAvailableOnPlex && watchStatus.isWatched && (
-            <WatchedIndicator
-              isEpisodeWatched={watchStatus.isWatched}
-              className="absolute top-2 left-2 z-[5]"
-            />
-          )}
 
           {/* Watch progress bar (bottom edge of poster) */}
           {enrichedMovie.isAvailableOnPlex && (
@@ -286,7 +278,8 @@ export const MobileMovieCard: React.FC<MobileMovieCardProps> = ({
             const requestStatus = getMovieRequestStatus(enrichedMovie.id);
             const displayStatus = isDownloaded ? 'downloaded' : requestStatus;
             if (displayStatus === 'wanted' && !enrichedMovie.isAvailableOnPlex) {
-              return <EarmarkWanted />;
+              const readySources = getMovieReadySources(enrichedMovie.id);
+              return <EarmarkWanted torrentCount={readySources?.count} healthScore={readySources?.healthScore} />;
             }
             return null;
           })()}

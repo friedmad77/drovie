@@ -6,7 +6,6 @@ import { MovieStatusBadge } from './MovieStatusBadge';
 import { CircularProgress } from './CircularProgress';
 import { deriveCardProgress } from '../../utils/transferCardProgress';
 import { getTransferStageCaption } from '../../utils/transferStageCaptions';
-import { WatchedIndicator } from './WatchedIndicator';
 import { DevelopmentBadge } from './DevelopmentBadge';
 import { CardThumbs } from '../../../features/personalization/components/CardThumbs';
 import { Movie, TVShow } from '../../types';
@@ -176,6 +175,8 @@ const MovieCard: React.FC<MovieCardProps> = ({
   const { downloadingMovies } = useDownloadingMovies();
   const watchStatus = useBatchedMovieWatchStatus(enrichedMovie?.id);
   const requestStatus = getMovieRequestStatus(enrichedMovie.id);
+  const { getMovieReadySources } = useRequests();
+  const readySources = getMovieReadySources(enrichedMovie.id);
   const tasteActions = useCardTasteActions(enrichedMovie?.id, 'movie');
 
   const downloadingMovie = downloadingMovies.find(dm => dm.tmdbId === enrichedMovie.id);
@@ -216,10 +217,6 @@ const MovieCard: React.FC<MovieCardProps> = ({
           missingPosterFallbackDelayMs={1500}
         />
 
-        <WatchedIndicator
-          isEpisodeWatched={watchStatus.isWatched}
-          className="absolute top-2 left-2 z-[5]"
-        />
         
         {showRank && typeof index === 'number' && (
           <div className="absolute bottom-2 left-2 z-10 opacity-30">
@@ -267,7 +264,7 @@ const MovieCard: React.FC<MovieCardProps> = ({
 
         {/* Wanted earmark badge */}
         {requestStatus === 'wanted' && !enrichedMovie.isAvailableOnPlex && (
-          <EarmarkWanted />
+          <EarmarkWanted torrentCount={readySources?.count} healthScore={readySources?.healthScore} />
         )}
 
         <div className="absolute top-2 right-2 z-10 flex flex-row items-center gap-2">

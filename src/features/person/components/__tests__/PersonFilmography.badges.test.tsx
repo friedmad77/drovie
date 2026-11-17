@@ -18,6 +18,7 @@ import type { PersonCredits } from '../../../../shared/types';
 const availabilityMap = new Map<string, boolean>();
 let movieRequestStatus: string | null = null;
 let tvRequestStatus: string | null = null;
+let movieReadySources: { count: number; healthScore: number } | null = null;
 
 vi.mock(
   '../../hooks/useFilmographyPlexAvailability',
@@ -40,6 +41,7 @@ vi.mock('../../../../shared/hooks/useDetailsNavigation', () => ({
 vi.mock('../../../../shared/contexts/RequestContext', () => ({
   useRequests: () => ({
     getMovieRequestStatus: () => movieRequestStatus,
+    getMovieReadySources: () => movieReadySources,
   }),
 }));
 
@@ -80,6 +82,7 @@ beforeEach(() => {
   availabilityMap.clear();
   movieRequestStatus = null;
   tvRequestStatus = null;
+  movieReadySources = null;
 });
 
 describe('PersonFilmography status badges', () => {
@@ -106,7 +109,17 @@ describe('PersonFilmography status badges', () => {
 
     renderFilmography();
 
-    expect(screen.getByText('Wanted')).toBeInTheDocument();
+    expect(screen.getByText('Approved')).toBeInTheDocument();
+  });
+
+  it('renders Ready to download for a wanted movie with sources', () => {
+    movieRequestStatus = 'wanted';
+    movieReadySources = { count: 3, healthScore: 2 };
+
+    renderFilmography();
+
+    expect(screen.getByText('Ready to download')).toBeInTheDocument();
+    expect(screen.queryByText('Approved')).not.toBeInTheDocument();
   });
 
   it('renders the request-status badge for a requested TV credit', () => {
@@ -114,14 +127,14 @@ describe('PersonFilmography status badges', () => {
 
     renderFilmography();
 
-    expect(screen.getByText('Acquiring')).toBeInTheDocument();
+    expect(screen.getByText('Downloading')).toBeInTheDocument();
   });
 
   it('renders no status badges when nothing is available or requested', () => {
     renderFilmography();
 
     expect(screen.queryByText('On Plex')).not.toBeInTheDocument();
-    expect(screen.queryByText('Wanted')).not.toBeInTheDocument();
-    expect(screen.queryByText('Acquiring')).not.toBeInTheDocument();
+    expect(screen.queryByText('Approved')).not.toBeInTheDocument();
+    expect(screen.queryByText('Downloading')).not.toBeInTheDocument();
   });
 });

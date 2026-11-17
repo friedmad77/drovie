@@ -4,6 +4,7 @@ import { RottenTomatoesIcon } from '../../../shared/components/ui/RottenTomatoes
 import { TVShow } from '../../../shared/types';
 import { FadeInPoster } from '../../../shared/components/ui/FadeInPoster';
 import { PlexAvailabilityBadge, EarmarkWanted } from '../../../shared/components/ui/PlexAvailabilityBadge';
+import { useShowReadySources } from '../contexts/DownloadingEpisodesContext';
 import { WatchedIndicator } from '../../../shared/components/ui/WatchedIndicator';
 import { CardThumbs } from '../../personalization/components/CardThumbs';
 import { useCardTasteActions } from '../../personalization/hooks/useCardTasteActions';
@@ -38,6 +39,7 @@ export const CompactTVShowCard: React.FC<CompactTVShowCardProps> = ({
   // Use lazy enrichment for TV show data
   const { enrichedTVShow, elementRef } = useCachedTVShowEnrichment(tvShow);
   const { getTVShowRequestStatus } = useTVShowRequests();
+  const getShowReadySources = useShowReadySources();
   const tasteActions = useCardTasteActions(enrichedTVShow?.id, 'tv');
 
   // Calculate TV show watch status
@@ -114,14 +116,16 @@ export const CompactTVShowCard: React.FC<CompactTVShowCardProps> = ({
             </div>
           )}
 
-          {/* Watch status indicator - always positioned in top left */}
-          <WatchedIndicator
-            isFullyWatched={watchStatus.isFullyWatched}
-            hasWatchedEpisodes={watchStatus.hasWatchedEpisodes}
-            unwatchedEpisodeCount={watchStatus.unwatchedEpisodeCount}
-            className="absolute top-2 left-2 z-30"
-            size="medium"
-          />
+          {/* Unwatched-episode count (top left). Fully watched shows no badge:
+              the grey earmark already says it (PLX-353). */}
+          {!watchStatus.isFullyWatched && (
+            <WatchedIndicator
+              hasWatchedEpisodes={watchStatus.hasWatchedEpisodes}
+              unwatchedEpisodeCount={watchStatus.unwatchedEpisodeCount}
+              className="absolute top-2 left-2 z-30"
+              size="medium"
+            />
+          )}
 
           {/* Rank overlay for trending TV shows */}
           {listPosition && (
@@ -143,7 +147,10 @@ export const CompactTVShowCard: React.FC<CompactTVShowCardProps> = ({
 
           {/* Wanted earmark badge */}
           {requestStatus === 'wanted' && !enrichedTVShow.isAvailableOnPlex && (
-            <EarmarkWanted />
+            <EarmarkWanted
+              torrentCount={getShowReadySources(tvShow.id)?.count}
+              healthScore={getShowReadySources(tvShow.id)?.healthScore}
+            />
           )}
 
           {/* Top right badges container - horizontal layout */}

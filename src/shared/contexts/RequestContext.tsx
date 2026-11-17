@@ -5,6 +5,7 @@ import api from '../utils/apiClient';
 import { useAuth } from '../../features/authentication/AuthContext';
 import { handleRequestStatusChange } from '../utils/cacheBusting';
 import { EventBus } from '../events/EventBus';
+import { movieReadySources, type ReadySources } from '../utils/readySources';
 import {
   sdk,
   GetMovieRequestsQuery,
@@ -24,6 +25,8 @@ interface RequestContextType {
   isMovieRequested: (movieId: number) => boolean;
   isMovieRequestedByAnyone: (movieId: number) => boolean;
   getMovieRequestStatus: (movieId: number) => MovieRequest['status'] | null;
+  /** Sources for a wanted request that is ready to download, or null (PLX-356). */
+  getMovieReadySources: (movieId: number) => ReadySources | null;
 }
 
 const RequestContext = createContext<RequestContextType | undefined>(undefined);
@@ -386,6 +389,14 @@ export const RequestProvider: React.FC<RequestProviderProps> = ({ children }) =>
     return request ? request.status : null;
   }, [requests]);
 
+  const getMovieReadySources = useCallback((movieId: number): ReadySources | null => {
+    const request = requests.find(request =>
+      request.movie.id === movieId &&
+      request.status !== 'rejected'
+    );
+    return request ? movieReadySources(request) : null;
+  }, [requests]);
+
   // Fetch requests only when user is authenticated and auth loading is complete
   useEffect(() => {
     // Don't do anything while auth is still loading
@@ -500,7 +511,8 @@ export const RequestProvider: React.FC<RequestProviderProps> = ({ children }) =>
     isMovieRequested,
     isMovieRequestedByAnyone,
     getMovieRequestStatus,
-  }), [requests, loading, addRequest, addRequestWithAvailability, updateRequestStatus, updateRequestScreener, deleteRequest, fetchRequests, isMovieRequested, isMovieRequestedByAnyone, getMovieRequestStatus]);
+    getMovieReadySources,
+  }), [requests, loading, addRequest, addRequestWithAvailability, updateRequestStatus, updateRequestScreener, deleteRequest, fetchRequests, isMovieRequested, isMovieRequestedByAnyone, getMovieRequestStatus, getMovieReadySources]);
 
   return (
     <RequestContext.Provider value={contextValue}>
