@@ -32,7 +32,7 @@ Tailwind v3 and PostCSS are never passed a path — they are found by searching 
 
 The same applies one directory down: `backend/package.json` runs bare `jest`, `eslint src`, and `tsc`, so `backend/jest.config.js`, `backend/eslint.config.mjs`, and `backend/tsconfig.json` are the live backend configs.
 
-Everything else at the root is either a thin re-export of the `configs/build/` file (`eslint.config.js`, `vitest.config.ts` — kept because editors and a bare `vitest` auto-discover the root) or an IDE-facing tsconfig.
+Everything else at the root is either a thin re-export of the `configs/build/` file (`eslint.config.js`, `vitest.config.ts` — kept because editors and a bare `vitest` auto-discover the root) or the IDE-facing `tsconfig.json`, which only references `configs/build/tsconfig.app.json` and `tsconfig.node.json` (the root used to carry drifted copies of both; PLX-360 deleted them).
 
 ### ⚠️ `npx tsc --noEmit` at the root typechecks NOTHING
 
@@ -63,6 +63,21 @@ Before editing any config file:
 2. If no script names it, the tool auto-discovers from the **process cwd** — the repo root for root-level scripts, but `backend/` for anything behind `cd backend &&` (bare `jest`, `eslint src`, `tsc`). Edit the copy in that directory
 3. Never fix a config by copying the change into a duplicate. Delete duplicates, or make them re-export the canonical file
 4. See [configs/CLAUDE.md](configs/CLAUDE.md) for the full layout
+
+### What lives at the repo root, and why
+
+Keep the root to files that **must** be there. Everything else goes in a folder. Before adding a root file, check it belongs in this table:
+
+| File | Why it can't move |
+|---|---|
+| `install.sh`, `docker-compose.yml`, `.env.example` | The one-line installer and its docs fetch them from `raw.githubusercontent.com/friedmad77/drovie/main/<name>`; moving one breaks every published install command |
+| `downloader.env.example` | `docker-compose.yml` reads `downloader.env` from the folder it sits in |
+| `Dockerfile` | The single app image; `publish-image.yml` and the self-hosting docs build it by this path |
+| `index.html` | Vite's entry, resolved from its root (the repo root) |
+| `tailwind.config.js`, `postcss.config.js` | Auto-discovered from the cwd (see above) |
+| `eslint.config.js`, `vitest.config.ts`, `tsconfig.json` | Editor-facing pointers to `configs/build/` |
+| `package.json`, `package-lock.json` | npm |
+| `README.md`, `LICENSE`, `CLAUDE.md`, `AGENTS.md` | Read from the root by GitHub and coding agents. `CONTRIBUTING.md` and `SECURITY.md` live in `.github/`, which GitHub also reads |
 
 ## API Clients
 

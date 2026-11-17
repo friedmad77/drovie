@@ -17,7 +17,14 @@ const config = (overrides: Record<string, unknown> = {}) => ({
   url: 'http://jackett:9117/', apiKey: 'key', enabled: true, ...overrides,
 });
 const answer = (status: number, body: unknown) =>
-  ({ ok: status >= 200 && status < 300, status, json: async () => body }) as unknown as globalThis.Response;
+  ({
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+    text: async () => (typeof body === 'string' ? body : JSON.stringify(body)),
+  }) as unknown as globalThis.Response;
+const torznab = (...ids: string[]) =>
+  `<?xml version="1.0"?><indexers>${ids.map(id => `<indexer id="${id}" configured="true"><title>${id}</title></indexer>`).join('')}</indexers>`;
 
 describe('checkJackett', () => {
   const fetchMock = jest.fn();
@@ -70,5 +77,36 @@ describe('checkJackett', () => {
   it('is a problem when Jackett can\'t be reached', async () => {
     fetchMock.mockRejectedValue(new Error('ECONNREFUSED'));
     expect((await checkJackett()).message).toContain('can\'t reach Jackett at http://jackett:9117');
+  });
+
+  describe('with an admin password set (the JSON list redirects to the login page)', () => {
+    it('counts indexers through Torznab instead of reporting the redirect', async () => {
+      fetchMock
+        .mockResolvedValueOnce(answer(302, null))
+        .mockResolvedValueOnce(answer(200, torznab('iptorrents', 'speedcd', 'yts')));
+      expect(await checkJackett()).toEqual({ state: 'ok', message: 'Connected, 3 indexers.' });
+      expect(fetchMock.mock.calls[1][0]).toBe('http://jackett:9117/api/v2.0/indexers/all/results/torznab/api?t=indexers&configured=true&apikey=key');
+    });
+
+    it('reports a rejected key from the Torznab error body', async () => {
+      fetchMock
+        .mockResolvedValueOnce(answer(302, null))
+        .mockResolvedValueOnce(answer(200, '<?xml version="1.0"?><error code="100" description="Invalid API Key" />'));
+      expect((await checkJackett()).message).toContain('rejected the API key');
+    });
+
+    it('reports no indexers', async () => {
+      fetchMock
+        .mockResolvedValueOnce(answer(302, null))
+        .mockResolvedValueOnce(answer(200, torznab()));
+      expect((await checkJackett()).message).toContain('no indexers');
+    });
+
+    it('says it is not Jackett when Torznab gives no indexer list', async () => {
+      fetchMock
+        .mockResolvedValueOnce(answer(302, null))
+        .mockResolvedValueOnce(answer(200, '<html>login</html>'));
+      expect((await checkJackett()).message).toContain('isn\'t Jackett');
+    });
   });
 });

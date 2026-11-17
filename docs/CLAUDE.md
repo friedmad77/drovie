@@ -32,6 +32,10 @@ Local dev setup and workflow.
 - `getting-started.md` — Local dev quickstart
 - `DEVELOPMENT.md` — Detailed setup
 - `migration-guide.md` — Database migrations how-to
+- `environment-files.md` — Which `.env` file each process reads, and its template
+
+## security/
+Security framework (moved from the repo root in PLX-360): `README.md`, `policies/`, `auditing/`, `monitoring/`. `pentest-2026-06-13.md` stays private (not in the drovie snapshot).
 
 ## specs/
 Feature specs by date.

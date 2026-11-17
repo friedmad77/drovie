@@ -1,11 +1,11 @@
-# Assets Directory
+# Static assets (`public/static/`)
 
 This directory contains all organized static assets for Drovie.
 
 ## Directory Structure
 
 ```
-assets/
+public/static/
 ├── images/
 │   ├── backgrounds/        # Background images and videos
 │   │   ├── plex-request-bg.png
@@ -16,16 +16,14 @@ assets/
 │   │   └── logo.png
 │   └── placeholders/      # Placeholder images
 │       └── placeholder-person.svg
-├── fonts/                 # Custom fonts (currently empty)
-├── static/               # Static assets for build
 └── README.md             # This file
 ```
 
 ## Usage
 
-Assets are accessible in the application via the public symlink:
+Vite copies `public/` into the build as-is, so everything here is served at `static/...`:
 - **Development**: `/static/images/logos/logo.png` (under `VITE_BASE_PATH` when one is set)
-- **Production**: Same path through Docker volume mounting
+- **Production**: the same path, from the built `dist/`
 
 ## Asset Optimization
 
@@ -41,12 +39,9 @@ Assets are accessible in the application via the public symlink:
 3. Consider optimization for web delivery
 4. Update this README if adding new categories
 
-## Build Integration
+## History
 
-The `/public/static` symlink points to this directory, enabling:
-- Direct asset serving in development
-- Proper asset bundling in production builds
-- Consistent paths across environments
+This folder used to live at the repo root as `assets/`, with a `public/static` symlink pointing at it. PLX-360 moved it here and dropped the symlink; the served URLs did not change.
 
 ## Icon Specifications
 

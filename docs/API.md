@@ -195,7 +195,7 @@ The last timed run of the admin health checks (PLX-295). The server runs every c
 
 - `id`: `plex`, `tmdb`, `radarr`, `sonarr`, `putio`, `jackett`, `downloader`, `mediaShare`, `disk` or `push`. Clients should ignore ids they don't know.
 - `push` (PLX-240) covers browser push and iOS push together. It is `off` when push is turned off, and `ok` when the owner chose not to use the relay. It reads only what the server already knows (loaded keys, the relay's last answer, device counts) and never contacts Apple or the relay.
-- `jackett` (PLX-359) is `off` unless something downloads with put.io, since put.io releases are found through Jackett. It asks Jackett for its configured indexers and is a problem when Jackett isn't set up, torrent search is off, Jackett can't be reached or rejects the key, or it has no indexers.
+- `jackett` (PLX-359) is `off` unless something downloads with put.io, since put.io releases are found through Jackett. It asks Jackett for its configured indexers (through Torznab `t=indexers` when an admin password sends the JSON list to the login page, PLX-362) and is a problem when Jackett isn't set up, torrent search is off, Jackett can't be reached or rejects the key, or it has no indexers.
 - `state`: `ok`, `problem`, or `off` (not used on this server, e.g. Radarr when movies download with put.io). Only `problem` needs attention.
 - `message`: one plain sentence, ready to show.
 - `fixPath`: the web Settings page that fixes it (relative to the app's base path), set only for problems.

@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/images/logos/drovie-wordmark.svg">
-    <img alt="Drovie" src="assets/images/logos/drovie-wordmark-light.svg" width="260">
+    <source media="(prefers-color-scheme: dark)" srcset="public/static/images/logos/drovie-wordmark.svg">
+    <img alt="Drovie" src="public/static/images/logos/drovie-wordmark-light.svg" width="260">
   </picture>
 </p>
 
@@ -103,7 +103,7 @@ A request starts as **pending** (waiting for approval) or **wanted** (approved a
 
 ## Contributing
 
-Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers local development, the checks to run and how to open a pull request; the [docs](docs/) folder has the architecture, API and testing guides. To report a security problem, follow [SECURITY.md](SECURITY.md) instead of opening an issue.
+Contributions are welcome. [CONTRIBUTING.md](.github/CONTRIBUTING.md) covers local development, the checks to run and how to open a pull request; the [docs](docs/) folder has the architecture, API and testing guides. To report a security problem, follow [SECURITY.md](.github/SECURITY.md) instead of opening an issue.
 
 ## Privacy, terms and credits
 

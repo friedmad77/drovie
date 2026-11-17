@@ -18,7 +18,7 @@ fi
 # Check if local development volume exists
 if ! docker volume ls | grep -q "plex-request_jackett_local_config"; then
     echo "❌ Development Jackett volume (plex-request_jackett_local_config) not found"
-    echo "📝 Start development environment first: ./dev-local.sh"
+    echo "📝 Start development environment first: ./tools/development/dev-local.sh"
     exit 1
 fi
 

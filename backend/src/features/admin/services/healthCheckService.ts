@@ -160,6 +160,29 @@ async function checkPutio(): Promise<Outcome> {
 const JACKETT_TIMEOUT_MS = 10000;
 
 /**
+ * Configured indexers from Jackett's Torznab `t=indexers`, which accepts the
+ * API key even when an admin password guards the rest of the API. 'rejected'
+ * for a bad key; null when the answer isn't Torznab.
+ */
+async function torznabIndexerCount(
+  get: (path: string) => Promise<Response>,
+  key: string,
+): Promise<number | 'rejected' | null> {
+  let response: Response;
+  try {
+    response = await get(`/api/v2.0/indexers/all/results/torznab/api?t=indexers&configured=true&apikey=${key}`);
+  } catch {
+    return null;
+  }
+  if (response.status === 401 || response.status === 403) return 'rejected';
+  const body = await response.text().catch(() => '');
+  // Torznab reports errors in the body; 100 is "invalid API key".
+  if (/<error\b[^>]*code="10[01]"/.test(body)) return 'rejected';
+  if (!response.ok || !/<indexers\b/.test(body)) return null;
+  return (body.match(/<indexer\b/g) ?? []).length;
+}
+
+/**
  * put.io has no search of its own: Drovie finds releases for it through
  * Jackett. So Jackett only matters when something downloads with put.io.
  */
@@ -174,27 +197,37 @@ export async function checkJackett(): Promise<Outcome> {
   }
   if (!config.enabled) return problem('Torrent search is turned off, so put.io requests find no releases.');
   const base = config.url.replace(/\/+$/, '');
+  const key = encodeURIComponent(config.apiKey);
+  const get = (path: string) => withTimeout(fetch(`${base}${path}`, { redirect: 'manual' }), JACKETT_TIMEOUT_MS);
   let response: Response;
   try {
-    response = await withTimeout(
-      fetch(`${base}/api/v2.0/indexers?configured=true&apikey=${encodeURIComponent(config.apiKey)}`, { redirect: 'manual' }),
-      JACKETT_TIMEOUT_MS,
-    );
+    response = await get(`/api/v2.0/indexers?configured=true&apikey=${key}`);
   } catch {
     return problem(`Drovie can't reach Jackett at ${base}, so put.io requests find no releases.`);
   }
   if (response.status === 401 || response.status === 403) {
     return problem('Jackett rejected the API key, so put.io requests find no releases.');
   }
-  if (!response.ok) return problem(`Jackett answered with an error (HTTP ${response.status}), so put.io requests find no releases.`);
-  let indexers: unknown;
-  try {
-    indexers = await response.json();
-  } catch {
-    return problem(`Something at ${base} answered, but it isn't Jackett.`);
+  let count: number;
+  if (response.status >= 300 && response.status < 400) {
+    // With an admin password set, Jackett sends the JSON indexer list to its
+    // login page and only the Torznab API (what searches use) takes the key.
+    // Ask that instead.
+    const torznab = await torznabIndexerCount(get, key);
+    if (torznab === 'rejected') return problem('Jackett rejected the API key, so put.io requests find no releases.');
+    if (torznab === null) return problem(`Something at ${base} answered, but it isn't Jackett.`);
+    count = torznab;
+  } else {
+    if (!response.ok) return problem(`Jackett answered with an error (HTTP ${response.status}), so put.io requests find no releases.`);
+    let indexers: unknown;
+    try {
+      indexers = await response.json();
+    } catch {
+      return problem(`Something at ${base} answered, but it isn't Jackett.`);
+    }
+    if (!Array.isArray(indexers)) return problem(`Something at ${base} answered, but it isn't Jackett.`);
+    count = indexers.filter(i => (i as { configured?: unknown })?.configured !== false).length;
   }
-  if (!Array.isArray(indexers)) return problem(`Something at ${base} answered, but it isn't Jackett.`);
-  const count = indexers.filter(i => (i as { configured?: unknown })?.configured !== false).length;
   if (count === 0) return problem('Jackett has no indexers yet, so put.io requests find no releases. Add one in Jackett.');
   return ok(`Connected, ${count} indexer${count === 1 ? '' : 's'}.`);
 }

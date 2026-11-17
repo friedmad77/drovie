@@ -34,10 +34,9 @@ Please give us a reasonable chance to ship a fix before you disclose publicly.
 
 ### Setting Up Your Development Environment
 
-1. Copy the example environment files:
+1. Copy the example environment file (which file reads what: [docs/development/environment-files.md](../docs/development/environment-files.md)):
    ```bash
-   cp environments/.env.example .env
-   cp backend/.env.example backend/.env
+   cp backend/.env.example backend/.env.local
    ```
 
 2. Fill in your own API keys (get them from the respective services)
@@ -53,7 +52,7 @@ Please give us a reasonable chance to ship a fix before you disclose publicly.
 
 4. Set proper file permissions:
    ```bash
-   chmod 600 .env backend/.env
+   chmod 600 backend/.env.local
    ```
 
 ### Files That Should NEVER Be Committed
@@ -65,10 +64,6 @@ The following files contain secrets and are gitignored:
 - `backend/.env`
 - `backend/.env.local`
 - `backend/.env.prod`
-- `environments/.env.prod`
-- `environments/development/.env.development`
-- `environments/development/.env.local`
-- `environments/production/.env.production`
 - `local-db-backup-*.sql`
 - `.claude/settings.local.json`
 

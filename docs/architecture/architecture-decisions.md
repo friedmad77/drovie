@@ -34,7 +34,7 @@ src/features/
 ## ADR-002: Environment Configuration Consolidation
 
 **Date**: September 2024
-**Status**: Implemented (Phase 1)
+**Status**: Superseded (November 2026, PLX-360). The `environments/` templates drifted from `backend/.env.example` and nothing read them, so the folder was deleted. Which file each process reads is now in `docs/development/environment-files.md`.
 **Context**: Environment files scattered across root and backend directories with inconsistent naming and security practices.
 
 **Decision**: Consolidate all environment configuration in `/environments/` directory:
@@ -198,7 +198,7 @@ testing/
 ## ADR-008: Security and Monitoring Framework
 
 **Date**: Planned (Phase 5)
-**Status**: Planned
+**Status**: Implemented. Moved from the repo root to `docs/security/` in November 2026 (PLX-360).
 **Context**: Need for comprehensive security documentation and monitoring procedures.
 
 **Decision**: Create security framework documentation:

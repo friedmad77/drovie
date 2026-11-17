@@ -184,10 +184,7 @@ docker-compose -f deployment/docker/docker-compose.yml down
 
 ## Environment Integration
 
-Deployment scripts automatically use environment files from the `/environments/` directory:
-- `.env` - Development environment (user-specific, git-ignored)
-- `environments/.env.example` - Environment template
-- `environments/.env.prod` - Production environment template
+Production reads `.env.prod` at the root of the checkout, which the CI deploy job writes from GitHub secrets (template: `.env.prod.example`). Self-hosted installs read `.env` beside `docker-compose.yml` (template: `.env.example`). The full map of which process reads which file is in [docs/development/environment-files.md](../docs/development/environment-files.md).
 
 ## Health Checks
 

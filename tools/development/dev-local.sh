@@ -5,6 +5,9 @@
 
 set -e
 
+# Run from the repo root wherever this is called from.
+cd "$(dirname "$0")/../.."
+
 echo "🚀 Plex Request App - Local Hybrid Development"
 echo "=============================================="
 echo
@@ -173,7 +176,7 @@ echo "   - TMDB API Key (required for movie search)"
 echo "   - Plex Server URL and Token"
 echo "   - Jackett API Key (for torrent search)"
 echo "2. Configure Jackett indexers at http://localhost:9117"
-echo "   OR copy production config: ./scripts/copy-jackett-config.sh"
+echo "   OR copy production config: ./tools/maintenance/copy-jackett-config.sh"
 
 # Wait for processes
 wait

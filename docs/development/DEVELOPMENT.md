@@ -16,7 +16,7 @@ nano backend/.env.local
 ### 2. Start Development Environment
 ```bash
 # Option A: All-in-one script (recommended)
-./dev-local.sh
+./tools/development/dev-local.sh
 
 # Option B: Manual startup (3 terminals)
 npm run dev:db          # Terminal 1: Start PostgreSQL
@@ -40,11 +40,11 @@ npm run dev             # Terminal 3: Start frontend
 1. Make your code changes
 2. Save files (auto-reload triggers)
 3. Test in browser at http://localhost:3000/
-4. To contribute the change, run the tests and open a pull request (see [CONTRIBUTING.md](../../CONTRIBUTING.md)). Running Drovie for real uses the published image, not a source build: see [Upgrading](../self-hosting/upgrading.md).
+4. To contribute the change, run the tests and open a pull request (see [CONTRIBUTING.md](../../.github/CONTRIBUTING.md)). Running Drovie for real uses the published image, not a source build: see [Upgrading](../self-hosting/upgrading.md).
 
 ### Stopping Development
 ```bash
-# If using dev-local.sh script
+# If using tools/development/dev-local.sh
 Ctrl+C  # Automatically cleans up all services
 
 # If using manual commands

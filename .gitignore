@@ -40,17 +40,9 @@ public/version.json
 *.temp
 *.tmp
 
-# Environment files (new structure)
-/environments/.env
-/environments/.env.local
-/environments/development/.env.development
-/environments/development/.env.local
-/environments/production/.env.production
-/environments/production/.env.staging
-
-# Keep templates
-!/environments/.env.example
-!/environments/**/*.example
+# environments/ was removed (PLX-360); keep ignoring it so any old local
+# env files left in a checkout can never be committed.
+/environments/
 
 .claude/agents/backend-engineer.md
 .claude/agents/frontend-architect.md
@@ -70,12 +62,6 @@ backend/.env.test
 # Root environment files (secrets)
 .env.prod
 !.env.prod.example
-
-# Production environment files
-environments/.env.prod
-environments/development/.env.development
-environments/development/.env.local
-environments/production/.env.production
 
 # Debug files
 .cursor/
