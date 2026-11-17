@@ -9,13 +9,12 @@ Thanks for helping out. This is a small project, so the process is light.
 
 ## Setting up
 
-The app is a React + Vite frontend (`src/`) and an Express + PostgreSQL backend (`backend/`). See [docs/development/getting-started.md](docs/development/getting-started.md) for the full local setup. In short:
+The app is a React + Vite frontend (`src/`) and an Express + PostgreSQL backend (`backend/`). See [docs/development/getting-started.md](../docs/development/getting-started.md) for the full local setup. In short:
 
 ```bash
 npm install
 (cd backend && npm install)
-cp environments/.env.example .env
-cp backend/.env.example backend/.env
+cp backend/.env.example backend/.env.local   # see docs/development/environment-files.md
 docker compose -f deployment/docker/docker-compose.local.yml up -d   # Postgres (+ optional Jackett)
 (cd backend && npm run dev)   # start the backend first: it owns port 3001
 npm run dev                   # then the frontend, at http://localhost:3000/
@@ -39,7 +38,7 @@ Note that a bare `npx tsc --noEmit` at the repo root checks nothing; use `npm ru
 - Keep each pull request to one logical change, and include tests for behavior changes.
 - Use [Conventional Commits](https://www.conventionalcommits.org/) for commit messages and PR titles, for example `fix(api): handle empty search results`.
 - New database changes go in a new numbered migration in `backend/src/shared/database/db/migrations/`. Never edit a migration that has already shipped, and write migrations to be safe to re-run (`IF NOT EXISTS`, `ON CONFLICT DO NOTHING`).
-- If you change an API route, a response shape or an SSE event, update [docs/API.md](docs/API.md). Native clients decode these responses and break silently on renamed fields.
+- If you change an API route, a response shape or an SSE event, update [docs/API.md](../docs/API.md). Native clients decode these responses and break silently on renamed fields.
 
 ## Tech stack
 
@@ -70,22 +69,21 @@ src/                # React frontend
 backend/            # Express API + migrations
 configs/            # Build, database and indexer configuration
 deployment/         # Docker, nginx, monitoring
-docs/               # Architecture, API and ops guides
-environments/       # Environment templates (.env.example)
-security/           # Security documentation
+docs/               # Architecture, API, security and ops guides
+public/             # Static files copied into the build (public/static/ = images, icons, email banner)
 testing/            # Test helpers and fixtures
 tools/              # Maintenance, CI and dev scripts
 ```
 
 ## Further reading
 
-- [Getting started](docs/development/getting-started.md) and [development guide](docs/development/DEVELOPMENT.md)
-- [Client API contract](docs/API.md)
-- [Deployment](deployment/README.md) and [self-hosting](docs/self-hosting/README.md)
-- [Testing](docs/testing/TESTING.md)
-- [Architecture](docs/architecture/)
-- [Security](security/README.md)
+- [Getting started](../docs/development/getting-started.md) and [development guide](../docs/development/DEVELOPMENT.md)
+- [Client API contract](../docs/API.md)
+- [Deployment](../deployment/README.md) and [self-hosting](../docs/self-hosting/README.md)
+- [Testing](../docs/testing/TESTING.md)
+- [Architecture](../docs/architecture/)
+- [Security](../docs/security/README.md)
 
 ## License
 
-By contributing, you agree that your contributions are licensed under the project's [AGPL-3.0 license](LICENSE).
+By contributing, you agree that your contributions are licensed under the project's [AGPL-3.0 license](../LICENSE).

@@ -36,7 +36,7 @@ cd drovie
 
 # Verify project structure
 ls -la
-# Should see: src/, backend/, public/, assets/, security/, etc.
+# Should see: src/, backend/, public/, docs/, tools/, etc.
 ```
 
 ### 2. Environment Configuration
@@ -169,8 +169,8 @@ git push origin feature/your-feature-name
 - [ ] **Frontend**: React 18 + TypeScript + Vite in `/src/`
 - [ ] **Backend**: Express.js + TypeScript in `/backend/src/`
 - [ ] **Database**: PostgreSQL with migrations in `/backend/src/db/migrations/`
-- [ ] **Assets**: Organized in `/assets/` with symlink from `/public/static/`
-- [ ] **Security**: Documentation in `/security/` directory
+- [ ] **Assets**: Organized in `public/static/`
+- [ ] **Security**: Documentation in `docs/security/`
 - [ ] **Tools**: Development utilities in `/tools/` directory
 
 ### 12. Key Concepts
@@ -269,8 +269,8 @@ cd backend && npm run dev
 - [ ] **Main Documentation**: `/CLAUDE.md` - Project overview and commands
 - [ ] **Frontend Architecture**: `/src/CLAUDE.md` - React patterns and components
 - [ ] **Backend Architecture**: `/backend/src/CLAUDE.md` - API and services
-- [ ] **Security Framework**: `/security/README.md` - Security policies and logging
-- [ ] **Asset Management**: `/assets/README.md` - Asset organization
+- [ ] **Security Framework**: `docs/security/README.md` - Security policies and logging
+- [ ] **Asset Management**: `public/static/README.md` - Asset organization
 
 ### 19. External Resources
 - [ ] **React Documentation**: https://react.dev/
@@ -320,7 +320,7 @@ cd backend && npm run dev
 - **Documentation Issues**: Check `/CLAUDE.md` and feature-specific docs
 - **Technical Problems**: Review troubleshooting section above
 - **Development Questions**: Consult existing code patterns
-- **Security Concerns**: Review `/security/` documentation
+- **Security Concerns**: Review `docs/security/` documentation
 - **Database Issues**: Check migration documentation in backend
 
 ### Quick Reference Commands

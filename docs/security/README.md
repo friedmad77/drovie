@@ -196,14 +196,14 @@ security/
 ## Related Documentation
 
 ### Technical Documentation
-- [Frontend Architecture](../src/CLAUDE.md) - Frontend security patterns
-- [Backend Architecture](../backend/src/CLAUDE.md) - Backend security implementation
-- [Deployment Guide](../DEPLOYMENT.md) - Security configuration
-- [Development Guide](../DEVELOPMENT.md) - Secure development practices
+- [Frontend Architecture](../../src/CLAUDE.md) - Frontend security patterns
+- [Backend Architecture](../../backend/src/CLAUDE.md) - Backend security implementation
+- [Deployment Guide](../../deployment/README.md) - Security configuration
+- [Development Guide](../development/DEVELOPMENT.md) - Secure development practices
 
 ### Operational Documentation
-- [CLAUDE.md](../CLAUDE.md) - Project overview and security context
-- [README.md](../README.md) - Project setup and security requirements
-- [Environment Setup](../setup-env.sh) - Secure environment configuration
+- [CLAUDE.md](../../CLAUDE.md) - Project overview and security context
+- [README.md](../../README.md) - Project setup and security requirements
+- [Environment Setup](../../tools/development/setup-env.sh) - Secure environment configuration
 
 This security framework provides comprehensive protection for the Plex Request application while maintaining usability and performance.

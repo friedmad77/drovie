@@ -52,7 +52,7 @@ When you find a duplicate config, resolve it — delete it, or turn it into a re
 
 ### TypeScript
 - Strict mode on
-- Project references via `configs/build/tsconfig.json`
+- Project references via `configs/build/tsconfig.json`. The root `tsconfig.json` is only a pointer for editors: it references the two files here and holds no options of its own
 - Backend uses `backend/tsconfig.json`, auto-discovered by the bare `tsc` in `backend/package.json`.
 
 ### Tailwind
