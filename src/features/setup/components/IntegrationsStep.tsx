@@ -306,6 +306,8 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({ onBack, onDo
 
           {webhook && <PlexWebhookCard status={webhook} onEnabled={setWebhook} />}
 
+          {/* API-key extras pair up on wide screens; the cards above need the full width. */}
+          <div className="grid gap-3 md:grid-cols-2 items-start">
           {INTEGRATIONS.map(integration => {
             const on = enabled.has(integration.id);
             const configured = isConfigured(integration.id, status);
@@ -347,6 +349,7 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({ onBack, onDo
               </div>
             );
           })}
+          </div>
         </div>
       )}
 

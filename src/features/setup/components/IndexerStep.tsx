@@ -146,7 +146,7 @@ export const IndexerStep: React.FC<IndexerStepProps> = ({ initial, onBack, onDon
       {status === null && !error && <p className="text-sm text-gray-400">Loading…</p>}
 
       {status && (
-        <div className="space-y-2" role="radiogroup" aria-label="Indexer">
+        <div className="grid gap-2 md:grid-cols-3" role="radiogroup" aria-label="Indexer">
           {CHOICES.map(c => (
             <div
               key={c.id}
@@ -166,7 +166,7 @@ export const IndexerStep: React.FC<IndexerStepProps> = ({ initial, onBack, onDon
                   aria-label={c.title}
                 />
                 <span className="flex-1">
-                  <span className="flex items-center gap-2">
+                  <span className="flex flex-wrap items-center gap-x-2">
                     <span className="font-medium">{c.title}</span>
                     <span className="text-xs text-gray-400">{c.badge}</span>
                     {c.id === 'jackett' && savedUrl && savedKey && <span className="text-xs text-green-400">Configured</span>}
@@ -174,42 +174,42 @@ export const IndexerStep: React.FC<IndexerStepProps> = ({ initial, onBack, onDon
                   <span className="block text-sm text-gray-400">{c.text}</span>
                 </span>
               </label>
-
-              {c.id === 'jackett' && choice === 'jackett' && (
-                <div className="mt-3 ml-7 space-y-2">
-                  {bundled?.found ? (
-                    <BundledJackettNote bundled={bundled} useBundled={usingBundled} onToggle={() => setUseBundled(u => !u)} />
-                  ) : (
-                    <p className="text-xs text-gray-400">
-                      Jackett isn&apos;t installed by default. Start the bundled one with{' '}
-                      <code>docker compose --profile jackett up -d</code> and come back to this step, or enter the
-                      address and API key of a Jackett you already run (shown at the top of its dashboard).
-                    </p>
-                  )}
-                  {!usingBundled && (
-                    <>
-                      <Input
-                        type="text"
-                        autoComplete="off"
-                        aria-label="Jackett address"
-                        placeholder={savedUrl ? `Saved: ${savedUrl}` : 'http://jackett:9117'}
-                        value={jackettUrl}
-                        onChange={e => setJackettUrl(e.target.value)}
-                      />
-                      <Input
-                        type="password"
-                        autoComplete="off"
-                        aria-label="Jackett API key"
-                        placeholder={savedKey ? 'Jackett API key (saved; leave blank to keep)' : 'Jackett API key'}
-                        value={jackettKey}
-                        onChange={e => setJackettKey(e.target.value)}
-                      />
-                    </>
-                  )}
-                </div>
-              )}
             </div>
           ))}
+        </div>
+      )}
+
+      {status && choice === 'jackett' && (
+        <div className="space-y-2" data-testid="jackett-config">
+          {bundled?.found ? (
+            <BundledJackettNote bundled={bundled} useBundled={usingBundled} onToggle={() => setUseBundled(u => !u)} />
+          ) : (
+            <p className="text-xs text-gray-400">
+              Jackett isn&apos;t installed by default. Start the bundled one with{' '}
+              <code>docker compose --profile jackett up -d</code> and come back to this step, or enter the
+              address and API key of a Jackett you already run (shown at the top of its dashboard).
+            </p>
+          )}
+          {!usingBundled && (
+            <div className="grid gap-2 md:grid-cols-2">
+              <Input
+                type="text"
+                autoComplete="off"
+                aria-label="Jackett address"
+                placeholder={savedUrl ? `Saved: ${savedUrl}` : 'http://jackett:9117'}
+                value={jackettUrl}
+                onChange={e => setJackettUrl(e.target.value)}
+              />
+              <Input
+                type="password"
+                autoComplete="off"
+                aria-label="Jackett API key"
+                placeholder={savedKey ? 'Jackett API key (saved; leave blank to keep)' : 'Jackett API key'}
+                value={jackettKey}
+                onChange={e => setJackettKey(e.target.value)}
+              />
+            </div>
+          )}
         </div>
       )}
 

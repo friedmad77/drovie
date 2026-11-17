@@ -178,7 +178,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ ownerName, onComplete,
 
   return (
     <div className="min-h-screen brand-backdrop text-white flex items-start sm:items-center justify-center px-4 py-10">
-      <div className="w-full max-w-xl">
+      <div className="w-full max-w-4xl">
         <div className="mb-6">
           <h1 className="text-2xl font-bold">Set up your request server</h1>
           <p className="text-gray-400 mt-1">
@@ -187,19 +187,23 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ ownerName, onComplete,
           </p>
         </div>
 
-        <ol className="flex gap-2 mb-6 text-xs" aria-label="Setup steps">
+        <ol className="flex gap-1 sm:gap-2 mb-6 text-xs" aria-label="Setup steps">
           {steps.map((s, i) => (
             <li
               key={s.id}
               aria-current={s.id === step ? 'step' : undefined}
               className={`flex-1 border-t-2 pt-2 ${i <= stepIndex ? 'border-plex-orange text-white' : 'border-gray-700 text-gray-500'}`}
             >
-              {s.label}
+              <span className="sr-only sm:not-sr-only">{s.label}</span>
             </li>
           ))}
         </ol>
+        {/* Eight labels don't fit a phone; it gets the bars plus one line. */}
+        <p aria-hidden="true" className="sm:hidden -mt-4 mb-6 text-xs text-gray-400">
+          Step {stepIndex + 1} of {steps.length}: <span className="text-white">{steps[stepIndex]?.label}</span>
+        </p>
 
-        <div className="bg-plex-gray/40 border border-gray-700 rounded-xl p-5 space-y-4">
+        <div className="bg-plex-gray/40 border border-gray-700 rounded-xl p-5 sm:p-8 space-y-4">
           {step === 'plex' && (
             <>
               <h2 className="text-lg font-semibold">Choose your Plex server</h2>

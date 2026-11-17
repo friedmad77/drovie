@@ -138,7 +138,7 @@ export const DownloadsStep: React.FC<DownloadsStepProps> = ({ indexer = null, on
 
       {settings && (
         <div className="space-y-4">
-          <div className="space-y-2" role="radiogroup" aria-label="Download client">
+          <div className="grid gap-2 md:grid-cols-2" role="radiogroup" aria-label="Download client">
             {CHOICES.map(c => {
               const locked = jackettOnly && c.id === 'arr';
               return (
@@ -158,7 +158,7 @@ export const DownloadsStep: React.FC<DownloadsStepProps> = ({ indexer = null, on
                   aria-label={c.title}
                 />
                 <span className="flex-1">
-                  <span className="flex items-center gap-2">
+                  <span className="flex flex-wrap items-center gap-x-2">
                     <span className="font-medium">{c.title}</span>
                     <span className="text-xs text-gray-400">{c.badge}</span>
                   </span>
