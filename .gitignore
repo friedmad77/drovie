@@ -74,3 +74,6 @@ cloudflared/
 dist-plex
 dist-drovie
 downloader.env
+
+# Production deploy state on the prod host (PLX-368): last good image, rollback tree
+deploy-state/

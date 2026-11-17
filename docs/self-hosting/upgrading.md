@@ -49,6 +49,23 @@ Moving back usually means the database is newer than that image knows: the
 app then refuses to start and says so, without changing anything. Treat it as
 a rollback (below), or stay put until the channel catches up.
 
+### From Settings
+
+**Settings › System › Updates** shows the version you run, and whether a newer
+one is out on your channel (the server asks GitHub every six hours; turn
+"Check for updates" off to stop it). Admins also see a notice on Home.
+
+You can choose the channel or pin an exact version there too. Drovie only
+records the choice: it has no access to Docker, so it can't replace its own
+container. The page shows the `DROVIE_VERSION` line and the commands that
+apply it.
+
+To update without running the commands yourself, run something beside Drovie
+that pulls new images: [Watchtower](https://containrrr.dev/watchtower/), or a
+scheduled `docker compose pull && docker compose up -d`. Either one follows
+whatever `DROVIE_VERSION` says, and the automatic backup above still runs
+before any migration.
+
 `GET /api/version` reports the version and channel you are running, for
 example `curl -s http://localhost:3001/api/version`.
 

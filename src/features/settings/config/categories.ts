@@ -47,6 +47,7 @@ export type SectionId =
   // System
   | 'status'
   | 'background_jobs'
+  | 'updates'
   | 'storage'
   | 'cache'
   | 'audit_log'
@@ -249,7 +250,7 @@ export const categories: Category[] = [
   {
     id: 'system',
     name: 'System',
-    description: 'Status, background jobs, storage, caching and diagnostics',
+    description: 'Status, background jobs, updates, storage, caching and diagnostics',
     icon: 'Shield',
     sections: [
       {
@@ -267,6 +268,15 @@ export const categories: Category[] = [
         databaseCategories: ['scheduler'],
         alwaysRender: true,
         icon: 'Clock',
+      },
+      {
+        id: 'updates',
+        name: 'Updates',
+        description: 'Release channel, version pin and whether a newer Drovie is out',
+        databaseCategories: [],
+        keys: ['update_check_enabled'],
+        alwaysRender: true,
+        icon: 'Download',
       },
       {
         id: 'storage',

@@ -1,0 +1,65 @@
+import { describe, it, expect } from 'vitest';
+import type { UpdatesOverview } from '../../../../shared/utils/apiTypes';
+import { composeCommands, describeBuild, pendingSwitch, pinForRunningBuild, updateState } from '../updates';
+
+const version = (v: string, channel: 'stable' | 'beta' | 'nightly' | 'dev', commit: string | null = null) => ({
+  name: 'Drovie', version: v, channel, commit, apiVersion: 1, features: [], latest: null, updateAvailable: false,
+});
+
+const overview = (over: Partial<UpdatesOverview> = {}): UpdatesOverview => ({
+  current: version('0.8.0', 'stable'),
+  desired: { channel: null, pin: null, effectiveChannel: 'stable', target: 'stable' },
+  appliedBy: null,
+  checkEnabled: true,
+  repo: 'friedmad77/drovie',
+  check: {
+    channel: 'stable', checkedAt: '2026-11-17T00:00:00Z', error: null, updateAvailable: false,
+    latest: { version: '0.8.0', commit: null, publishedAt: null, url: '', notes: '' },
+    releases: [], nightlyCommits: [], behindBy: null,
+  },
+  ...over,
+});
+
+describe('updates helpers', () => {
+  it('pins the running build by version, or by commit on nightly', () => {
+    expect(pinForRunningBuild(version('0.8.0', 'stable'))).toBe('0.8.0');
+    expect(pinForRunningBuild(version('0.9.0-beta.1', 'beta'))).toBe('0.9.0-beta.1');
+    expect(pinForRunningBuild(version('edge', 'nightly', '95c4a4d1234'))).toBe('sha-95c4a4d');
+    expect(pinForRunningBuild(version('dev', 'dev'))).toBeNull();
+    expect(describeBuild(version('edge', 'nightly', '95c4a4d1234'))).toBe('edge (95c4a4d)');
+  });
+
+  it('reads the check', () => {
+    expect(updateState(overview()).kind).toBe('current');
+    expect(updateState(overview({ checkEnabled: false })).kind).toBe('off');
+    expect(updateState(overview({ check: null })).kind).toBe('unchecked');
+    const o = overview();
+    o.check!.updateAvailable = true;
+    o.check!.latest!.version = '0.9.0';
+    expect(updateState(o)).toEqual({ kind: 'available', latest: 'Drovie 0.9.0' });
+  });
+
+  it('a failed check with nothing known is an error; with a known release it is not', () => {
+    const o = overview();
+    o.check = { ...o.check!, error: 'rate limited', latest: null };
+    expect(updateState(o)).toEqual({ kind: 'error', message: 'rate limited' });
+  });
+
+  it('nightly reads as a count of changes', () => {
+    const o = overview({ current: version('edge', 'nightly', 'abc1234'), desired: { channel: null, pin: null, effectiveChannel: 'nightly', target: 'nightly' } });
+    o.check = { ...o.check!, channel: 'nightly', updateAvailable: true, behindBy: 3, latest: { version: 'edge', commit: 'def5678', publishedAt: null, url: '', notes: '' } };
+    expect(updateState(o)).toEqual({ kind: 'available', latest: '3 changes on nightly' });
+  });
+
+  it('knows when the running image has not caught up', () => {
+    expect(pendingSwitch(overview())).toBeNull();
+    expect(pendingSwitch(overview({ desired: { channel: 'beta', pin: null, effectiveChannel: 'beta', target: 'beta' } }))).toBe('beta');
+    expect(pendingSwitch(overview({ desired: { channel: null, pin: '0.8.0', effectiveChannel: 'stable', target: '0.8.0' } }))).toBeNull();
+    expect(pendingSwitch(overview({ desired: { channel: null, pin: '0.8.1', effectiveChannel: 'stable', target: '0.8.1' } }))).toBe('0.8.1');
+  });
+
+  it('gives self-hosters the compose commands for the target', () => {
+    expect(composeCommands('beta')).toContain('DROVIE_VERSION=beta');
+    expect(composeCommands('beta')).toContain('docker compose pull && docker compose up -d');
+  });
+});
