@@ -42,8 +42,8 @@ Prefer to see every step, or put it behind a reverse proxy? The [self-hosting gu
 <details>
 <summary><strong>Screenshots</strong></summary>
 
-<p><img alt="Discover: in theaters, popular on streaming and trending, with what's already on Plex ticked" src="docs/images/readme/discover.jpg"></p>
-<p><img alt="A movie page: ratings, where to watch, cast and trailers, with Play when it's on Plex" src="docs/images/readme/detail.jpg"></p>
+<p><img alt="For You: a taste headline and genres drawn from what you watch, then picks seeded from titles you liked" src="docs/images/readme/discover.jpg"></p>
+<p><img alt="A movie page: a full-width hero with ratings, Play when it's on Plex, then the cast" src="docs/images/readme/detail.jpg"></p>
 <p><img alt="Drovie for Plex on iPhone: Discover, a movie on Plex, a movie to request, and a show page" src="docs/images/readme/app.jpg"></p>
 <p><img alt="Drovie for Plex on iPhone: your requests, and a taste portrait built from what you watch" src="docs/images/readme/app-requests-taste.jpg" width="500"></p>
 <p><img alt="A walk through Drovie for Plex on iPhone: flipping the Discover carousel, opening a movie and a show, and the Requests tab" src="docs/images/readme/walkthrough.gif" width="300"></p>
