@@ -1,6 +1,7 @@
 import React from 'react';
 import { UserRequests } from '../../admin/components/UserRequests';
 import { HealthStatusCard } from '../components/HealthStatusCard';
+import { UpdateAvailableCard } from '../components/UpdateAvailableCard';
 import { SetupChecklistCard } from '../components/SetupChecklistCard';
 import { FirstSyncCard } from '../components/FirstSyncCard';
 import { QueueSummaryCard } from '../components/QueueSummaryCard';
@@ -49,6 +50,7 @@ export const RequestPage: React.FC = () => {
                 <SetupChecklistCard />
                 <FirstSyncCard />
                 <HealthStatusCard />
+                <UpdateAvailableCard />
                 <QueueSummaryCard />
                 {(settingsLoading || sectionConfigLoading) && <ShelfPageSkeleton />}
                 {/* Render sections in the configured order */}

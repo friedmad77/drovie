@@ -71,6 +71,8 @@ import loginRoutes from './features/login/routes/login';
 import setupRoutes from './features/setup/routes/setup';
 import capabilitiesRoutes from './features/setup/routes/capabilities';
 import versionRoutes from './features/setup/routes/version';
+import updatesRoutes from './features/setup/routes/updates';
+import * as updateService from './features/setup/services/updateService';
 import discoverBatchRoutes from './features/movies/routes/discoverBatch';
 import federatedSearchRoutes from './features/search/routes/search';
 import { authRouter } from './features/authentication/routes/auth';
@@ -287,6 +289,7 @@ app.use('/api/login', loginRoutes);
 app.use('/api/setup', setupRoutes);
 app.use('/api/capabilities', capabilitiesRoutes);
 app.use('/api/version', versionRoutes);
+app.use('/api/updates', updatesRoutes);
 
 // Single app image (PLX-213): serve the built web app when it ships beside the
 // backend. Production's backend image has no frontend build, so this is skipped.
@@ -454,6 +457,10 @@ if (process.env.NODE_ENV !== 'test') {
   // Timed health checks for the admin Home card and Status page (PLX-295).
   // First run is 30s after boot, so it never delays startup.
   healthCheckService.start();
+
+  // "Update available" (PLX-367): asks GitHub a minute after boot, then every
+  // six hours, unless update_check_enabled is off. Never awaited.
+  updateService.start();
 
   // Nightly re-scan of each user's Plex watch history into taste signals
   // (PLX-342). First pass 15 minutes after boot, then daily.

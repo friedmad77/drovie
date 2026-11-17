@@ -424,10 +424,10 @@ jobs:
     # alongside them. It was the slowest PR job and gated nothing but Record Pass,
     # so waiting on the tests only added ~2.5 min to every PR. Skipped on docs-only PRs, and on
     # drovie.app site-only PRs, which never reach an image (PLX-335).
-    # PR-only: on push to main the deploy job's own candidate-build-then-promote
-    # is the real Dockerfile gate (and builds on the prod runner), so this would
-    # just double-build. On PRs the deploy doesn't run, so this is the sole
-    # pre-merge signal that the production Dockerfiles still build.
+    # PR-only, the pre-merge signal that the Dockerfiles still build. Production
+    # runs the published single app image since PLX-368 (built by
+    # publish-image.yml in drovie); Dockerfile.prod and backend/Dockerfile stay
+    # built here only for the emergency manual deploy scripts, until PLX-369.
     needs: prior-pass
     if: github.event_name == 'pull_request' && needs.prior-pass.outputs.docs_only != 'true' && needs.prior-pass.outputs.site_only != 'true'
 
@@ -467,8 +467,8 @@ jobs:
             type=gha,scope=ci-backend
           cache-to: type=gha,scope=ci-backend,mode=max
 
-      # Self-hosted single image (PLX-213). Not deployed to production; built
-      # here so the public install path can't silently rot.
+      # The single app image (PLX-213): what self-hosters and, since PLX-368,
+      # production run. Built here so a break shows before merge.
       - name: Build single app image
         id: build_app
         uses: docker/build-push-action@v6

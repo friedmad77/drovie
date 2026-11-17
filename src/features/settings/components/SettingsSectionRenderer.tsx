@@ -27,6 +27,7 @@ import { NotificationTemplates } from './NotificationTemplates';
 import { NewsletterSettings } from './NewsletterSettings';
 import { StreamingSettings } from './StreamingSettings';
 import { StatusSettings } from './StatusSettings';
+import { UpdatesSettings } from './UpdatesSettings';
 
 interface SettingsSectionRendererProps {
   sectionId: SectionId;
@@ -244,6 +245,9 @@ export const SettingsSectionRenderer: React.FC<SettingsSectionRendererProps> = (
 
     case 'background_jobs':
       return <BackgroundJobsSettings formData={formData} onSettingChange={onSettingChange} />;
+
+    case 'updates':
+      return <UpdatesSettings formData={formData} onSettingChange={onSettingChange} />;
 
     case 'storage':
       return (

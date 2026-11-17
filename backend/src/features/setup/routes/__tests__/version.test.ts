@@ -21,6 +21,7 @@ describe('GET /api/version', () => {
     expect(res.headers['cache-control']).toBe('no-store');
     expect(res.body).toEqual({
       name: 'Drovie', version: '0.2.0', channel: 'stable', commit: 'abc123', apiVersion: 1, features: [...SERVER_FEATURES],
+      latest: null, updateAvailable: false,
     });
   });
 

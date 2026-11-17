@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import { releaseChannel } from '../services/releaseChannel';
+import { cachedCheck } from '../services/updateService';
 
 /**
  * GET /api/version (PLX-224): which Drovie this server is and what it can do.
@@ -33,21 +35,15 @@ export const SERVER_FEATURES = [
 /** Bumped only for a breaking change to the client contract in docs/API.md. */
 export const API_VERSION = 1;
 
-/** Release channels an image is published on (PLX-365, tools/ci/release-channel.mjs). */
-export const RELEASE_CHANNELS = ['stable', 'beta', 'nightly'] as const;
-export type ReleaseChannel = (typeof RELEASE_CHANNELS)[number] | 'dev';
+export { RELEASE_CHANNELS, releaseChannel, type ReleaseChannel } from '../services/releaseChannel';
 
 /**
- * The channel this build was cut for, baked in as DROVIE_CHANNEL. A stable
- * release is also published on beta, so this says where the build came from,
- * not which channel the owner follows. Anything unrecognised reads as "dev".
+ * `latest` / `updateAvailable` (PLX-367) come from the last cached update check
+ * and never trigger one: this route is public. Null / false until a check has
+ * run, when checks are off, and on a dev build.
  */
-export function releaseChannel(): ReleaseChannel {
-  const raw = process.env.DROVIE_CHANNEL?.trim().toLowerCase();
-  return (RELEASE_CHANNELS as readonly string[]).includes(raw ?? '') ? (raw as ReleaseChannel) : 'dev';
-}
-
 export function serverVersion() {
+  const check = cachedCheck();
   return {
     name: 'Drovie',
     // Set at image build: "0.2.0" for a release, "edge" for main, "dev" otherwise.
@@ -56,6 +52,8 @@ export function serverVersion() {
     commit: process.env.GIT_SHA?.trim() || null,
     apiVersion: API_VERSION,
     features: [...SERVER_FEATURES],
+    latest: check?.latest?.version ?? null,
+    updateAvailable: check?.updateAvailable ?? false,
   };
 }
 

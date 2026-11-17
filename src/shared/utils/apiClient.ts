@@ -15,6 +15,8 @@ import type {
   SettingsResponse,
   SchedulerSettingsResponse,
   SchedulerStatusResponse,
+  UpdatesOverview,
+  ReleaseChannelName,
   PlexUser,
   AppUser,
   CreateUserFromPlexRequest,
@@ -746,6 +748,19 @@ class APIClient {
 
   async triggerSchedulerCheck(): Promise<APIResponse> {
     return this.request<APIResponse>('POST', '/api/settings/scheduler/check', { cache: false });
+  }
+
+  // Updates (PLX-367, PLX-371)
+  async getUpdates(): Promise<UpdatesOverview> {
+    return this.request<UpdatesOverview>('GET', '/api/updates', { cache: false });
+  }
+
+  async checkForUpdates(): Promise<UpdatesOverview> {
+    return this.request<UpdatesOverview>('POST', '/api/updates/check', { cache: false });
+  }
+
+  async saveDesiredVersion(desired: { channel: ReleaseChannelName | null; pin: string | null }): Promise<UpdatesOverview> {
+    return this.request<UpdatesOverview>('PUT', '/api/updates/desired', { body: desired, cache: false });
   }
 
   // User Administration API Methods

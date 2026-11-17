@@ -713,3 +713,55 @@ export interface FollowMutationResponse {
 
 // Re-export common types from main types file
 export type { Movie } from '../types';
+// ---------------------------------------------------------------------------
+// Updates (PLX-367, PLX-371): GET /api/updates and friends. See docs/API.md.
+
+export type ReleaseChannelName = 'stable' | 'beta' | 'nightly';
+
+export interface ServerVersionInfo {
+  name: string;
+  version: string;
+  channel: ReleaseChannelName | 'dev';
+  commit: string | null;
+  apiVersion: number;
+  features: string[];
+  latest: string | null;
+  updateAvailable: boolean;
+}
+
+export interface ReleaseSummary {
+  version: string;
+  name: string;
+  prerelease: boolean;
+  publishedAt: string | null;
+  url: string;
+  notes: string;
+  older: boolean | null;
+}
+
+export interface UpdateCheck {
+  channel: ReleaseChannelName | null;
+  checkedAt: string | null;
+  error: string | null;
+  latest: { version: string; commit: string | null; publishedAt: string | null; url: string; notes: string } | null;
+  updateAvailable: boolean;
+  releases: ReleaseSummary[];
+  nightlyCommits: { sha: string; message: string; date: string | null }[];
+  behindBy: number | null;
+}
+
+export interface DesiredVersion {
+  channel: ReleaseChannelName | null;
+  pin: string | null;
+  effectiveChannel: ReleaseChannelName | null;
+  target: string | null;
+}
+
+export interface UpdatesOverview {
+  current: ServerVersionInfo;
+  desired: DesiredVersion;
+  appliedBy: 'deploy' | 'updater' | null;
+  checkEnabled: boolean;
+  repo: string;
+  check: UpdateCheck | null;
+}
