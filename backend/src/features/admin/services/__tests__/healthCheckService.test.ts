@@ -51,6 +51,68 @@ describe('HealthCheckService', () => {
     expect(a).toBe(b);
   });
 
+  describe('stale reports (PLX-359)', () => {
+    const counting = () => {
+      let key = '';
+      let runs = 0;
+      const service = new HealthCheckService([
+        ['tmdb', async () => { runs += 1; return key ? { state: 'ok', message: 'Connected.' } : { state: 'problem', message: 'No TMDB key.' }; }],
+      ]);
+      return { service, runs: () => runs, setKey: (k: string) => { key = k; } };
+    };
+
+    it('runs the checks on first look, then serves the cached report', async () => {
+      const { service, runs } = counting();
+      expect(service.isStale()).toBe(true);
+      await service.getFreshReport();
+      await service.getFreshReport();
+      expect(runs()).toBe(1);
+      expect(service.isStale()).toBe(false);
+    });
+
+    it('does not alert from an on-demand run', async () => {
+      const alert = jest.fn().mockResolvedValue(undefined);
+      let state: HealthState = 'ok';
+      const service = new HealthCheckService([['plex', async () => ({ state, message: 'x' })]], alert);
+      await service.runNow(); // baseline
+      state = 'problem';
+      for (let i = 0; i < 3; i += 1) { service.markStale(); await service.getFreshReport(); }
+      expect(alert).not.toHaveBeenCalled();
+    });
+
+    it('re-runs after a setting changes, so a key saved in setup clears "No TMDB key"', async () => {
+      const { service, runs, setKey } = counting();
+      expect((await service.getFreshReport()).checks[0].state).toBe('problem');
+      setKey('abc');
+      service.markStale();
+      expect((await service.getFreshReport()).checks[0].state).toBe('ok');
+      expect(runs()).toBe(2);
+    });
+
+    it('does not trust a run that was already going when the setting changed', async () => {
+      let release!: () => void;
+      let key = '';
+      let runs = 0;
+      const service = new HealthCheckService([
+        ['tmdb', async () => {
+          runs += 1;
+          const seen = key;
+          if (runs === 1) await new Promise<void>(resolve => { release = resolve; });
+          return seen ? { state: 'ok', message: 'Connected.' } : { state: 'problem', message: 'No TMDB key.' };
+        }],
+      ]);
+      const timed = service.runNow();
+      await Promise.resolve();
+      key = 'abc';
+      service.markStale();
+      const fresh = service.getFreshReport();
+      release();
+      await timed;
+      expect((await fresh).checks[0].state).toBe('ok');
+      expect(runs).toBe(2);
+    });
+  });
+
   it('starts with an empty report', () => {
     expect(new HealthCheckService([]).getReport()).toEqual({ checkedAt: null, checks: [] });
   });

@@ -12,6 +12,8 @@ import { normalizeStatusdUrl } from '../../external-services/services/processorS
 import pushNotificationService from '../../external-services/services/pushNotificationService';
 import apnsService, { type ApnsHealth } from '../../external-services/services/apnsService';
 import emailService from './emailService';
+import { onHealthChecksStale } from './healthCheckSignals';
+import { detectBundledJackett } from '../../setup/services/bundledJackettService';
 
 const logger = createServiceLogger('HealthChecks');
 
@@ -22,7 +24,7 @@ const logger = createServiceLogger('HealthChecks');
  * request quietly going nowhere. `off` means the thing isn't used here, so it
  * is never a problem; only `problem` reaches Home.
  */
-export type HealthCheckId = 'plex' | 'tmdb' | 'radarr' | 'sonarr' | 'putio' | 'downloader' | 'mediaShare' | 'disk' | 'push';
+export type HealthCheckId = 'plex' | 'tmdb' | 'radarr' | 'sonarr' | 'putio' | 'jackett' | 'downloader' | 'mediaShare' | 'disk' | 'push';
 export type HealthState = 'ok' | 'problem' | 'off';
 
 export interface HealthCheckResult {
@@ -55,6 +57,7 @@ const LABELS: Record<HealthCheckId, string> = {
   radarr: 'Radarr',
   sonarr: 'Sonarr',
   putio: 'put.io',
+  jackett: 'Jackett',
   downloader: 'Drovie Downloader',
   mediaShare: 'Media folders',
   disk: 'Disk space',
@@ -67,6 +70,7 @@ const FIX_PATHS: Record<HealthCheckId, string> = {
   radarr: '/settings/downloads/download_client',
   sonarr: '/settings/downloads/download_client',
   putio: '/settings/downloads/download_client',
+  jackett: '/settings/downloads/indexer',
   downloader: '/settings/downloads/download_client',
   mediaShare: '/settings/system/storage',
   disk: '/settings/system/storage',
@@ -151,6 +155,48 @@ async function checkPutio(): Promise<Outcome> {
   return (await settingsService.isPutioConfigured())
     ? ok('Connected.')
     : problem('put.io is chosen for downloads but has no sign-in, so nothing downloads.');
+}
+
+const JACKETT_TIMEOUT_MS = 10000;
+
+/**
+ * put.io has no search of its own: Drovie finds releases for it through
+ * Jackett. So Jackett only matters when something downloads with put.io.
+ */
+export async function checkJackett(): Promise<Outcome> {
+  if (!(await putioInUse())) return off('Not used. Radarr and Sonarr search with their own indexers.');
+  const config = await settingsService.getJackettConfig();
+  if (!config.url || !config.apiKey) {
+    const bundled = await detectBundledJackett();
+    return problem(bundled.found
+      ? 'Jackett is running but Drovie isn\'t connected to it, so put.io requests find no releases.'
+      : 'Jackett isn\'t set up, so put.io requests find no releases.');
+  }
+  if (!config.enabled) return problem('Torrent search is turned off, so put.io requests find no releases.');
+  const base = config.url.replace(/\/+$/, '');
+  let response: Response;
+  try {
+    response = await withTimeout(
+      fetch(`${base}/api/v2.0/indexers?configured=true&apikey=${encodeURIComponent(config.apiKey)}`, { redirect: 'manual' }),
+      JACKETT_TIMEOUT_MS,
+    );
+  } catch {
+    return problem(`Drovie can't reach Jackett at ${base}, so put.io requests find no releases.`);
+  }
+  if (response.status === 401 || response.status === 403) {
+    return problem('Jackett rejected the API key, so put.io requests find no releases.');
+  }
+  if (!response.ok) return problem(`Jackett answered with an error (HTTP ${response.status}), so put.io requests find no releases.`);
+  let indexers: unknown;
+  try {
+    indexers = await response.json();
+  } catch {
+    return problem(`Something at ${base} answered, but it isn't Jackett.`);
+  }
+  if (!Array.isArray(indexers)) return problem(`Something at ${base} answered, but it isn't Jackett.`);
+  const count = indexers.filter(i => (i as { configured?: unknown })?.configured !== false).length;
+  if (count === 0) return problem('Jackett has no indexers yet, so put.io requests find no releases. Add one in Jackett.');
+  return ok(`Connected, ${count} indexer${count === 1 ? '' : 's'}.`);
 }
 
 async function checkDownloader(): Promise<Outcome> {
@@ -270,6 +316,7 @@ const CHECKS: Array<[HealthCheckId, CheckFn]> = [
   ['radarr', arrCheck('radarr')],
   ['sonarr', arrCheck('sonarr')],
   ['putio', checkPutio],
+  ['jackett', checkJackett],
   ['downloader', checkDownloader],
   ['mediaShare', checkMediaShare],
   ['disk', checkDisk],
@@ -302,11 +349,41 @@ export class HealthCheckService {
   /** Checks admins have been told are broken and not yet told are fixed. */
   private alerted = new Set<HealthCheckId>();
   private baselined = false;
+  /** Bumped by markStale(); a run is current only if it started after the last bump. */
+  private generation = 0;
+  private reportGeneration = -1;
+  private runGeneration = -1;
 
   constructor(
     private readonly checks: Array<[HealthCheckId, CheckFn]> = CHECKS,
     private readonly alert: HealthAlert = sendAlert,
   ) {}
+
+  /**
+   * A setting changed, so the report may describe a configuration that's
+   * gone (PLX-359): a fresh install saved its TMDB key in setup and Home kept
+   * saying "No TMDB key" until the next timed run.
+   */
+  markStale(): void {
+    this.generation += 1;
+  }
+
+  isStale(): boolean {
+    return this.report.checkedAt === null || this.reportGeneration < this.generation;
+  }
+
+  /**
+   * The report, re-run first if a setting changed since it was made. A run
+   * already going when the change landed doesn't count, so it waits for that
+   * one and then runs again.
+   */
+  async getFreshReport(): Promise<HealthReport> {
+    for (let i = 0; i < 2 && this.isStale(); i += 1) {
+      if (this.running && this.runGeneration < this.generation) await this.running.catch(() => undefined);
+      await this.runNow({ alert: false });
+    }
+    return this.report;
+  }
 
   start(): void {
     if (this.timer) return;
@@ -327,15 +404,22 @@ export class HealthCheckService {
     return this.report;
   }
 
-  /** Runs every check now. Overlapping callers share one run. */
-  runNow(): Promise<HealthReport> {
+  /**
+   * Runs every check now. Overlapping callers share one run. Only the timed
+   * runs alert: their spacing is what makes "two problem runs in a row" mean
+   * five minutes, and a page re-checking after each save mid-setup must not
+   * page anyone about the thing being set up.
+   */
+  runNow({ alert = true }: { alert?: boolean } = {}): Promise<HealthReport> {
     if (!this.running) {
-      this.running = this.runAll().finally(() => { this.running = null; });
+      this.running = this.runAll(alert).finally(() => { this.running = null; });
     }
     return this.running;
   }
 
-  private async runAll(): Promise<HealthReport> {
+  private async runAll(alert: boolean): Promise<HealthReport> {
+    const generation = this.generation;
+    this.runGeneration = generation;
     const results = await Promise.all(this.checks.map(async ([id, check]) => {
       let outcome: Outcome;
       try {
@@ -354,8 +438,9 @@ export class HealthCheckService {
       } satisfies HealthCheckResult;
     }));
 
-    await this.alertOnChanges(results);
+    if (alert) await this.alertOnChanges(results);
     this.report = { checkedAt: new Date().toISOString(), checks: results };
+    this.reportGeneration = generation;
     return this.report;
   }
 
@@ -394,3 +479,4 @@ export class HealthCheckService {
 }
 
 export const healthCheckService = new HealthCheckService();
+onHealthChecksStale(() => healthCheckService.markStale());

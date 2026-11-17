@@ -181,7 +181,7 @@ not an http(s) URL.
 
 ### GET /api/health-checks
 
-The last timed run of the admin health checks (PLX-295). The server runs every check 30 seconds after boot and then every 5 minutes. Add `?refresh=true` to run them now. The first request before any run also runs them.
+The last timed run of the admin health checks (PLX-295). The server runs every check 30 seconds after boot and then every 5 minutes. Add `?refresh=true` to run them now. The first request before any run also runs them, and so does the first request after any setting is saved (in Settings or the setup wizard, PLX-359), so the report never describes a configuration that has changed.
 
 ```json
 {
@@ -193,13 +193,14 @@ The last timed run of the admin health checks (PLX-295). The server runs every c
 }
 ```
 
-- `id`: `plex`, `tmdb`, `radarr`, `sonarr`, `putio`, `downloader`, `mediaShare`, `disk` or `push`. Clients should ignore ids they don't know.
+- `id`: `plex`, `tmdb`, `radarr`, `sonarr`, `putio`, `jackett`, `downloader`, `mediaShare`, `disk` or `push`. Clients should ignore ids they don't know.
 - `push` (PLX-240) covers browser push and iOS push together. It is `off` when push is turned off, and `ok` when the owner chose not to use the relay. It reads only what the server already knows (loaded keys, the relay's last answer, device counts) and never contacts Apple or the relay.
+- `jackett` (PLX-359) is `off` unless something downloads with put.io, since put.io releases are found through Jackett. It asks Jackett for its configured indexers and is a problem when Jackett isn't set up, torrent search is off, Jackett can't be reached or rejects the key, or it has no indexers.
 - `state`: `ok`, `problem`, or `off` (not used on this server, e.g. Radarr when movies download with put.io). Only `problem` needs attention.
 - `message`: one plain sentence, ready to show.
 - `fixPath`: the web Settings page that fixes it (relative to the app's base path), set only for problems.
 
-When a check stays a problem for two runs in a row, admins get an `admin_health` inbox row and push; they get another when it recovers. The first run after a restart only records a baseline, so deploys don't repeat alerts. A `push` alert is also emailed to admins with an address when email is set up, since a push can't report that push is broken.
+Only the timed runs alert. When a check stays a problem for two timed runs in a row, admins get an `admin_health` inbox row and push; they get another when it recovers. The first run after a restart only records a baseline, so deploys don't repeat alerts. A `push` alert is also emailed to admins with an address when email is set up, since a push can't report that push is broken.
 
 ---
 
@@ -793,6 +794,7 @@ Poster/backdrop URLs returned by the API may be:
 
 ## Changelog / versioning
 
+- **2026-11-17** — **Additive: `jackett` health check, fresh report after a settings save (PLX-359).** `GET /api/health-checks` gains a `jackett` check, and re-runs the checks before answering when a setting was saved since the last run. On-demand runs no longer send alerts; only the timed runs do.
 - **2026-11-16** — **Additive: first library sync status (PLX-355).** `GET /api/plex-sync/first-run` (admin) → `{ enabled, syncing, progress: { phase: 'movies' | 'shows', done, total } | null, completed, lastRunAt, lastRunHadErrors, movies, shows }`. `completed` is true once a full scan has finished (`plex_sync_last_full_run` is set); `movies`/`shows` count active library rows. No existing route changed.
 - **2026-11-16** — **Additive: turn off the Plex webhook in setup (PLX-354).** `DELETE /api/setup/plex-webhook` (owner, setup wizard) sets `webhook_enabled` to false and clears the stored key, so the URL saved in Plex stops working; returns `{ enabled: false, keyConfigured: false }`. No existing route changed.
 - **2026-11-16** — **Additive: Plex webhook in setup (PLX-343).** `GET /api/setup/plex-webhook` (owner, setup wizard) → `{ enabled, keyConfigured }`; `POST /api/setup/plex-webhook` (`{ fallbackAppUrl? }`) turns `webhook_enabled` on, issues a new key and returns `{ enabled, keyConfigured, url }`, where `url` is `<origin>/api/webhooks/plex-event?api_key=…` and is shown once. 400 when no app address is saved and no `fallbackAppUrl` is sent. No existing route changed.

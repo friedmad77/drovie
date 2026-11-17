@@ -1,5 +1,5 @@
 /** Mirrors backend/src/features/admin/services/healthCheckService.ts (GET /api/health-checks). */
-export type HealthCheckId = 'plex' | 'tmdb' | 'radarr' | 'sonarr' | 'putio' | 'downloader' | 'mediaShare' | 'disk' | 'push';
+export type HealthCheckId = 'plex' | 'tmdb' | 'radarr' | 'sonarr' | 'putio' | 'jackett' | 'downloader' | 'mediaShare' | 'disk' | 'push';
 export type HealthState = 'ok' | 'problem' | 'off';
 
 export interface HealthCheckResult {

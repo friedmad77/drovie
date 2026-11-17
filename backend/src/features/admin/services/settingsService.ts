@@ -2,6 +2,7 @@ import { pool } from '../../../shared/database/db';
 import { createServiceLogger } from '../../../utils/logger';
 import { invalidateServerName, SERVER_NAME_SETTING_KEY } from './serverNameService';
 import { invalidateAppBaseUrl, APP_URL_SETTING_KEY } from './appBaseUrlService';
+import { markHealthChecksStale } from './healthCheckSignals';
 
 const logger = createServiceLogger('Settings');
 
@@ -168,6 +169,7 @@ class SettingsService {
       if (isDownloadProviderKey(key)) await syncPutioEnabled(pool);
       if (key === SERVER_NAME_SETTING_KEY) invalidateServerName();
       if (key === APP_URL_SETTING_KEY) invalidateAppBaseUrl();
+      markHealthChecksStale();
       return result.rows[0];
     } catch (error) {
       logger.error(`Error updating setting ${key}:`, error);
@@ -213,6 +215,7 @@ class SettingsService {
       await client.query('COMMIT');
       if (updates.some(u => u.key === SERVER_NAME_SETTING_KEY)) invalidateServerName();
       if (updates.some(u => u.key === APP_URL_SETTING_KEY)) invalidateAppBaseUrl();
+      markHealthChecksStale();
       return updatedSettings;
     } catch (error) {
       await client.query('ROLLBACK');
