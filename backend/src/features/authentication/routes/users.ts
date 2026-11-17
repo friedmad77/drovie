@@ -328,23 +328,29 @@ router.patch('/:userId/content-rating', authenticateToken, requireAdmin, async (
 // Create app user from Plex user (for users who haven't logged in yet)
 router.post('/create-from-plex', authenticateToken, requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { plexUserId, isAdmin = false } = req.body;
+    // The web admin page (and api.createUserFromPlex) send `plexId`; this
+    // route used to read only `plexUserId`, so "Grant Access" always failed
+    // with 400 "plexUserId is required" (PLX-375). Accept both.
+    const { isAdmin = false } = req.body ?? {};
+    const rawId = req.body?.plexUserId ?? req.body?.plexId;
+    const plexUserId = rawId === undefined || rawId === null ? '' : String(rawId).trim();
 
     if (!plexUserId) {
       return res.status(400).json({ error: 'plexUserId is required' });
     }
 
-    // Get Plex user details
+    // Get Plex user details. Ids are compared as strings: the owner and
+    // plex.tv/api/users give strings, other sources can give numbers.
     const plexUsersRaw = await plexAuthService.getServerUsers();
     const plexUsers = plexUsersRaw as PlexUser[];
-    const plexUser = plexUsers.find((user: PlexUser) => user.id === plexUserId);
+    const plexUser = plexUsers.find((user: PlexUser) => user.id !== undefined && user.id !== null && String(user.id) === plexUserId);
 
     if (!plexUser) {
       return res.status(404).json({ error: 'Plex user not found' });
     }
 
     // Check if user already exists
-    const existingUserResult = await pool.query('SELECT id FROM users WHERE plex_id = $1', [plexUserId]);
+    const existingUserResult = await pool.query('SELECT id FROM users WHERE plex_id = $1', [String(plexUser.id)]);
     if (existingUserResult.rows.length > 0) {
       return res.status(409).json({ error: 'User already exists in app' });
     }
@@ -355,7 +361,7 @@ router.post('/create-from-plex', authenticateToken, requireAdmin, async (req: Au
        VALUES ($1, $2, $3, $4, $5, $6, $7, NULL)
        RETURNING id, username, title, email, is_admin`,
       [
-        plexUser.id, 
+        String(plexUser.id),
         `plex-${plexUser.id}`, 
         plexUser.username || plexUser.name || `user_${plexUser.id}`, 
         plexUser.title || plexUser.name || `User ${plexUser.id}`, 
