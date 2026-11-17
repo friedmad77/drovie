@@ -12,7 +12,7 @@ import os from 'os';
 import path from 'path';
 import express from 'express';
 import request from 'supertest';
-import { basePathApiRewrite, createFrontendRouter, resolveFrontendDir } from '../frontendStatic';
+import { basePathApiRewrite, createFrontendRouter, renderIndexHtml, resolveFrontendDir } from '../frontendStatic';
 
 let dist: string;
 
@@ -20,7 +20,10 @@ beforeAll(() => {
   dist = fs.mkdtempSync(path.join(os.tmpdir(), 'frontend-dist-'));
   fs.mkdirSync(path.join(dist, 'assets'));
   fs.mkdirSync(path.join(dist, 'app'));
-  fs.writeFileSync(path.join(dist, 'index.html'), '<!doctype html><title>app</title>');
+  fs.writeFileSync(
+    path.join(dist, 'index.html'),
+    '<!doctype html><html><head><title>app</title><script src="./assets/index-abc123.js"></script></head><body></body></html>',
+  );
   fs.writeFileSync(path.join(dist, 'app', 'index.html'), '<!doctype html><title>marketing</title>');
   fs.writeFileSync(path.join(dist, 'assets', 'index-abc123.js'), 'console.log(1)');
   fs.writeFileSync(path.join(dist, 'sw.js'), 'self.addEventListener("fetch",()=>{})');
@@ -78,6 +81,23 @@ describe.each([
   it('serves the marketing page from its own index', async () => {
     const res = await request(app(base)).get(at('/app/'));
     expect(res.text).toContain('<title>marketing</title>');
+    expect(res.text).not.toContain('<base');
+  });
+
+  // PLX-364: the image builds with relative asset URLs, so every index.html
+  // the server sends must carry the base path, or a deep link's ./assets/x.js
+  // resolves under the route instead of the base.
+  it.each([['/'], ['/index.html'], ['/movie/550']])('writes <base href> into index.html at %s', async (p) => {
+    const res = await request(app(base)).get(at(p));
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toContain('text/html');
+    expect(res.headers['cache-control']).toBe('no-cache, no-store, must-revalidate');
+    expect(res.text).toContain(`<head>\n    <base href="${base}/" />`);
+  });
+
+  it('answers HEAD for the app root', async () => {
+    const res = await request(app(base)).head(at('/'));
+    expect(res.status).toBe(200);
   });
 
   it('caches hashed assets for a year', async () => {
@@ -144,5 +164,33 @@ describe('sub-path specifics', () => {
   it('does not serve the app outside the base path', async () => {
     const res = await request(app('/plex')).get('/movie/550');
     expect(res.status).toBe(404);
+  });
+});
+
+describe('renderIndexHtml', () => {
+  it('puts the base tag first in <head>, before any relative URL', () => {
+    const out = renderIndexHtml('<html><head lang="en"><link href="./a.css"></head></html>', '/drovie');
+    expect(out.indexOf('<base href="/drovie/" />')).toBeLessThan(out.indexOf('./a.css'));
+    expect(out).toContain('<head lang="en">');
+  });
+
+  it('uses / at the root', () => {
+    expect(renderIndexHtml('<head></head>', '')).toContain('<base href="/" />');
+  });
+
+  it('escapes the base so it cannot break out of the attribute', () => {
+    const out = renderIndexHtml('<head></head>', '/a"><script>x</script>');
+    expect(out).not.toContain('<script>');
+    expect(out).toContain('&quot;&gt;&lt;script&gt;');
+  });
+
+  it('leaves a page that already has a <base> alone', () => {
+    const html = '<head><base href="/x/"></head>';
+    expect(renderIndexHtml(html, '/drovie')).toBe(html);
+  });
+
+  it('does not mistake <header> for <head>', () => {
+    const out = renderIndexHtml('<header></header>', '/d');
+    expect(out.startsWith('<base href="/d/" />')).toBe(true);
   });
 });

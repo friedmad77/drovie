@@ -11,7 +11,14 @@ const load = async (base: string) => {
 describe('basePath', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
+    document.querySelectorAll('base').forEach(el => el.remove());
   });
+
+  const setBaseTag = (href: string) => {
+    const el = document.createElement('base');
+    el.setAttribute('href', href);
+    document.head.prepend(el);
+  };
 
   it('defaults to the domain root', async () => {
     const m = await load('/');
@@ -46,5 +53,26 @@ describe('basePath', () => {
     expect(m.toAppUrl('/plex/movie/1')).toBe('/movie/1');
     expect(m.toAppUrl('/plex')).toBe('/');
     expect(m.toAppUrl('/plexhub')).toBe('/plexhub');
+  });
+
+  // PLX-364: the single image builds with relative assets and the server
+  // writes <base href> from BASE_PATH, so one image serves any base path.
+  it('takes the base from the server-written <base> tag in a relative build', async () => {
+    setBaseTag('/drovie/');
+    const m = await load('./');
+    expect(m.BASE_PATH).toBe('/drovie/');
+    expect(m.ROUTER_BASENAME).toBe('/drovie');
+    expect(m.appUrl('sw.js')).toBe('/drovie/sw.js');
+  });
+
+  it('a relative build with no <base> tag serves the root', async () => {
+    const m = await load('./');
+    expect(m.BASE_PATH).toBe('/');
+  });
+
+  it('an absolute build ignores a <base> tag', async () => {
+    setBaseTag('/other/');
+    const m = await load('/drovie/');
+    expect(m.BASE_PATH).toBe('/drovie/');
   });
 });

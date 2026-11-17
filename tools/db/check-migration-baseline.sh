@@ -57,4 +57,8 @@ echo "🔧 New path: baseline, then newer migrations"
 DATABASE_URL=$(db_url $NEW_DB) node backend/run-unified-migrations.js > "$work/new.log" 2>&1 \
   || { tail -20 "$work/new.log"; exit 1; }
 
+# Only the current runner records which version ran (PLX-366); the old one
+# predates app_version_history. Drop that one row so the paths compare equal.
+psql "$(db_url $NEW_DB)" -qc "TRUNCATE app_version_history RESTART IDENTITY"
+
 node tools/db/compare-databases.cjs "$(db_url $OLD_DB)" "$(db_url $NEW_DB)"

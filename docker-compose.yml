@@ -11,7 +11,9 @@
 # setup wizard (Plex server, TMDB key, public address).
 #
 # Upgrading: `docker compose pull && docker compose up -d`. Database migrations
-# run automatically on start.
+# run automatically on start, after a backup of the database to the `backups`
+# volume (the newest 3 are kept). An older version refuses to start on a
+# database a newer one has migrated, and says which backup to restore.
 #
 # Optional Jackett (torrent indexer search): add `--profile jackett` to every
 # command, e.g. `docker compose --profile jackett up -d`, or set
@@ -79,6 +81,8 @@ services:
       # in the database.
       JWT_SECRET: ${JWT_SECRET:-}
       TZ: ${TZ:-UTC}
+      # Optional: serve the web app under a sub-path such as /drovie.
+      BASE_PATH: ${BASE_PATH:-/}
       # Optional: only needed when another site's pages call this API from the
       # browser. The bundled web app is same-origin and does not need it.
       CORS_ORIGINS: ${CORS_ORIGINS:-}
@@ -99,6 +103,8 @@ services:
       PUTIO_STATUSD_URL: ${PUTIO_STATUSD_URL:-http://downloader:9494}
     volumes:
       - secrets:/run/drovie:ro
+      # Backups the app takes before applying new migrations (newest 3).
+      - backups:/backups
       # Read-only view of the optional Jackett's config, so the wizard can pick
       # up its API key. Empty (and harmless) when Jackett isn't running.
       - jackett-config:/jackett-config:ro
@@ -123,6 +129,8 @@ services:
     volumes:
       - db-data:/var/lib/postgresql/data
       - secrets:/run/drovie:ro
+      # The app's pre-migration backups, so pg_restore can read them here.
+      - backups:/backups:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U drovie -d drovie"]
       interval: 5s
@@ -178,5 +186,6 @@ services:
 volumes:
   db-data:
   secrets:
+  backups:
   jackett-config:
   downloader-config:

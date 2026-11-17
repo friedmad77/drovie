@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { appUrl } from '../../utils/basePath';
+import { api } from '../../utils/api';
 
 const STORAGE_KEY = 'plex_app_promo_dismissed_v1';
 const DISMISS_WINDOW_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+// Set once the server says this person's account signs in from the iPhone or
+// Apple TV app. Kept in the browser so the login page stays quiet too.
+const HAS_APP_KEY = 'drovie_has_apple_app_v1';
 // Compared against window.location.pathname, so it carries the base path.
 // Dev still serves the site at /app/; production 301s it to drovie.app.
 const MARKETING_PATH = appUrl('app');
@@ -24,12 +28,21 @@ const isRecentlyDismissed = (): boolean => {
   }
 };
 
-/**
- * The banner advertises the maintainer's iPhone app, Drovie for Plex, and its
- * landing page at drovie.app, neither of which ships with a self-hosted install. It only renders in
- * builds made with VITE_IOS_APP_PROMO=true (deployment/docker/Dockerfile.prod).
- */
-const isPromoEnabled = (): boolean => import.meta.env.VITE_IOS_APP_PROMO === 'true';
+const hasAppLocally = (): boolean => {
+  try {
+    return localStorage.getItem(HAS_APP_KEY) === 'true';
+  } catch {
+    return false;
+  }
+};
+
+const rememberHasApp = () => {
+  try {
+    localStorage.setItem(HAS_APP_KEY, 'true');
+  } catch {
+    // localStorage unavailable: the server check runs again next visit
+  }
+};
 
 const isAndroid = (): boolean => /Android/i.test(navigator.userAgent);
 
@@ -38,18 +51,49 @@ const isOnMarketingPage = (): boolean => {
   return p === MARKETING_PATH || p.startsWith(`${MARKETING_PATH}/`);
 };
 
-export const IOSAppPromoBanner = () => {
+interface IOSAppPromoBannerProps {
+  /** Signed in: ask the server whether this account already uses the app. */
+  signedIn?: boolean;
+}
+
+/**
+ * Advertises the iPhone app, Drovie for Plex, and links to drovie.app. Shown
+ * on every install (PLX-364: no build flag, no admin setting), except on
+ * Android, on the marketing page, for 30 days after someone dismisses it, and
+ * to anyone whose account already signs in from the iPhone or Apple TV app
+ * (GET /api/auth/apple-app). A browser cannot see installed apps, so someone
+ * who installed the app but never signed in to it still sees the banner.
+ */
+export const IOSAppPromoBanner = ({ signedIn = false }: IOSAppPromoBannerProps) => {
   // Start hidden to avoid a flash on dismissed/Android visitors. Reveal in useEffect.
   const [visible, setVisible] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!isPromoEnabled()) return;
     if (isAndroid()) return;
     if (isOnMarketingPage()) return;
     if (isRecentlyDismissed()) return;
+    if (hasAppLocally()) return;
     setVisible(true);
   }, []);
+
+  // Hide it for good once the server says this account uses the app.
+  useEffect(() => {
+    if (!signedIn || hasAppLocally()) return;
+    let cancelled = false;
+    api.get('/api/auth/apple-app')
+      .then((body: { usesAppleApp?: boolean }) => {
+        if (cancelled || body?.usesAppleApp !== true) return;
+        rememberHasApp();
+        setVisible(false);
+      })
+      .catch(() => {
+        // Unknown: keep showing it, as before.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [signedIn]);
 
   // Publish height to a CSS variable so the fixed Header and SideNav can offset.
   useEffect(() => {

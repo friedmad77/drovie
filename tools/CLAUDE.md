@@ -21,7 +21,8 @@ tools/
 └── ci/
     ├── checks-already-passed.mjs       # CI: skip push-to-main gates when a PR run passed the identical tree
     ├── docs-only.mjs                   # CI: skip PR gates when only docs changed; DOCS_FILTER is the one definition of "docs"
-    ├── smoke-single-image.sh           # CI: boot the single app image on an empty Postgres 17 and check it serves
+    ├── release-channel.mjs             # publish-image.yml: stable/beta/nightly channel, APP_VERSION and image tags (PLX-365)
+    ├── smoke-single-image.sh           # CI: boot the single app image on an empty Postgres 17, check it serves, then the upgrade guard + backup (PLX-366)
     └── validate-migrations.sh          # Validate migration files before commit/deploy
 ```
 

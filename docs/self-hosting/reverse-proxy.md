@@ -108,8 +108,8 @@ With Cloudflare Tunnel, point the public hostname at `http://drovie:3001` (or
 
 ## Serving under a sub-path
 
-For `https://example.com/drovie/`, build the image with
-`VITE_BASE_PATH=/drovie/` (see [Running under a sub-path](README.md#running-under-a-sub-path)),
+For `https://example.com/drovie/`, set `BASE_PATH=/drovie` (see
+[Running under a sub-path](README.md#running-under-a-sub-path)),
 then forward **two** paths to Drovie:
 
 - `/drovie/` (the web app; Drovie also accepts `/drovie/api/...`)

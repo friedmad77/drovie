@@ -1,11 +1,26 @@
 import express from 'express';
 import { refreshTokenService } from '../services/refreshTokenService';
 import { authService } from '../services/authService';
+import { usesAppleApp } from '../services/appleAppUsage';
 
 import { createServiceLogger } from '../../../utils/logger';
 
 const logger = createServiceLogger('DeviceAuth');
 const router = express.Router();
+
+/**
+ * Whether the signed-in account uses the iPhone or Apple TV app, so the web
+ * app can stop showing its "get the app" banner (PLX-364).
+ */
+router.get('/apple-app', async (req, res) => {
+  const token = req.headers.authorization?.replace('Bearer ', '');
+  const decoded = token ? authService.verifyJwtToken(token) : null;
+  if (!decoded) {
+    return res.status(401).json({ error: token ? 'Invalid token' : 'No token provided' });
+  }
+  res.set('Cache-Control', 'no-store');
+  res.json({ usesAppleApp: await usesAppleApp(decoded.userId) });
+});
 
 /**
  * Get user's registered devices

@@ -1,9 +1,14 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+
+const apiGet = vi.fn();
+vi.mock('../../../src/shared/utils/api', () => ({ api: { get: (...args: unknown[]) => apiGet(...args) } }));
+
 import { IOSAppPromoBanner } from '../../../src/shared/components/layout/IOSAppPromoBanner';
 
 const STORAGE_KEY = 'plex_app_promo_dismissed_v1';
+const HAS_APP_KEY = 'drovie_has_apple_app_v1';
 
 // Install a real in-memory localStorage for this test file.
 // The global test setup replaces window.localStorage with a vi.fn() mock
@@ -42,18 +47,12 @@ describe('IOSAppPromoBanner', () => {
   beforeEach(() => {
     localStorage.clear();
     setUserAgent(DESKTOP_UA);
-    vi.stubEnv('VITE_IOS_APP_PROMO', 'true');
+    apiGet.mockReset();
+    apiGet.mockResolvedValue({ usesAppleApp: false });
   });
 
   afterEach(() => {
     vi.useRealTimers();
-    vi.unstubAllEnvs();
-  });
-
-  it('does not render unless the build enables the promo', () => {
-    vi.stubEnv('VITE_IOS_APP_PROMO', '');
-    render(<IOSAppPromoBanner />);
-    expect(screen.queryByText(/Drovie for Plex is here/i)).not.toBeInTheDocument();
   });
 
   it('renders for desktop visitors by default and opens marketing page in a new tab', () => {
@@ -103,5 +102,37 @@ describe('IOSAppPromoBanner', () => {
     localStorage.setItem(STORAGE_KEY, 'not-a-date');
     render(<IOSAppPromoBanner />);
     expect(screen.getByText(/Drovie for Plex is here/i)).toBeInTheDocument();
+  });
+
+  // PLX-364: no point advertising the app to someone who already uses it.
+  it('does not ask the server when signed out', () => {
+    render(<IOSAppPromoBanner />);
+    expect(apiGet).not.toHaveBeenCalled();
+    expect(screen.getByText(/Drovie for Plex is here/i)).toBeInTheDocument();
+  });
+
+  it('hides for good once the server says the account uses the app', async () => {
+    apiGet.mockResolvedValue({ usesAppleApp: true });
+    render(<IOSAppPromoBanner signedIn />);
+    expect(apiGet).toHaveBeenCalledWith('/api/auth/apple-app');
+    await waitFor(() => expect(screen.queryByText(/Drovie for Plex is here/i)).not.toBeInTheDocument());
+    expect(localStorage.getItem(HAS_APP_KEY)).toBe('true');
+  });
+
+  it('keeps showing when the account does not use the app, or the check fails', async () => {
+    render(<IOSAppPromoBanner signedIn />);
+    await waitFor(() => expect(apiGet).toHaveBeenCalled());
+    expect(screen.getByText(/Drovie for Plex is here/i)).toBeInTheDocument();
+
+    apiGet.mockRejectedValue(new Error('offline'));
+    render(<IOSAppPromoBanner signedIn />);
+    await waitFor(() => expect(apiGet).toHaveBeenCalledTimes(2));
+    expect(screen.getAllByText(/Drovie for Plex is here/i).length).toBeGreaterThan(0);
+  });
+
+  it('stays hidden, even signed out, in a browser that already learned the account uses the app', () => {
+    localStorage.setItem(HAS_APP_KEY, 'true');
+    render(<IOSAppPromoBanner />);
+    expect(screen.queryByText(/Drovie for Plex is here/i)).not.toBeInTheDocument();
   });
 });

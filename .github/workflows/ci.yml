@@ -174,11 +174,11 @@ jobs:
         id: build
         run: npm run build
 
-      - name: Smoke test production build (root and /plex base paths)
+      - name: Smoke test production build (root and /drovie base paths)
         id: smoke
         run: |
           # The base path is a build-time setting (VITE_BASE_PATH, default '/').
-          # Check the default build at / and a /plex build at /plex/ (the base
+          # Check the default build at / and a /drovie build at /drovie/ (the base
           # Dave's production image uses): the page loads AND its first JS asset
           # resolves under the same base, which is what breaks when a literal
           # base-path prefix sneaks back in.
@@ -199,8 +199,8 @@ jobs:
           }
 
           smoke / dist 4173
-          VITE_BASE_PATH=/plex/ npx vite build --config configs/build/vite.config.ts --outDir dist-plex --emptyOutDir
-          smoke /plex/ dist-plex 4174
+          VITE_BASE_PATH=/drovie/ npx vite build --config configs/build/vite.config.ts --outDir dist-drovie --emptyOutDir
+          smoke /drovie/ dist-drovie 4174
 
       - name: Frontend summary
         if: always()
@@ -215,7 +215,7 @@ jobs:
             echo "| Circular deps (madge) | $(emoji '${{ steps.circular.outcome }}') |"
             echo "| Unit tests (vitest) | $(emoji '${{ steps.tests.outcome }}') |"
             echo "| Typecheck + build (tsc + vite) | $(emoji '${{ steps.build.outcome }}') |"
-            echo "| Smoke (preview / and /plex/) | $(emoji '${{ steps.smoke.outcome }}') |"
+            echo "| Smoke (preview / and /drovie/) | $(emoji '${{ steps.smoke.outcome }}') |"
           } >> "$GITHUB_STEP_SUMMARY"
 
   backend-test:
@@ -541,6 +541,11 @@ jobs:
           grep -q "Already completed" <<<"$logs"
           [ "$(secret)" = "$first" ] || { echo "❌ JWT secret changed across a restart"; exit 1; }
           [ "$(dbpw)" = "$pw" ] || { echo "❌ database password changed across a restart"; exit 1; }
+          # PLX-366: the app writes pre-migration backups to the shared volume
+          # (owned by its non-root user) and the db container can read them.
+          docker compose exec -T app sh -c 'echo ok > /backups/.ci-write' || { echo "❌ app cannot write /backups"; exit 1; }
+          [ "$(docker compose exec -T db cat /backups/.ci-write)" = "ok" ] || { echo "❌ db cannot read /backups"; exit 1; }
+          docker compose exec -T app rm /backups/.ci-write
           echo "✅ compose install with no .env, restart and second up"
           docker compose down -v
           POSTGRES_PASSWORD=ci-compose docker compose up -d
@@ -548,26 +553,11 @@ jobs:
           [ "$(dbpw)" = "ci-compose" ] || { echo "❌ POSTGRES_PASSWORD from .env was not used"; exit 1; }
           echo "✅ compose install with POSTGRES_PASSWORD set"
 
-      - name: Build single app image (/plex base path)
-        id: build_app_plex
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: Dockerfile
-          push: false
-          load: true
-          tags: plex-request-app:ci-plex
-          build-args: |
-            BUILD_DATE=1700000000
-            VITE_BASE_PATH=/plex/
-          cache-from: |
-            type=gha,scope=ci-app-plex
-            type=gha,scope=ci-app
-          cache-to: type=gha,scope=ci-app-plex,mode=max
-
-      - name: Smoke test single image under /plex
-        id: smoke_app_plex
-        run: tools/ci/smoke-single-image.sh plex-request-app:ci-plex /plex
+      # Same image, served under a sub-path: the base path is a runtime
+      # setting (PLX-364), so this is BASE_PATH=/drovie, not a second build.
+      - name: Smoke test single image under /drovie
+        id: smoke_app_drovie
+        run: APP_PORT=3102 PG_PORT=55433 tools/ci/smoke-single-image.sh plex-request-app:ci /drovie
 
       - name: Docker build summary
         if: always()
@@ -592,7 +582,7 @@ jobs:
             echo "| Fresh install on empty Postgres 17 | Result |"
             echo "|---|---|"
             echo "| single app at / | $(emoji '${{ steps.smoke_app.outcome }}') |"
-            echo "| single app at /plex | $(emoji '${{ steps.smoke_app_plex.outcome }}') |"
+            echo "| same image at /drovie (BASE_PATH) | $(emoji '${{ steps.smoke_app_drovie.outcome }}') |"
             echo "| docker-compose.yml install (no .env, legacy password) + restart | $(emoji '${{ steps.smoke_compose.outcome }}') |"
             echo ""
             echo "Fresh compose install, idle after 30s: image ${{ steps.smoke_compose.outputs.image_size }}"

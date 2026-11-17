@@ -10,18 +10,43 @@ linux/arm64 by `.github/workflows/publish-image.yml`. amd64 builds on
 `ubuntu-24.04` and arm64 on `ubuntu-24.04-arm`, with no emulation; a failed
 build is retried once before the run fails.
 
+### Channels
+
+There are three release channels, and each is an image tag that moves:
+
+| Channel | Tag | Moves when | Also tagged |
+|---|---|---|---|
+| Stable | `stable` (and `latest`) | A release tag `vX.Y.Z` | `X.Y.Z`, `X.Y` |
+| Beta | `beta` | Any release tag: `vX.Y.Z-beta.N` (or `-rc.N`), and every stable `vX.Y.Z` | `X.Y.Z-beta.N` |
+| Nightly | `nightly` (and `edge`) | Every merge to `main` | `sha-<short>` |
+
+A stable release moves `beta` as well, so the beta channel is never behind
+stable. `latest` is the same as `stable`; it stays because every install made
+before channels existed pulls it. `edge` is the same as `nightly` for the same
+reason.
+
+Only a tag moves `stable`, `latest` or `beta`, so a merge to `main` never
+changes what `docker compose pull` gives someone on the default setting.
+
+### Pinned tags
+
 | Tag | Built from | Moves when |
 |---|---|---|
-| `edge` | `main` | Every merge to `main` |
 | `sha-<short>` | `main` | Never: one per commit, for pinning a specific build |
-| `X.Y.Z` | Tag `vX.Y.Z` | Never |
-| `X.Y` | Tag `vX.Y.Z` | Each new patch release in that line |
-| `latest` | Tag `vX.Y.Z` | Each new release that isn't a prerelease |
+| `X.Y.Z`, `X.Y.Z-beta.N` | That release tag | Never |
+| `X.Y` | Tag `vX.Y.Z` | Each new patch release in that line (prereleases don't move it) |
 
-`latest` only moves on a version tag, so a merge to `main` never changes what
-`docker compose pull` gives someone on the default setting. A prerelease tag
-such as `v0.2.0-rc.1` publishes `0.2.0-rc.1` but leaves `latest` and `0.2`
-alone.
+### What the image knows about itself
+
+Each image carries the channel it was published for and its version, as
+`DROVIE_CHANNEL` (`stable`, `beta`, `nightly`; `dev` for a local build) and
+`APP_VERSION` (`0.4.0`, `0.4.0-beta.1`, or `edge` for nightly). Both come back
+from `GET /api/version` as `channel` and `version`, next to the commit. A
+stable image says `stable` even when it was pulled as `beta`.
+
+The tagging rules live in one place, `tools/ci/release-channel.mjs`, with unit
+tests beside it. A tag that isn't `vX.Y.Z` or `vX.Y.Z-<prerelease>` fails the
+run rather than publish an image with a version clients can't read.
 
 ## Version numbers
 
@@ -41,10 +66,14 @@ needs a manual migration step.
 
 ## When to cut a release
 
-- Merges land on `main` and ship as `edge` straight away.
-- Cut a release when a batch is worth handing to people who run `latest`: after
-  a feature lands and has run on `edge` for a while, or straight away for a
-  fix that `latest` users need.
+- Merges land on `main` and ship on the nightly channel straight away.
+- Cut a beta (`vX.Y.Z-beta.N`) when a batch is worth trying before everyone
+  gets it: a new feature, or anything touching setup or migrations. Number
+  betas from 1 for the version they lead up to, and cut them from `main`, so
+  `beta` only ever moves forward.
+- Cut a stable release when a batch is worth handing to people who run
+  `stable`/`latest`: after it has run on beta (or nightly) for a while, or
+  straight away for a fix stable users need.
 - Don't hold a fix for a bigger batch. A patch release is cheap.
 
 ## Cutting a release
@@ -56,21 +85,25 @@ needs a manual migration step.
 
    ```bash
    git checkout main && git pull
-   git tag -a v0.4.0 -m "v0.4.0"
+   git tag -a v0.4.0 -m "v0.4.0"          # stable
+   # or: git tag -a v0.4.0-beta.1 -m "v0.4.0-beta.1"   # beta
    git push origin v0.4.0
    ```
 
-4. Create a GitHub release for the tag. Lead with anything the person upgrading
+4. Create a GitHub release for the tag (tick **Set as a pre-release** for a
+   beta). Lead with anything the person upgrading
    has to do (new `.env` values, compose changes, settings that moved), then
    list the changes.
 5. When the `Publish image` run for the tag finishes (a few minutes: each
    platform builds natively on its own runner, then a merge job tags the
    multi-arch manifest), check that
-   `X.Y.Z`, `X.Y` and `latest` all point at the new image:
+   the channel tags point at the new image (`X.Y.Z`, `X.Y`, `latest`,
+   `stable` and `beta` for a stable release; `X.Y.Z-beta.N` and `beta` for a
+   beta). The run's summary lists them:
 
    ```bash
    docker buildx imagetools inspect ghcr.io/friedmad77/drovie:0.4.0
-   docker buildx imagetools inspect ghcr.io/friedmad77/drovie:latest
+   docker buildx imagetools inspect ghcr.io/friedmad77/drovie:stable
    ```
 
    The digests should match.

@@ -166,7 +166,7 @@ and you can change it later in **Settings › Notifications › Push**.
 | | |
 |---|---|
 | Image | `ghcr.io/friedmad77/drovie`, for linux/amd64 and linux/arm64 |
-| Tags | `latest` (newest release), `X.Y.Z` / `X.Y` (pinned), `edge` (main branch, may be unstable) |
+| Tags | Channels `stable` (= `latest`, releases), `beta` (betas and releases), `nightly` (= `edge`, main branch, may be unstable); pinned `X.Y.Z`, `X.Y`, `sha-<short>`. See [Choosing a version](upgrading.md#choosing-a-version). |
 | Port | `3001` (change the host side with `DROVIE_PORT`) |
 | Data | Postgres in the `db-data` volume. The app container keeps no state. |
 | Health check | `GET /health` |
@@ -188,9 +188,10 @@ in Settings instead.
 |---|---|---|
 | `POSTGRES_PASSWORD` | no | Password for the bundled database. When unset, one is generated on the first start and kept in the `secrets` volume. Installs made before that keep theirs here; don't change or remove it once set, because Postgres only reads it when the database is created. |
 | `JWT_SECRET` | no | Signs login sessions. When unset, Drovie generates one on first boot and keeps it in the database. If you set it, use at least 32 random characters; changing it signs everyone out. |
-| `DROVIE_VERSION` | no | Image tag. Default `latest`. |
+| `DROVIE_VERSION` | no | Image tag: a channel (`stable`, `beta`, `nightly`) or a pinned version. Default `latest` (same as `stable`). |
 | `DROVIE_PORT` | no | Host port. Default `3001`. |
 | `TZ` | no | Time zone for logs and scheduled jobs. Default `UTC`. |
+| `BASE_PATH` | no | Serve the web app under a sub-path such as `/drovie`. Default `/`. See [Running under a sub-path](#running-under-a-sub-path). |
 | `CORS_ORIGINS` | no | Only for other sites calling the API from a browser. The bundled web app does not need it. |
 | `OMDB_API_KEY` | no | Rotten Tomatoes ratings. |
 | `TRAKT_CLIENT_ID`, `TRAKT_CLIENT_SECRET` | no | Trakt lists. |
@@ -200,14 +201,14 @@ in Settings instead.
 
 ## Running under a sub-path
 
-The published image serves Drovie at the root of a host (`https://requests.example.com/`).
-To serve it under a path such as `https://example.com/drovie/`, build the image
-yourself with that base path, because the web app's paths are fixed at build time:
+By default Drovie is served at the root of a host (`https://requests.example.com/`).
+To serve it under a path such as `https://example.com/drovie/`, set `BASE_PATH`
+in `.env` and restart. The published image works under any path; there is
+nothing to rebuild:
 
 ```bash
-git clone https://github.com/friedmad77/drovie && cd drovie
-docker build --build-arg VITE_BASE_PATH=/drovie/ -t drovie:subpath .
+BASE_PATH=/drovie
 ```
 
-Then set `image: drovie:subpath` in `docker-compose.yml`, and see the sub-path
-notes in [Reverse proxy and HTTPS](reverse-proxy.md#serving-under-a-sub-path).
+Then see the sub-path notes in
+[Reverse proxy and HTTPS](reverse-proxy.md#serving-under-a-sub-path).

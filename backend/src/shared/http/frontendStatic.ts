@@ -14,6 +14,14 @@
  *  - redirect `/plex` to `/plex/`;
  *  - set the security headers helmet deliberately leaves to nginx;
  *  - forward `/plex/api/...` to `/api/...`.
+ *
+ * And one thing nginx never did: the image builds the web app with relative
+ * asset URLs (`VITE_BASE_PATH=./`), and every index.html it sends gets a
+ * `<base href="${BASE_PATH}/">` written into it here, so the same image
+ * serves the app at `/` or under any sub-path chosen at `docker run` time
+ * (PLX-364). Without the tag, `./assets/x.js` on a deep link such as
+ * `/drovie/movie/1` would resolve to `/drovie/movie/assets/x.js`, so
+ * index.html is never served raw.
  */
 import fs from 'fs';
 import path from 'path';
@@ -69,6 +77,22 @@ export function basePathApiRewrite(base: string = getBasePath()) {
   };
 }
 
+const escapeAttr = (value: string): string =>
+  value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/**
+ * index.html with `<base href="${base}/">` as the first thing in `<head>`, so
+ * it applies to every relative URL after it. A page that already carries a
+ * `<base>` is left alone.
+ */
+export function renderIndexHtml(html: string, base: string = getBasePath()): string {
+  if (/<base[\s>]/i.test(html)) return html;
+  const tag = `<base href="${escapeAttr(`${base}/`)}" />`;
+  const withTag = html.replace(/<head(\s[^>]*)?>/i, match => `${match}\n    ${tag}`);
+  // No <head> at all: still emit the tag, ahead of everything.
+  return withTag === html ? `${tag}\n${html}` : withTag;
+}
+
 function setStaticHeaders(res: Response, filePath: string) {
   for (const [name, value] of Object.entries(FRONTEND_SECURITY_HEADERS)) {
     res.setHeader(name, value);
@@ -95,7 +119,12 @@ function setStaticHeaders(res: Response, filePath: string) {
 export function createFrontendRouter(distDir: string, base: string = getBasePath()): Router {
   const router = express.Router();
   const mount = base || '/';
-  const indexHtml = path.join(distDir, 'index.html');
+  // Read once: the build does not change while the process runs.
+  const indexHtml = renderIndexHtml(fs.readFileSync(path.join(distDir, 'index.html'), 'utf8'), base);
+  const sendIndex = (res: Response) => {
+    setStaticHeaders(res, 'index.html');
+    res.type('html').send(indexHtml);
+  };
 
   if (base) {
     // Express matches '/plex' and '/plex/' alike, so compare the raw path.
@@ -114,7 +143,18 @@ export function createFrontendRouter(distDir: string, base: string = getBasePath
     next();
   });
 
-  router.use(mount, compression(), express.static(distDir, {
+  router.use(mount, compression());
+
+  // The app's index.html is always rendered (it carries the <base> tag), never
+  // served raw by express.static, including when asked for by name. Other
+  // folders' indexes (the marketing page at app/) are plain static files.
+  router.use(mount, (req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+    if (req.path === '/' || req.path === '/index.html') return sendIndex(res);
+    next();
+  });
+
+  router.use(mount, express.static(distDir, {
     index: 'index.html',
     redirect: true,
     fallthrough: true,
@@ -129,8 +169,7 @@ export function createFrontendRouter(distDir: string, base: string = getBasePath
     // A missing file with an extension (an old hashed chunk, a typo'd image)
     // is a real 404, not a route: answering it with HTML breaks module loads.
     if (path.extname(req.path)) return next();
-    setStaticHeaders(res, indexHtml);
-    res.sendFile(indexHtml);
+    sendIndex(res);
   });
 
   return router;
