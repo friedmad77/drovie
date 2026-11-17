@@ -2,6 +2,7 @@ import React from 'react';
 import { UserRequests } from '../../admin/components/UserRequests';
 import { HealthStatusCard } from '../components/HealthStatusCard';
 import { SetupChecklistCard } from '../components/SetupChecklistCard';
+import { FirstSyncCard } from '../components/FirstSyncCard';
 import { QueueSummaryCard } from '../components/QueueSummaryCard';
 import { RecentlyAddedMovies } from '../../movies/components/RecentlyAddedMovies';
 import { RecentlyAddedTVShows } from '../../tv-shows/components/RecentlyAddedTVShows';
@@ -46,6 +47,7 @@ export const RequestPage: React.FC = () => {
               <div className="shelf-stack">
                 {/* Admin work (approvals, sources, downloads) lives on Requests › Queue; Home just points there. */}
                 <SetupChecklistCard />
+                <FirstSyncCard />
                 <HealthStatusCard />
                 <QueueSummaryCard />
                 {(settingsLoading || sectionConfigLoading) && <ShelfPageSkeleton />}

@@ -217,7 +217,7 @@ export const PersonFilmography: React.FC<PersonFilmographyProps> = ({
   // loaded. PERSON_CREDIT_FIELDS deliberately omits requestStatus (it costs a
   // database query per credit), so deriving it here keeps the badge working
   // without another round trip.
-  const { getMovieRequestStatus } = useRequests();
+  const { getMovieRequestStatus, getMovieReadySources } = useRequests();
   const { getTVShowRequestStatus } = useTVShowRequests();
 
   const hasMore = displayCount < filteredCredits.length;
@@ -478,9 +478,12 @@ export const PersonFilmography: React.FC<PersonFilmographyProps> = ({
                     // credit.is_available_on_plex / credit.request_status.
                     const creditKey = `${credit.media_type}-${credit.id}`;
                     const isAvailableOnPlex = plexAvailabilityMap.get(creditKey);
+                    // 'ready' is display-only: a wanted movie with a source found (PLX-356).
                     const requestStatus = credit.media_type === 'tv'
                       ? getTVShowRequestStatus(credit.id)
-                      : getMovieRequestStatus(credit.id);
+                      : getMovieReadySources(credit.id)
+                        ? 'ready'
+                        : getMovieRequestStatus(credit.id);
                     const enrichedCredit =
                       isAvailableOnPlex !== undefined || requestStatus
                         ? {

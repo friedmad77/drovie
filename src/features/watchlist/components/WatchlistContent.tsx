@@ -49,7 +49,7 @@ const WatchlistCard: React.FC<{
   onClick: (item: WatchlistItem) => void;
   compact?: boolean;
 }> = ({ item, onClick, compact = false }) => {
-  const { getMovieRequestStatus } = useRequests();
+  const { getMovieRequestStatus, getMovieReadySources } = useRequests();
 
   // Convert to Movie shape for enrichment - memoize to avoid infinite re-render loop
   const movieForEnrichment = useMemo<Movie>(() => ({
@@ -71,6 +71,7 @@ const WatchlistCard: React.FC<{
   );
 
   const requestStatus = isMovie ? getMovieRequestStatus(item.id) : null;
+  const readySources = isMovie ? getMovieReadySources(item.id) : null;
   const isAvailable = isMovie ? !!enrichedMovie.isAvailableOnPlex : false;
 
   return (
@@ -97,7 +98,7 @@ const WatchlistCard: React.FC<{
 
         {/* Wanted earmark badge */}
         {requestStatus === 'wanted' && !isAvailable && (
-          <EarmarkWanted />
+          <EarmarkWanted torrentCount={readySources?.count} healthScore={readySources?.healthScore} />
         )}
 
         {/* Status badges */}

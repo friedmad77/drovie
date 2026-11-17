@@ -7,7 +7,6 @@ import { MovieStatusBadge } from './MovieStatusBadge';
 import { CircularProgress } from './CircularProgress';
 import { deriveCardProgress } from '../../utils/transferCardProgress';
 import { getTransferStageCaption } from '../../utils/transferStageCaptions';
-import { WatchedIndicator } from './WatchedIndicator';
 import { CardThumbs } from '../../../features/personalization/components/CardThumbs';
 import { Movie } from '../../../shared/types';
 import { useCardTasteActions } from '../../../features/personalization/hooks/useCardTasteActions';
@@ -185,6 +184,8 @@ export const MovieListCard: React.FC<MovieCardProps> = ({
   const { downloadingMovies } = useDownloadingMovies();
   const apiWatchStatus = useBatchedMovieWatchStatus(enrichedMovie?.id);
   const requestStatus = getMovieRequestStatus(enrichedMovie.id);
+  const { getMovieReadySources } = useRequests();
+  const readySources = getMovieReadySources(enrichedMovie.id);
   // Episode cards route taste signals to the parent show so liking an episode
   // marks the whole series.
   const isEpisode = enrichedMovie?.contentType === 'episode';
@@ -242,11 +243,6 @@ export const MovieListCard: React.FC<MovieCardProps> = ({
             missingPosterFallbackDelayMs={1500}
           />
 
-          {/* Watch status indicator - always positioned in top left */}
-          <WatchedIndicator
-            isEpisodeWatched={watchStatus.isWatched}
-            className="absolute top-2 left-2 z-[5]"
-          />
           
           {/* Rank overlay for trending movies - moved to bottom left */}
           {showRank && typeof index === 'number' && (
@@ -305,7 +301,7 @@ export const MovieListCard: React.FC<MovieCardProps> = ({
 
           {/* Wanted earmark badge */}
           {requestStatus === 'wanted' && !enrichedMovie.isAvailableOnPlex && (
-            <EarmarkWanted />
+            <EarmarkWanted torrentCount={readySources?.count} healthScore={readySources?.healthScore} />
           )}
 
           {/* Status badges (wanted is shown as earmark, skip the pill) */}

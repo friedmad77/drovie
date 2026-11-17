@@ -21,6 +21,7 @@ vi.mock('../../../src/shared/contexts/RequestContext', () => ({
   useRequests: () => ({
     isMovieRequested: () => true,
     getMovieRequestStatus: () => 'acquiring',
+    getMovieReadySources: () => null,
     requests: [],
     addRequestWithAvailability: vi.fn(),
     deleteRequest: vi.fn(),

@@ -106,10 +106,12 @@ const PeopleRow: React.FC<{ people: PersonSearchResult[]; onSelect: (p: PersonSe
 type ChipStyle = { label: string; className: string } | null;
 
 function useAvailabilityChip(item: SearchItem): ChipStyle {
-  const { getMovieRequestStatus } = useRequests();
+  const { getMovieRequestStatus, getMovieReadySources } = useRequests();
   const onPlex = item.kind === 'movie' ? item.movie.isAvailableOnPlex : item.show.isAvailableOnPlex;
   if (onPlex) return { label: 'On Plex', className: 'bg-green-700 text-white' };
   if (item.kind !== 'movie') return null;
+  // Same words as the iOS search chip (PLX-356).
+  if (getMovieReadySources(item.movie.id)) return { label: 'Ready to download', className: 'bg-green-600 text-white' };
   switch (getMovieRequestStatus(item.movie.id)) {
     case 'pending': return { label: REQUEST_STATUS_LABELS.pending, className: 'bg-gray-300 text-black' };
     case 'wanted': return { label: REQUEST_STATUS_LABELS.wanted, className: 'bg-yellow-400 text-black' };

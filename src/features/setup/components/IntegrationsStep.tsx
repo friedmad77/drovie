@@ -13,15 +13,6 @@ export interface IntegrationStatus {
   plexSync: { enabled: boolean; intervalMinutes: number };
 }
 
-/** The optional Jackett container from docker-compose (`--profile jackett`). */
-export interface BundledJackett {
-  found: boolean;
-  url: string;
-  apiKeyFound: boolean;
-  indexerCount: number | null;
-  uiPort: number;
-}
-
 /** The NAS Storage page: media folders as the container sees them. */
 export interface StorageCheck {
   library: 'movies' | 'tv';
@@ -47,7 +38,7 @@ export interface PlexWebhookStatus {
   url?: string;
 }
 
-type IntegrationId = 'omdb' | 'fanart' | 'trakt' | 'anthropic' | 'jackett';
+type IntegrationId = 'omdb' | 'fanart' | 'trakt' | 'anthropic';
 
 interface Field {
   name: string;
@@ -101,20 +92,10 @@ const INTEGRATIONS: Integration[] = [
     getKey: <>Create a key at {link('https://console.anthropic.com/settings/keys', 'console.anthropic.com')}. Usage is billed to your Anthropic account.</>,
     fields: [{ name: 'anthropicApiKey', label: 'Anthropic API key', secret: true }],
   },
-  {
-    id: 'jackett',
-    title: 'Jackett',
-    provides: 'Searches your torrent indexers. Admins get a release search on every movie and episode page, and put.io uses it to find downloads.',
-    getKey: <>Run {link('https://github.com/Jackett/Jackett', 'Jackett')} and add your indexers, then copy its address and the API key shown at the top of its dashboard.</>,
-    fields: [
-      { name: 'jackettUrl', label: 'Jackett address', placeholder: 'http://jackett:9117' },
-      { name: 'jackettApiKey', label: 'Jackett API key', secret: true },
-    ],
-  },
 ];
 
+// Jackett moved to its own wizard step, Indexers (PLX-354).
 function isConfigured(id: IntegrationId, status: IntegrationStatus): boolean {
-  if (id === 'jackett') return !!status.jackett.url && status.jackett.apiKeyConfigured;
   return status[id];
 }
 
@@ -126,8 +107,6 @@ function storedFields(status: IntegrationStatus): Set<string> {
   // Status reports Trakt as one flag; a stored client ID implies its secret was saved with it.
   if (status.trakt) { stored.add('traktClientId'); stored.add('traktClientSecret'); }
   if (status.anthropic) stored.add('anthropicApiKey');
-  if (status.jackett.url) stored.add('jackettUrl');
-  if (status.jackett.apiKeyConfigured) stored.add('jackettApiKey');
   return stored;
 }
 
@@ -152,8 +131,6 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({ onBack, onDo
   const [busy, setBusy] = useState(false);
   const [syncOn, setSyncOn] = useState(true);
   const [syncMinutes, setSyncMinutes] = useState('60');
-  const [bundled, setBundled] = useState<BundledJackett | null>(null);
-  const [useBundled, setUseBundled] = useState(false);
   const [storage, setStorage] = useState<StorageStatus | null>(null);
   const [storageOn, setStorageOn] = useState(false);
   const [moviesPath, setMoviesPath] = useState('');
@@ -174,10 +151,6 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({ onBack, onDo
         setSyncMinutes(String(current.plexSync.intervalMinutes));
       })
       .catch(err => { if (!cancelled) setError(err instanceof Error ? err.message : 'Could not load integrations'); });
-    // Only a hint: when the lookup fails the Jackett card works as before.
-    setupRequest<BundledJackett>('/jackett/bundled')
-      .then(found => { if (!cancelled) setBundled(found); })
-      .catch(() => { /* no bundled Jackett */ });
     // Also only a hint: without it the storage card stays hidden.
     setupRequest<StorageStatus>('/storage')
       .then(current => {
@@ -198,18 +171,6 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({ onBack, onDo
     return () => { cancelled = true; };
   }, []);
 
-  const bundledUsable = !!bundled?.found && bundled.apiKeyFound;
-
-  // A running bundled Jackett is almost certainly what the owner wants, unless
-  // a different Jackett is already set up.
-  useEffect(() => {
-    if (!status || !bundled?.found || !bundled.apiKeyFound) return;
-    const otherJackett = isConfigured('jackett', status) && status.jackett.url !== bundled.url;
-    if (otherJackett) return;
-    setUseBundled(true);
-    setEnabled(prev => new Set(prev).add('jackett'));
-  }, [status, bundled]);
-
   const stored = status ? storedFields(status) : new Set<string>();
   const titlesOf = (ids: Set<IntegrationId>) => INTEGRATIONS.filter(i => ids.has(i.id)).map(i => i.title);
 
@@ -221,9 +182,7 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({ onBack, onDo
 
   /** Fields with neither a typed value nor a stored one. */
   const missingFor = (integration: Integration): Field[] =>
-    integration.id === 'jackett' && useBundled && bundledUsable
-      ? []
-      : integration.fields.filter(f => !values[f.name]?.trim() && !stored.has(f.name));
+    integration.fields.filter(f => !values[f.name]?.trim() && !stored.has(f.name));
 
   const incomplete = INTEGRATIONS.filter(i => enabled.has(i.id) && missingFor(i).length > 0);
   const capacityInvalid = storageOn && !!capacityGb.trim() && !(Number(capacityGb) > 0);
@@ -261,11 +220,6 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({ onBack, onDo
       const body: Record<string, unknown> = {};
       for (const integration of INTEGRATIONS) {
         if (!enabled.has(integration.id)) continue;
-        if (integration.id === 'jackett' && useBundled && bundledUsable) {
-          // The server fills in the address and key; the key never reaches the browser.
-          body.useBundledJackett = true;
-          continue;
-        }
         for (const field of integration.fields) {
           const value = values[field.name]?.trim();
           if (value) body[field.name] = value;
@@ -352,6 +306,8 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({ onBack, onDo
 
           {webhook && <PlexWebhookCard status={webhook} onEnabled={setWebhook} />}
 
+          {/* API-key extras pair up on wide screens; the cards above need the full width. */}
+          <div className="grid gap-3 md:grid-cols-2 items-start">
           {INTEGRATIONS.map(integration => {
             const on = enabled.has(integration.id);
             const configured = isConfigured(integration.id, status);
@@ -373,14 +329,7 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({ onBack, onDo
                     <span className="block text-sm text-gray-400">{integration.provides}</span>
                   </span>
                 </label>
-                {on && integration.id === 'jackett' && bundled?.found && (
-                  <BundledJackettNote
-                    bundled={bundled}
-                    useBundled={useBundled && bundledUsable}
-                    onToggle={() => setUseBundled(u => !u)}
-                  />
-                )}
-                {on && !(integration.id === 'jackett' && useBundled && bundledUsable) && (
+                {on && (
                   <div className="mt-3 ml-7 space-y-2">
                     <p className="text-xs text-gray-400">{integration.getKey}</p>
                     {integration.note && <p className="text-xs text-gray-500">{integration.note}</p>}
@@ -390,9 +339,7 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({ onBack, onDo
                         type={field.secret ? 'password' : 'text'}
                         autoComplete="off"
                         aria-label={field.label}
-                        placeholder={field.name === 'jackettUrl' && status.jackett.url
-                          ? `Saved: ${status.jackett.url}`
-                          : stored.has(field.name) ? `${field.label} (saved; leave blank to keep)` : (field.placeholder ?? field.label)}
+                        placeholder={stored.has(field.name) ? `${field.label} (saved; leave blank to keep)` : (field.placeholder ?? field.label)}
                         value={values[field.name] ?? ''}
                         onChange={e => setValues(v => ({ ...v, [field.name]: e.target.value }))}
                       />
@@ -402,6 +349,7 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({ onBack, onDo
               </div>
             );
           })}
+          </div>
         </div>
       )}
 
@@ -433,52 +381,6 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({ onBack, onDo
 };
 
 IntegrationsStep.displayName = 'IntegrationsStep';
-
-interface BundledJackettNoteProps {
-  bundled: BundledJackett;
-  useBundled: boolean;
-  onToggle: () => void;
-}
-
-/** What the wizard found about the bundled Jackett, and a link to its own page for adding indexers. */
-const BundledJackettNote: React.FC<BundledJackettNoteProps> = ({ bundled, useBundled, onToggle }) => {
-  const jackettPage = `${window.location.protocol}//${window.location.hostname}:${bundled.uiPort}`;
-  return (
-    <div className="mt-3 ml-7 rounded-lg border border-green-700/60 bg-green-900/20 p-3 space-y-2 text-sm">
-      <p className="font-medium text-green-300">Bundled Jackett found</p>
-      {bundled.apiKeyFound ? (
-        <>
-          <label className="flex items-start gap-2 cursor-pointer text-gray-200">
-            <input type="checkbox" className="mt-1" checked={useBundled} onChange={onToggle} aria-label="Use the bundled Jackett" />
-            <span>
-              Use it at <span className="font-mono">{bundled.url}</span>. Its API key is filled in for you.
-            </span>
-          </label>
-          {bundled.indexerCount === 0 && (
-            <p className="text-yellow-200">
-              It has no indexers yet, so searches will find nothing. Add at least one on Jackett&apos;s page.
-            </p>
-          )}
-          {typeof bundled.indexerCount === 'number' && bundled.indexerCount > 0 && (
-            <p className="text-gray-300">{bundled.indexerCount} indexer{bundled.indexerCount === 1 ? '' : 's'} set up.</p>
-          )}
-        </>
-      ) : (
-        <p className="text-gray-300">
-          It is running at <span className="font-mono">{bundled.url}</span>, but its API key could not be read. Copy the
-          key from the top of Jackett&apos;s page into the field below.
-        </p>
-      )}
-      <p className="text-xs text-gray-400">
-        Add indexers and set an admin password on{' '}
-        <a className="text-plex-orange underline" href={jackettPage} target="_blank" rel="noreferrer">Jackett&apos;s page</a>{' '}
-        (port {bundled.uiPort}).
-      </p>
-    </div>
-  );
-};
-
-BundledJackettNote.displayName = 'BundledJackettNote';
 
 interface StorageCardProps {
   on: boolean;
@@ -571,6 +473,8 @@ const PlexWebhookCard: React.FC<PlexWebhookCardProps> = ({ status, onEnabled }) 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  /** Set once the owner turns it off here, to remind them to remove it in Plex too. */
+  const [turnedOff, setTurnedOff] = useState(false);
 
   const turnOn = async () => {
     setBusy(true);
@@ -578,12 +482,31 @@ const PlexWebhookCard: React.FC<PlexWebhookCardProps> = ({ status, onEnabled }) 
     setCopied(false);
     try {
       onEnabled(await setupRequest<PlexWebhookStatus>('/plex-webhook', { fallbackAppUrl: window.location.origin }));
+      setTurnedOff(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not turn on the webhook');
     } finally {
       setBusy(false);
     }
   };
+
+  const turnOff = async () => {
+    setBusy(true);
+    setError(null);
+    setCopied(false);
+    try {
+      onEnabled(await setupRequest<PlexWebhookStatus>('/plex-webhook', undefined, 'DELETE'));
+      setTurnedOff(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not turn off the webhook');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const turnOffButton = (
+    <Button variant="ghost" onClick={() => void turnOff()} disabled={busy}>Turn off</Button>
+  );
 
   const copy = async () => {
     if (!status.url) return;
@@ -627,10 +550,19 @@ const PlexWebhookCard: React.FC<PlexWebhookCardProps> = ({ status, onEnabled }) 
               Already on. Making a new URL replaces the old key, so update it in Plex too.
             </p>
           )}
-          <Button variant="ghost" onClick={() => void turnOn()} disabled={busy}>
-            {busy ? 'Working…' : status.enabled ? 'Make a new webhook URL' : 'Turn on and show the URL'}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="ghost" onClick={() => void turnOn()} disabled={busy}>
+              {busy ? 'Working…' : status.enabled ? 'Make a new webhook URL' : 'Turn on and show the URL'}
+            </Button>
+            {status.enabled && turnOffButton}
+          </div>
         </div>
+      )}
+      {status.url && status.enabled && <div>{turnOffButton}</div>}
+      {!status.enabled && turnedOff && (
+        <p className="text-xs text-gray-400">
+          Off. Remove the Drovie webhook in Plex (Settings › Webhooks) too, since its URL no longer works.
+        </p>
       )}
       {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
     </div>

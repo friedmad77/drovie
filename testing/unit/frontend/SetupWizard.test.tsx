@@ -5,6 +5,7 @@ import { IntegrationsStep } from '../../../src/features/setup/components/Integra
 import { EmailStep } from '../../../src/features/setup/components/EmailStep';
 import { DownloadsStep } from '../../../src/features/setup/components/DownloadsStep';
 import { PushStep } from '../../../src/features/setup/components/PushStep';
+import { IndexerStep } from '../../../src/features/setup/components/IndexerStep';
 
 const settingsApi = vi.hoisted(() => ({
   getSettings: vi.fn(async () => [] as unknown[]),
@@ -88,8 +89,8 @@ describe('SetupWizard', () => {
 
     render(<SetupWizard ownerName="Dave" onComplete={onComplete} onSignOut={vi.fn()} />);
 
-    await screen.findByText('http://192.168.1.10:32400');
-    fireEvent.click(screen.getByText('https://relay.plex.direct:8443'));
+    await screen.findByText('192.168.1.10:32400');
+    fireEvent.click(screen.getByText('relay.plex.direct:8443'));
     fireEvent.click(screen.getByRole('button', { name: 'Use this server' }));
 
     const keyInput = await screen.findByPlaceholderText('TMDB API key');
@@ -102,7 +103,10 @@ describe('SetupWizard', () => {
 
     await screen.findByLabelText('SMTP server');
     fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Not now' }));
+    await screen.findByText('Indexers (optional)');
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+    await screen.findByText('Downloads (optional)');
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
     await screen.findByText('Plex library sync');
     fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Finish setup' }));
@@ -132,7 +136,10 @@ describe('SetupWizard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
     await screen.findByLabelText('SMTP server');
     fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Not now' }));
+    await screen.findByText('Indexers (optional)');
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+    await screen.findByText('Downloads (optional)');
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
     await screen.findByText('Plex library sync');
     fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
 
@@ -172,6 +179,36 @@ describe('SetupWizard', () => {
     expect(screen.getByRole('button', { name: 'Use this server' })).toBeDisabled();
   });
 
+  it('lists Jackett as not set when put.io is picked without it', async () => {
+    mockApi({
+      'GET /state': () => ({ body: { plexConfigured: true, tmdbConfigured: true, appUrl: 'https://r.example.com' } }),
+      'GET /servers': () => ({ body: { servers } }),
+      'POST /skip': () => ({ body: { ok: true } }),
+      'GET /email': () => ({ body: noEmail }),
+      'GET /integrations': () => ({ body: integrations }),
+    });
+    settingsApi.updateSettings.mockResolvedValue([]);
+
+    render(<SetupWizard onComplete={vi.fn()} onSignOut={vi.fn()} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep current server' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep current key' }));
+    await screen.findByPlaceholderText('https://requests.example.com');
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    await screen.findByLabelText('SMTP server');
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    await screen.findByText('Indexers (optional)');
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+    fireEvent.click(await screen.findByLabelText('put.io'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
+    await screen.findByText('Plex library sync');
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+
+    const notSet = await screen.findByRole('list', { name: 'Skipped for now' });
+    expect(notSet.textContent).toMatch(/Jackett: Not set/);
+    expect(screen.getByText(/put.io can't find downloads until Jackett is set up/)).toBeInTheDocument();
+  });
+
   describe('integrations step', () => {
     const renderStep = (routes: Record<string, Handler>) => {
       const calls = mockApi(routes);
@@ -185,7 +222,8 @@ describe('SetupWizard', () => {
       renderStep({ 'GET /integrations': () => ({ body: integrations }) });
 
       expect(await screen.findByText(/Rotten Tomatoes scores/)).toBeInTheDocument();
-      expect(screen.getByText(/Searches your torrent indexers/)).toBeInTheDocument();
+      // Jackett moved to the Indexers step (PLX-354).
+      expect(screen.queryByLabelText('Use Jackett')).not.toBeInTheDocument();
       expect(screen.queryByLabelText('OMDb API key')).not.toBeInTheDocument();
 
       fireEvent.click(screen.getByLabelText('Use OMDb'));
@@ -212,6 +250,21 @@ describe('SetupWizard', () => {
 
       fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
       await waitFor(() => expect(onDone).toHaveBeenCalledWith(['Plex webhook']));
+    });
+
+    it('turns the Plex webhook off and says to remove it in Plex too', async () => {
+      const { calls } = renderStep({
+        'GET /integrations': () => ({ body: integrations }),
+        'GET /plex-webhook': () => ({ body: { enabled: true, keyConfigured: true } }),
+        'DELETE /plex-webhook': () => ({ body: { enabled: false, keyConfigured: false } }),
+      });
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Turn off' }));
+
+      expect(await screen.findByText(/Remove the Drovie webhook in Plex/)).toBeInTheDocument();
+      expect(calls.some(c => c.path === '/plex-webhook' && c.method === 'DELETE')).toBe(true);
+      expect(screen.queryByRole('button', { name: 'Turn off' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Turn on and show the URL' })).toBeInTheDocument();
     });
 
     it('shows the server\'s reason when the webhook cannot be turned on', async () => {
@@ -259,54 +312,6 @@ describe('SetupWizard', () => {
       expect(calls.find(c => c.method === 'POST')?.body).toEqual({
         plexSyncEnabled: true, plexSyncIntervalMinutes: 60,
       });
-    });
-
-    it('fills in the bundled Jackett and lets the server supply its key', async () => {
-      const { calls, onDone } = renderStep({
-        'GET /integrations': () => ({ body: integrations }),
-        'GET /jackett/bundled': () => ({ body: { found: true, url: 'http://jackett:9117', apiKeyFound: true, indexerCount: 0, uiPort: 9117 } }),
-        'POST /integrations': () => ({ body: { ...integrations, jackett: { url: 'http://jackett:9117', apiKeyConfigured: true } } }),
-      });
-
-      expect(await screen.findByText('Bundled Jackett found')).toBeInTheDocument();
-      expect(screen.getByLabelText('Use Jackett')).toBeChecked();
-      expect(screen.getByLabelText('Use the bundled Jackett')).toBeChecked();
-      expect(screen.queryByLabelText('Jackett API key')).not.toBeInTheDocument();
-      expect(screen.getByText(/no indexers yet/)).toBeInTheDocument();
-
-      fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
-
-      await waitFor(() => expect(onDone).toHaveBeenCalledWith(['Jackett']));
-      const body = calls.find(c => c.method === 'POST')?.body as Record<string, unknown>;
-      expect(body.useBundledJackett).toBe(true);
-      expect(body).not.toHaveProperty('jackettApiKey');
-      expect(body).not.toHaveProperty('jackettUrl');
-    });
-
-    it('asks for the key when the bundled Jackett is running but its key cannot be read', async () => {
-      renderStep({
-        'GET /integrations': () => ({ body: integrations }),
-        'GET /jackett/bundled': () => ({ body: { found: true, url: 'http://jackett:9117', apiKeyFound: false, indexerCount: null, uiPort: 9117 } }),
-      });
-
-      await screen.findByText('Plex library sync');
-      fireEvent.click(screen.getByLabelText('Use Jackett'));
-
-      expect(await screen.findByText(/API key could not be read/)).toBeInTheDocument();
-      expect(screen.getByLabelText('Jackett API key')).toBeInTheDocument();
-      expect(screen.queryByLabelText('Use the bundled Jackett')).not.toBeInTheDocument();
-    });
-
-    it('leaves a different, already configured Jackett alone', async () => {
-      const own = { ...integrations, jackett: { url: 'http://192.168.1.5:9117', apiKeyConfigured: true } };
-      renderStep({
-        'GET /integrations': () => ({ body: own }),
-        'GET /jackett/bundled': () => ({ body: { found: true, url: 'http://jackett:9117', apiKeyFound: true, indexerCount: 3, uiPort: 9117 } }),
-      });
-
-      expect(await screen.findByText('Bundled Jackett found')).toBeInTheDocument();
-      expect(screen.getByLabelText('Use the bundled Jackett')).not.toBeChecked();
-      expect(screen.getByLabelText('Jackett API key')).toBeInTheDocument();
     });
 
     it('skips without saving anything', async () => {
@@ -396,6 +401,94 @@ describe('SetupWizard', () => {
     });
   });
 
+  describe('indexer step', () => {
+    const renderIndexer = (routes: Record<string, Handler>, initial: 'arr' | 'jackett' | null = null) => {
+      const calls = mockApi(routes);
+      const onDone = vi.fn();
+      const onSkip = vi.fn();
+      render(<IndexerStep initial={initial} onBack={vi.fn()} onDone={onDone} onSkip={onSkip} />);
+      return { calls, onDone, onSkip };
+    };
+    const bundledRoute = (found: Record<string, unknown>) => () => ({ body: { url: 'http://jackett:9117', uiPort: 9117, ...found } });
+
+    it('offers Radarr and Sonarr, Prowlarr as coming soon, and Jackett', async () => {
+      const { calls, onDone } = renderIndexer({ 'GET /integrations': () => ({ body: integrations }) });
+
+      expect(await screen.findByLabelText('Prowlarr')).toBeDisabled();
+      expect(screen.getByText('Coming soon')).toBeInTheDocument();
+      fireEvent.click(screen.getByLabelText('Radarr and Sonarr'));
+      fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
+
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith('Radarr and Sonarr', 'arr'));
+      expect(calls.some(c => c.method === 'POST')).toBe(false);
+    });
+
+    it('fills in the bundled Jackett and lets the server supply its key', async () => {
+      const { calls, onDone } = renderIndexer({
+        'GET /integrations': () => ({ body: integrations }),
+        'GET /jackett/bundled': bundledRoute({ found: true, apiKeyFound: true, indexerCount: 0 }),
+        'POST /integrations': () => ({ body: { ...integrations, jackett: { url: 'http://jackett:9117', apiKeyConfigured: true } } }),
+      });
+
+      fireEvent.click(await screen.findByLabelText('Jackett'));
+      expect(await screen.findByText('Bundled Jackett found')).toBeInTheDocument();
+      expect(screen.getByLabelText('Use the bundled Jackett')).toBeChecked();
+      expect(screen.queryByLabelText('Jackett API key')).not.toBeInTheDocument();
+      expect(screen.getByText(/no indexers yet/)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
+
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith('Jackett', 'jackett'));
+      expect(calls.find(c => c.method === 'POST')?.body).toEqual({ useBundledJackett: true });
+    });
+
+    it('asks for an address and key when there is no bundled Jackett, and says how to start one', async () => {
+      const { calls, onDone } = renderIndexer({
+        'GET /integrations': () => ({ body: integrations }),
+        'GET /jackett/bundled': bundledRoute({ found: false, apiKeyFound: false, indexerCount: null }),
+        'POST /integrations': () => ({ body: { ...integrations, jackett: { url: 'http://10.0.0.5:9117', apiKeyConfigured: true } } }),
+      });
+
+      fireEvent.click(await screen.findByLabelText('Jackett'));
+      expect(await screen.findByText('docker compose --profile jackett up -d')).toBeInTheDocument();
+      const save = screen.getByRole('button', { name: 'Save and continue' });
+      expect(save).toBeDisabled();
+      fireEvent.change(screen.getByLabelText('Jackett address'), { target: { value: 'http://10.0.0.5:9117' } });
+      fireEvent.change(screen.getByLabelText('Jackett API key'), { target: { value: 'k' } });
+      fireEvent.click(save);
+
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith('Jackett', 'jackett'));
+      expect(calls.find(c => c.method === 'POST')?.body).toEqual({ jackettUrl: 'http://10.0.0.5:9117', jackettApiKey: 'k' });
+    });
+
+    it('asks for the key when the bundled Jackett is running but its key cannot be read', async () => {
+      renderIndexer({
+        'GET /integrations': () => ({ body: integrations }),
+        'GET /jackett/bundled': bundledRoute({ found: true, apiKeyFound: false, indexerCount: null }),
+      });
+
+      fireEvent.click(await screen.findByLabelText('Jackett'));
+
+      expect(await screen.findByText(/API key could not be read/)).toBeInTheDocument();
+      expect(screen.getByLabelText('Jackett API key')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Use the bundled Jackett')).not.toBeInTheDocument();
+    });
+
+    it('preselects an already configured Jackett and leaves a different one alone', async () => {
+      const own = { ...integrations, jackett: { url: 'http://10.0.0.5:9117', apiKeyConfigured: true } };
+      renderIndexer({
+        'GET /integrations': () => ({ body: own }),
+        'GET /jackett/bundled': bundledRoute({ found: true, apiKeyFound: true, indexerCount: 3 }),
+      });
+
+      expect(await screen.findByText('Bundled Jackett found')).toBeInTheDocument();
+      expect(screen.getByLabelText('Jackett')).toBeChecked();
+      expect(screen.getByLabelText('Use the bundled Jackett')).not.toBeChecked();
+      expect(screen.getByLabelText('Jackett API key')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Save and continue' })).toBeEnabled();
+    });
+  });
+
   describe('downloads step', () => {
     const setting = (key: string, value: string, category = 'download_providers') =>
       ({ id: 0, key, value, description: null, category, is_sensitive: false });
@@ -428,7 +521,7 @@ describe('SetupWizard', () => {
       expect(screen.getByText(/Release rules \(Settings › Downloads\)/)).toBeInTheDocument();
 
       fireEvent.click(save);
-      await waitFor(() => expect(onDone).toHaveBeenCalledWith('Movies: Radarr, TV: Sonarr'));
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith('Movies: Radarr, TV: Sonarr', false));
       expect(settingsApi.updateSettings).toHaveBeenCalledWith([
         { key: 'download_provider_movies', value: 'radarr' },
         { key: 'download_provider_tv', value: 'sonarr' },
@@ -442,7 +535,41 @@ describe('SetupWizard', () => {
 
       expect(screen.getByTestId('download-client-putio')).toBeInTheDocument();
       expect(screen.queryByTestId('download-client-radarr')).not.toBeInTheDocument();
-      expect(screen.getByText(/put.io needs Jackett/)).toBeInTheDocument();
+      expect(screen.getByRole('note')).toHaveTextContent(/isn.t set up yet/);
+    });
+
+    it('locks Downloads to put.io when Jackett is the indexer', async () => {
+      const onDone = vi.fn();
+      render(<DownloadsStep indexer="jackett" onBack={vi.fn()} onDone={onDone} onSkip={vi.fn()} />);
+
+      expect(await screen.findByLabelText('put.io')).toBeChecked();
+      expect(screen.getByLabelText('Radarr and Sonarr')).toBeDisabled();
+      expect(screen.getByText(/search with their own indexers, not Jackett/)).toBeInTheDocument();
+      expect(screen.queryByRole('note')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith('Movies: put.io, TV: put.io', true));
+    });
+
+    it('preselects Radarr and Sonarr when they are the indexer', async () => {
+      render(<DownloadsStep indexer="arr" onBack={vi.fn()} onDone={vi.fn()} onSkip={vi.fn()} />);
+      expect(await screen.findByLabelText('Radarr and Sonarr')).toBeChecked();
+    });
+
+    it('links to Radarr, Sonarr, Jackett and Drovie Downloader', async () => {
+      render(<DownloadsStep onBack={vi.fn()} onDone={vi.fn()} onSkip={vi.fn()} />);
+      await screen.findByLabelText('put.io');
+
+      const hrefs = screen.getAllByRole('link').map(a => a.getAttribute('href'));
+      expect(hrefs).toEqual(expect.arrayContaining([
+        'https://radarr.video',
+        'https://sonarr.tv',
+        'https://github.com/Jackett/Jackett',
+        'https://github.com/friedmad77/drovie-downloader',
+      ]));
+      // A link inside a choice card opens the page without picking that card.
+      fireEvent.click(screen.getAllByRole('link', { name: 'Radarr' })[0]);
+      expect(screen.getByLabelText('Radarr and Sonarr')).not.toBeChecked();
     });
 
     it('lets each media type use a different client', async () => {
@@ -457,7 +584,7 @@ describe('SetupWizard', () => {
       expect(screen.getByTestId('download-client-putio')).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
-      await waitFor(() => expect(onDone).toHaveBeenCalledWith('Movies: Radarr, TV: put.io'));
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith('Movies: Radarr, TV: put.io', true));
     });
 
     it('"Not now" saves nothing', async () => {
@@ -579,7 +706,7 @@ describe('SetupWizard', () => {
     });
 
     const walkToEmail = async () => {
-      await screen.findByText('http://192.168.1.10:32400');
+      await screen.findByText('192.168.1.10:32400');
       fireEvent.click(screen.getByRole('button', { name: 'Use this server' }));
       fireEvent.change(await screen.findByPlaceholderText('TMDB API key'), { target: { value: 'abc123' } });
       fireEvent.click(screen.getByRole('button', { name: 'Save key' }));

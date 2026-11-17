@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { BarChart3, TrendingUp } from '../../../shared/components/ui/icons';
+import { Link } from 'react-router-dom';
+import { BarChart3, TrendingUp, ChevronRight } from '../../../shared/components/ui/icons';
 import { Card } from '../../../shared/components/ui/Card';
 import { useAuth } from '../../authentication/AuthContext';
 import { DevelopmentBadge } from '../../../shared/components/ui/DevelopmentBadge';
@@ -180,7 +181,7 @@ export const RequestStats: React.FC<Props> = ({ title = "Your Request Stats" }) 
     );
   }
 
-  if (!stats) {
+  if (!stats || hasNoRequests(stats)) {
     return (
       <div className="shelf-section pr-4 sm:pr-6 lg:pr-8">
           <div className="shelf-sticky-header flex items-center space-x-2 sm:space-x-3">
@@ -191,15 +192,10 @@ export const RequestStats: React.FC<Props> = ({ title = "Your Request Stats" }) 
             </div>
             <div className="flex-1 h-px bg-gradient-to-r from-plex-orange/50 to-transparent"></div>
           </div>
-          <div className="text-center py-8 text-gray-400">
-            <BarChart3 className="h-12 w-12 mx-auto mb-4 text-gray-600" />
-            <p>No statistics available yet.</p>
-            <p className="text-sm mt-2">Make some movie requests to see your stats!</p>
-          </div>
+          <RequestStatsEmpty />
         </div>
     );
   }
-
 
   return (
     <div className="shelf-section pr-4 sm:pr-6 lg:pr-8">
@@ -273,6 +269,81 @@ export const RequestStats: React.FC<Props> = ({ title = "Your Request Stats" }) 
     </div>
   );
 };
+
+/** Nothing requested yet: no statuses, no genres, no day with a request. */
+const hasNoRequests = (stats: RequestStats): boolean =>
+  (stats.statusBreakdown ?? []).every(s => Number(s.count) === 0)
+  && (stats.topGenres ?? []).length === 0
+  && (stats.dailyRequests ?? []).every(d => Number(d.count) === 0);
+
+// Ghosted stand-ins for the real cards, so the empty state previews what fills in.
+const PREVIEW_GENRES = [
+  { name: 'Action', width: '100%' },
+  { name: 'Comedy', width: '72%' },
+  { name: 'Drama', width: '55%' },
+  { name: 'Science Fiction', width: '38%' },
+];
+const PREVIEW_LINE = 'M0 70 C40 66 60 40 100 44 S170 72 210 52 S280 18 320 30 S390 62 430 40 S500 12 540 22 S610 48 650 36 S720 20 760 26 L800 24';
+
+/**
+ * Empty state (no requests yet): the two real cards drawn faintly behind a
+ * short explanation and a way to go find something, so a new user sees what
+ * this section becomes rather than an empty box.
+ */
+const RequestStatsEmpty: React.FC = () => (
+  <div data-testid="request-stats-empty" className="relative">
+    <div aria-hidden="true" className="flex flex-col lg:flex-row gap-6 min-h-[18rem] opacity-30 pointer-events-none select-none">
+      <div className="lg:w-1/4 flex-shrink-0">
+        <Card className="p-6 bg-plex-dark border-gray-700 h-full">
+          <div className="flex items-center space-x-2 mb-4">
+            <BarChart3 className="h-5 w-5 text-gray-500" />
+            <span className="text-lg font-semibold text-gray-400">Popular Genres</span>
+          </div>
+          <div className="space-y-3">
+            {PREVIEW_GENRES.map(g => (
+              <div key={g.name} className="space-y-1">
+                <span className="text-gray-500 text-sm">{g.name}</span>
+                <div className="w-full bg-gray-700 rounded-full h-2">
+                  <div className="bg-gray-500 h-2 rounded-full" style={{ width: g.width }} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+      <div className="hidden md:block lg:w-3/4 flex-grow">
+        <Card className="p-6 bg-plex-dark border-gray-700 h-full">
+          <div className="flex items-center space-x-2 mb-6">
+            <TrendingUp className="h-5 w-5 text-gray-500" />
+            <span className="text-lg font-semibold text-gray-400">Daily Activity (Last 90 Days)</span>
+          </div>
+          <svg viewBox="0 0 800 90" preserveAspectRatio="none" className="w-full h-32">
+            {[10, 40, 70].map(y => (
+              <line key={y} x1="0" y1={y} x2="800" y2={y} stroke="rgb(75, 85, 99)" strokeWidth="1" />
+            ))}
+            <path d={PREVIEW_LINE} fill="none" stroke="rgb(156, 163, 175)" strokeWidth="3" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+          </svg>
+        </Card>
+      </div>
+    </div>
+    <div className="absolute inset-0 flex items-center justify-center p-4">
+      <div className="max-w-sm rounded-xl border border-white/10 bg-plex-black/85 backdrop-blur-sm px-6 py-5 text-center shadow-xl">
+        <BarChart3 className="h-8 w-8 mx-auto mb-3 text-plex-orange" />
+        <p className="text-white font-semibold">No requests yet</p>
+        <p className="mt-1 text-sm text-gray-400">
+          Request a movie or show and this fills in with your favorite genres and a 90-day activity chart.
+        </p>
+        <Link
+          to="/discover"
+          className="mt-4 inline-flex items-center gap-1 rounded-lg border border-plex-orange/60 px-3 py-1.5 text-sm font-semibold text-plex-orange hover:bg-plex-orange/10"
+        >
+          Find something to request <ChevronRight className="h-4 w-4" />
+        </Link>
+      </div>
+    </div>
+  </div>
+);
+RequestStatsEmpty.displayName = 'RequestStatsEmpty';
 
 // Interactive Daily Activity Chart Component
 interface DailyActivityChartProps {

@@ -4,6 +4,8 @@ import { SignalStrength } from '../../../shared/components/ui/SignalStrength';
 import { ScreenerBadge } from '../../../shared/components/ui/ScreenerBadge';
 import { MovieRequest } from '../../../shared/utils/apiTypes';
 import { REQUEST_STATUS_LABELS } from '../../../shared/utils/requestStatusLabels';
+import { ReadyBadge } from '../../../shared/components/ui/ReadyBadge';
+import { movieReadySources } from '../../../shared/utils/readySources';
 
 export interface StatusDisplayConfig {
   color: string;
@@ -178,6 +180,18 @@ export const MovieStatusDisplay: React.FC<MovieStatusDisplayProps> = ({
   const currentRequest = userRequest || anyMovieRequest;
   const isScreener = currentRequest?.isScreener === true;
   const shouldShowTorrentAvailability = currentRequest?.torrentAvailability && currentRequest?.status === 'wanted';
+  // Wanted with a source found: the same Ready pill as every card (PLX-356), not
+  // "Approved" plus a count.
+  const readySources = !isAvailable && currentRequest ? movieReadySources(currentRequest) : null;
+
+  if (readySources) {
+    return (
+      <div className={`flex items-center gap-1.5 ${className}`}>
+        {isScreener && <ScreenerBadge />}
+        <ReadyBadge count={readySources.count} healthScore={readySources.healthScore} className="py-1" />
+      </div>
+    );
+  }
 
   return (
     <div className={`flex items-center gap-1.5 ${className}`}>

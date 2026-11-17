@@ -3,6 +3,7 @@ import { apiClient } from '../../../shared/utils/apiClient';
 import { useAuth } from '../../authentication/AuthContext';
 import { useServerEvents, type TransferProgressEvent } from '../../../shared/contexts/ServerEventsContext';
 import { arrStageFromQueueState, type ArrStage } from '../../../shared/utils/transferCardProgress';
+import { showReadySources, type ReadySources } from '../../../shared/utils/readySources';
 
 /**
  * DownloadingEpisodesContext
@@ -31,6 +32,8 @@ interface RawEpisodeData {
   status: string;
   requestedBy: string;
   requestedAt: string;
+  torrent_count?: number | null;
+  torrent_health_score?: number | null;
   putioTransferId: number;
   putioTransferStatus: string;
   putioTransferProgress: number;
@@ -197,7 +200,19 @@ interface DownloadingEpisodesContextType {
   error: string | null;
   refetch: () => Promise<void>;
   forceRefresh: () => Promise<void>;
+  /**
+   * Sources for the current user's wanted episodes of a show (or one season of it),
+   * or null when none has a source. Drives the Ready pill on TV cards and the season
+   * page, the same rule as Home and Requests (PLX-356). Comes from the episode list
+   * this provider already polls, so cards add no fetches of their own.
+   */
+  getShowReadySources: (showTmdbId: number, seasonNumber?: number) => ReadySources | null;
 }
+
+/** The slice of an episode row the Ready rule reads. */
+type ReadyEpisodeRow = Pick<RawEpisodeData, 'status' | 'requestedBy' | 'seasonNumber' | 'torrent_count' | 'torrent_health_score'> & {
+  tvshow: { id: number };
+};
 
 const DownloadingEpisodesContext = createContext<DownloadingEpisodesContextType | undefined>(undefined);
 
@@ -205,6 +220,8 @@ export const DownloadingEpisodesProvider: React.FC<{ children: React.ReactNode }
   const { user } = useAuth();
   const { subscribe } = useServerEvents();
   const [downloadingEpisodes, setDownloadingEpisodes] = useState<DownloadingEpisode[]>([]);
+  const [readyEpisodes, setReadyEpisodes] = useState<ReadyEpisodeRow[]>([]);
+  const readyKeyRef = useRef('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const pollingIntervalRef = useRef<number | null>(null);
@@ -249,6 +266,24 @@ export const DownloadingEpisodesProvider: React.FC<{ children: React.ReactNode }
       }
 
       const episodes = await response.json();
+
+      // Wanted episodes with a source, kept only when the set changes so the 5s poll
+      // does not re-render every TV card.
+      const ready: ReadyEpisodeRow[] = (episodes as RawEpisodeData[])
+        .filter(e => e.status === 'wanted' && (e.torrent_count ?? 0) > 0)
+        .map(e => ({
+          tvshow: { id: e.tvshow.id },
+          seasonNumber: e.seasonNumber,
+          status: e.status,
+          requestedBy: e.requestedBy,
+          torrent_count: e.torrent_count,
+          torrent_health_score: e.torrent_health_score,
+        }));
+      const readyKey = JSON.stringify(ready);
+      if (readyKey !== readyKeyRef.current) {
+        readyKeyRef.current = readyKey;
+        setReadyEpisodes(ready);
+      }
 
       // Filter for downloading episodes
       // Only include episodes that are:
@@ -521,14 +556,23 @@ export const DownloadingEpisodesProvider: React.FC<{ children: React.ReactNode }
     await fetchDownloadingEpisodes();
   }, [fetchDownloadingEpisodes]);
 
+  const username = user?.username;
+  const getShowReadySources = useCallback((showTmdbId: number, seasonNumber?: number) => {
+    const rows = seasonNumber === undefined
+      ? readyEpisodes
+      : readyEpisodes.filter(e => e.seasonNumber === seasonNumber);
+    return showReadySources('wanted', showTmdbId, rows, username);
+  }, [readyEpisodes, username]);
+
   const contextValue = React.useMemo(() => ({
     downloadingEpisodes,
     downloadingCount: downloadingEpisodes.length,
     loading,
     error,
     refetch: fetchDownloadingEpisodes,
-    forceRefresh
-  }), [downloadingEpisodes, loading, error, fetchDownloadingEpisodes, forceRefresh]);
+    forceRefresh,
+    getShowReadySources
+  }), [downloadingEpisodes, loading, error, fetchDownloadingEpisodes, forceRefresh, getShowReadySources]);
 
   return (
     <DownloadingEpisodesContext.Provider value={contextValue}>
@@ -553,6 +597,17 @@ export const useDownloadingEpisodes = () => {
   }
   return context;
 };
+
+const NO_READY_SOURCES = () => null;
+
+/**
+ * The Ready lookup on its own. Unlike useDownloadingEpisodes it does not throw
+ * outside the provider (it answers "not ready"), so a card rendered without the
+ * provider, as in isolated tests, still renders.
+ */
+// eslint-disable-next-line react-refresh/only-export-components
+export const useShowReadySources = (): DownloadingEpisodesContextType['getShowReadySources'] =>
+  useContext(DownloadingEpisodesContext)?.getShowReadySources ?? NO_READY_SOURCES;
 
 // Global function to broadcast refresh events to the context
 export const broadcastDownloadingEpisodesRefresh = () => {

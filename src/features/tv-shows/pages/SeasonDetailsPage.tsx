@@ -38,6 +38,8 @@ import { ExtrasSection } from '../../../shared/components/layout/ExtrasSection';
 import { useDetailsNavigation } from '../../../shared/hooks/useDetailsNavigation';
 import { useOpenSearch } from '../../search/unified/DesktopSearchContext';
 import { REQUEST_STATUS_LABELS } from '../../../shared/utils/requestStatusLabels';
+import { ReadyBadge } from '../../../shared/components/ui/ReadyBadge';
+import { useShowReadySources } from '../contexts/DownloadingEpisodesContext';
 import { requestFailureMessage } from '../../../shared/utils/requestFailureMessage';
 import { seasonRequestLabel, isSeasonFullyOnPlex } from '../utils/seasonRequestLabel';
 
@@ -60,6 +62,7 @@ export const SeasonDetailsPage: React.FC = () => {
   const isAtDetailsRoot = !state?.origin;
   const { user } = useAuth();
   const { addTVShowRequestWithAvailability, isEpisodeRequested, loading: tvRequestsLoading } = useTVShowRequests();
+  const getShowReadySources = useShowReadySources();
   const { modals: { openProcessingModal, updateProcessingModal } } = useUI();
 
   // Taste signals for the parent show — liking a season marks the whole series.
@@ -860,6 +863,8 @@ export const SeasonDetailsPage: React.FC = () => {
   
   // Check if any episodes in this season are requested
   const hasRequestedEpisodes = requestedEpisodes.length > 0;
+  // Wanted episodes here with a source: the same Ready pill as the cards (PLX-356).
+  const seasonReady = hasRequestedEpisodes ? getShowReadySources(parseInt(tvShowId!), season.season_number) : null;
   // Nothing to request once the whole season is on Plex: the request button is hidden.
   const seasonFullyOnPlex = isSeasonFullyOnPlex(episodes);
   const backdropUrl = tvShow?.backdrop_path ? `https://image.tmdb.org/t/p/w1280${tvShow.backdrop_path}` : null;
@@ -903,7 +908,9 @@ export const SeasonDetailsPage: React.FC = () => {
         </span>
       )}
 
-      {hasRequestedEpisodes && (
+      {seasonReady ? (
+        <ReadyBadge count={seasonReady.count} healthScore={seasonReady.healthScore} className="py-1" />
+      ) : hasRequestedEpisodes && (
         <div className="flex items-center space-x-1 px-2 py-1 rounded shadow-lg bg-yellow-900/50 border border-yellow-600 text-yellow-300 text-xs font-medium">
           <Clock className="h-2.5 w-2.5" />
           <span>{REQUEST_STATUS_LABELS.wanted}</span>
@@ -1319,7 +1326,9 @@ export const SeasonDetailsPage: React.FC = () => {
                         className="!py-1 !font-medium"
                       />
                     )}
-                    {hasRequestedEpisodes && (
+                    {seasonReady ? (
+                      <ReadyBadge count={seasonReady.count} healthScore={seasonReady.healthScore} className="py-1 whitespace-nowrap" />
+                    ) : hasRequestedEpisodes && (
                       <div className="flex items-center space-x-1 px-2 py-1 rounded shadow-lg bg-yellow-900/50 border border-yellow-600 text-yellow-300 text-xs font-medium whitespace-nowrap">
                         <Clock className="h-2.5 w-2.5" />
                         <span>{REQUEST_STATUS_LABELS.wanted}</span>

@@ -155,6 +155,15 @@ router.post('/plex-webhook', ...ownerOnly, async (req: AuthenticatedRequest, res
   }
 });
 
+/** Turn the webhook off. The key is cleared, so Plex's copy of the URL stops working. */
+router.delete('/plex-webhook', ...ownerOnly, async (_req: AuthenticatedRequest, res: Response) => {
+  try {
+    res.json(await plexWebhookSetupService.disable());
+  } catch (error) {
+    sendError(res, error, 'Failed to turn off the Plex webhook');
+  }
+});
+
 /** Is the optional Jackett container running? Never returns its API key. */
 router.get('/jackett/bundled', ...ownerOnly, async (_req: AuthenticatedRequest, res: Response) => {
   try {

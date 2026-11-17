@@ -105,6 +105,26 @@ export function plexAirDate(value: unknown): string | null {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
 }
 
+/** One library pass of a running sync: how many items it has worked through. */
+export interface SyncProgress {
+  phase: 'movies' | 'shows';
+  done: number;
+  total: number;
+}
+
+/** What the Home card needs to show the first library sync (PLX-355). */
+export interface FirstSyncStatus {
+  enabled: boolean;
+  syncing: boolean;
+  progress: SyncProgress | null;
+  /** A clean full scan has finished at least once. */
+  completed: boolean;
+  lastRunAt: string | null;
+  lastRunHadErrors: boolean;
+  movies: number;
+  shows: number;
+}
+
 interface SyncStats {
   moviesProcessed: number;
   moviesAdded: number;
@@ -135,6 +155,10 @@ export class PlexSyncService {
   /** When the last sync finished, in this process. */
   private lastRunAt: number | null = null;
   private isSyncing: boolean = false;
+  /** Where the running sync is, for the Home first-sync card (PLX-355). Null when idle. */
+  private progress: SyncProgress | null = null;
+  /** Whether the last finished sync reported errors. */
+  private lastRunHadErrors = false;
   private plexUrl: string | null = null;
   private plexToken: string | null = null;
   /** In-process fallback for the last completed full scan, used when the
@@ -286,6 +310,32 @@ export class PlexSyncService {
       intervalMinutes: this.intervalMinutes,
       lastRunAt: this.lastRunAt ? new Date(this.lastRunAt).toISOString() : null,
       nextRunAt: nextTick(this.timerArmedAt, this.intervalMinutes),
+    };
+  }
+
+  /**
+   * The first library sync, for the Home card (PLX-355): is it running, how
+   * far it has got, and whether a clean full scan has ever finished.
+   */
+  public async getFirstSyncStatus(): Promise<FirstSyncStatus> {
+    const [enabled, lastFull, counts] = await Promise.all([
+      this.isSyncEnabled(),
+      settingsService.getSetting('plex_sync_last_full_run').catch(() => null),
+      this.pool.query(
+        `SELECT (SELECT COUNT(*) FROM plex_movies WHERE is_active = true) AS movies,
+                (SELECT COUNT(*) FROM plex_tv_shows WHERE is_active = true) AS shows`
+      ),
+    ]);
+    const row = counts.rows[0] ?? {};
+    return {
+      enabled,
+      syncing: this.isSyncing,
+      progress: this.progress ? { ...this.progress } : null,
+      completed: !!lastFull?.value,
+      lastRunAt: this.lastRunAt ? new Date(this.lastRunAt).toISOString() : null,
+      lastRunHadErrors: this.lastRunHadErrors,
+      movies: Number(row.movies ?? 0),
+      shows: Number(row.shows ?? 0),
     };
   }
 
@@ -667,6 +717,8 @@ export class PlexSyncService {
       stats.duration = Date.now() - startTime;
     } finally {
       this.isSyncing = false;
+      this.progress = null;
+      this.lastRunHadErrors = stats.errors.length > 0;
       this.lastRunAt = Date.now();
     }
 
@@ -711,6 +763,7 @@ export class PlexSyncService {
 
     logger.info(`📊 Found ${movies.length} movies to process in library ${library.title}`);
     stats.moviesProcessed += movies.length;
+    this.progress = { phase: 'movies', done: 0, total: movies.length };
 
     // Process movies in smaller batches to avoid overwhelming Plex API
     const batchSize = 5; // Further reduced to 5 for large datasets
@@ -734,6 +787,8 @@ export class PlexSyncService {
         }
       }));
       
+      if (this.progress) this.progress.done = Math.min(movies.length, i + batch.length);
+
       // Add delay between batches to prevent API overwhelming (matches TV show delay)
       if (i + batchSize < movies.length) {
         await new Promise(resolve => setTimeout(resolve, 500)); // 0.5 second delay to match TV shows
@@ -785,6 +840,7 @@ export class PlexSyncService {
     });
 
     stats.tvShowsProcessed += shows.length;
+    this.progress = { phase: 'shows', done: 0, total: shows.length };
 
     // Process shows in smaller batches to avoid overwhelming Plex API
     const batchSize = 5; // Smaller batches for TV shows since they require more detailed calls
@@ -796,6 +852,7 @@ export class PlexSyncService {
         const syncShow = this.convertToSyncTVShow(show, library.key);
         return this.syncTVShow(syncShow, library.key, stats);
       }));
+      if (this.progress) this.progress.done = Math.min(shows.length, i + batch.length);
       
       // Add a small delay between batches to avoid overwhelming the API
       if (i + batchSize < shows.length) {

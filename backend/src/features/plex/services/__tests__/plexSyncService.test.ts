@@ -465,6 +465,44 @@ describe('PlexSyncService', () => {
     });
   });
 
+  describe('getFirstSyncStatus (PLX-355)', () => {
+    it('reports not completed before any full scan, with library counts', async () => {
+      mockQuery.mockResolvedValue({ rows: [{ movies: '0', shows: '0' }], rowCount: 1 });
+      const status = await service.getFirstSyncStatus();
+      expect(status).toMatchObject({
+        enabled: true, syncing: false, progress: null, completed: false, movies: 0, shows: 0,
+      });
+    });
+
+    it('reports completed once a full scan has been stamped', async () => {
+      (settingsService.getSetting as jest.Mock).mockImplementation(async (key: string) =>
+        key === 'plex_sync_last_full_run' ? { value: '2026-11-16T10:00:00.000Z' }
+          : key === 'plex_sync_enabled' ? { value: 'true' } : null);
+      mockQuery.mockResolvedValue({ rows: [{ movies: '1814', shows: '93' }], rowCount: 1 });
+      const status = await service.getFirstSyncStatus();
+      expect(status.completed).toBe(true);
+      expect(status.movies).toBe(1814);
+      expect(status.shows).toBe(93);
+    });
+
+    it('reports sync disabled', async () => {
+      (settingsService.getSetting as jest.Mock).mockImplementation(async (key: string) =>
+        key === 'plex_sync_enabled' ? { value: 'false' } : null);
+      mockQuery.mockResolvedValue({ rows: [{ movies: '0', shows: '0' }], rowCount: 1 });
+      expect((await service.getFirstSyncStatus()).enabled).toBe(false);
+    });
+
+    it('exposes progress while a sync runs', async () => {
+      (service as any).isSyncing = true;
+      (service as any).progress = { phase: 'movies', done: 50, total: 200 };
+      mockQuery.mockResolvedValue({ rows: [{ movies: '50', shows: '0' }], rowCount: 1 });
+      const status = await service.getFirstSyncStatus();
+      expect(status.syncing).toBe(true);
+      expect(status.progress).toEqual({ phase: 'movies', done: 50, total: 200 });
+      (service as any).isSyncing = false;
+    });
+  });
+
   describe('Error Handling', () => {
     it('should handle errors in performSync gracefully', async () => {
       (plexLibraryService.getLibraries as jest.Mock).mockRejectedValue(new Error('Plex error'));
