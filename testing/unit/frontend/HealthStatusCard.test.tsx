@@ -79,12 +79,12 @@ describe('StatusSettings', () => {
     __resetHealthChecksForTests();
   });
 
-  it('lists every check, unused ones included, and re-runs on Check now', async () => {
+  it('lists checks in use as rows, names unused ones in one line, and re-runs on Check now', async () => {
     getHealthChecks.mockResolvedValue(report());
     render(<MemoryRouter><StatusSettings /></MemoryRouter>);
     expect(await screen.findByText('Plex')).toBeInTheDocument();
-    expect(screen.getByText('Radarr')).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'Not used' })).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'Not used' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('status-unused')).toHaveTextContent('Not used on this server: Radarr.');
 
     fireEvent.click(screen.getByRole('button', { name: 'Check now' }));
     await waitFor(() => expect(getHealthChecks).toHaveBeenLastCalledWith(true));

@@ -1,5 +1,6 @@
 import { pool } from '../../../shared/database/db';
 import configHelper from '../../../shared/utils/configHelper';
+import { markHealthChecksStale } from '../../admin/services/healthCheckSignals';
 import { tmdbGet } from '../../../shared/tmdb/tmdbClient';
 import plexAuthService from '../../plex/services/plexAuthService';
 import tasteSummaryService from '../../personalization/services/tasteSummaryService';
@@ -146,6 +147,7 @@ async function upsertSetting(key: string, value: string, description: string, ca
     [key, value, description, category, isSensitive]
   );
   configHelper.clearCache(key);
+  markHealthChecksStale();
 }
 
 async function readSetting(key: string): Promise<string | null> {

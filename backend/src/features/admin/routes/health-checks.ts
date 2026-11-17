@@ -10,13 +10,14 @@ router.use(requireAdmin);
 /**
  * GET /api/health-checks
  *
- * The last timed run (every 5 minutes). `checkedAt` is null until the first
- * run, 30 seconds after boot; pass `?refresh=true` to run every check now.
+ * The last timed run (every 5 minutes), re-run first when a setting changed since
+ * it or there has been no run yet. Pass `?refresh=true` to run every check now.
  */
 router.get('/', async (req, res) => {
-  const report = req.query.refresh === 'true' || healthCheckService.getReport().checkedAt === null
-    ? await healthCheckService.runNow()
-    : healthCheckService.getReport();
+  // A refresh, a first look, or a setting saved since the last run all run
+  // the checks now; otherwise the timed run's report is current enough.
+  if (req.query.refresh === 'true') healthCheckService.markStale();
+  const report = await healthCheckService.getFreshReport();
   res.json(report);
 });
 

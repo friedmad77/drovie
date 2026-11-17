@@ -26,6 +26,11 @@ function formatTime(iso: string): string {
  */
 export const StatusSettings: React.FC = () => {
   const { report, checking, checkNow } = useHealthChecks(true);
+  // Checks for things this server doesn't use (Radarr when movies download
+  // with put.io, Jackett when nothing does) get one line, not a row each.
+  const checks = report?.checks ?? [];
+  const inUse = checks.filter((check) => check.state !== 'off');
+  const unused = checks.filter((check) => check.state === 'off');
 
   return (
     <div className="space-y-4" data-testid="status-settings">
@@ -45,7 +50,7 @@ export const StatusSettings: React.FC = () => {
         </button>
       </div>
       <ul className="divide-y divide-white/5 rounded-xl border border-white/5 bg-white/[0.03]">
-        {(report?.checks ?? []).map((check) => (
+        {inUse.map((check) => (
           <li key={check.id} className="flex items-start gap-3 px-4 py-3">
             <span
               role="img"
@@ -64,6 +69,11 @@ export const StatusSettings: React.FC = () => {
           </li>
         ))}
       </ul>
+      {unused.length > 0 && (
+        <p className="text-sm text-gray-500" data-testid="status-unused">
+          Not used on this server: {unused.map((check) => check.label).join(', ')}.
+        </p>
+      )}
     </div>
   );
 };

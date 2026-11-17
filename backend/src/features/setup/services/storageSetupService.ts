@@ -2,6 +2,7 @@ import { promises as fs, constants as fsConstants } from 'fs';
 import path from 'path';
 import { pool } from '../../../shared/database/db';
 import configHelper from '../../../shared/utils/configHelper';
+import { markHealthChecksStale } from '../../admin/services/healthCheckSignals';
 import { createServiceLogger } from '../../../utils/logger';
 import { SetupError } from './setupService';
 
@@ -66,6 +67,7 @@ async function upsertSetting(key: string, value: string, description: string) {
     [key, value, description]
   );
   configHelper.clearCache(key);
+  markHealthChecksStale();
 }
 
 /** An absolute container path with trailing slashes and `..` resolved, or null. */
