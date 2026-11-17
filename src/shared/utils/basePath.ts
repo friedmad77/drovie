@@ -2,9 +2,13 @@
  * App base path helpers.
  *
  * The app can be served from the domain root (`/`, the default) or from a
- * sub-path such as `/plex/`. The base is chosen at build time with the
- * `VITE_BASE_PATH` env var (see `configs/build/vite.config.ts`), which Vite
- * exposes as `import.meta.env.BASE_URL`.
+ * sub-path such as `/drovie/`. Two builds set it two ways:
+ * - An absolute `VITE_BASE_PATH` (dev, Dave's nginx production build) fixes
+ *   the base at build time; Vite exposes it as `import.meta.env.BASE_URL`.
+ * - The single app image builds with `VITE_BASE_PATH=./` (relative assets)
+ *   and the backend writes `<base href="/drovie/">` into index.html from its
+ *   `BASE_PATH` env var at runtime (PLX-364). The `<base>` tag is then the
+ *   source of truth, so one image serves any base path.
  *
  * Never hardcode a base-path prefix in a URL. Use:
  * - `appUrl('static/images/foo.png')` for public assets, the service worker,
@@ -22,8 +26,31 @@ const normalizeBase = (raw: string | undefined): string => {
   return withLeading.endsWith('/') ? withLeading : `${withLeading}/`;
 };
 
-/** Base path with leading and trailing slash: `/` or `/plex/`. */
-export const BASE_PATH: string = normalizeBase(import.meta.env.BASE_URL);
+/**
+ * The base the server wrote into index.html, if any. Only consulted for a
+ * relative build: an absolute build's base is already known, and a `<base>`
+ * tag nobody wrote must not override it.
+ */
+const runtimeBase = (): string | undefined => {
+  if (typeof document === 'undefined') return undefined;
+  const href = document.querySelector('base')?.getAttribute('href');
+  if (!href) return undefined;
+  try {
+    // Resolve against the origin so `/drovie/` and an absolute URL both work.
+    return new URL(href, window.location.origin).pathname;
+  } catch {
+    return undefined;
+  }
+};
+
+const resolveBase = (buildBase: string | undefined): string => {
+  const trimmed = (buildBase ?? '').trim();
+  const isRelative = trimmed === '' || trimmed === './' || trimmed === '.';
+  return normalizeBase(isRelative ? runtimeBase() : trimmed);
+};
+
+/** Base path with leading and trailing slash: `/` or `/drovie/`. */
+export const BASE_PATH: string = resolveBase(import.meta.env.BASE_URL);
 
 /** Base path in React Router's `basename` form: `/` or `/plex`. */
 export const ROUTER_BASENAME: string = BASE_PATH === '/' ? '/' : BASE_PATH.slice(0, -1);

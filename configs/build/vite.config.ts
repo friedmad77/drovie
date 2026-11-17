@@ -6,11 +6,17 @@ import path from 'node:path';
 /**
  * Normalize VITE_BASE_PATH to Vite's `base` form: leading and trailing slash.
  * Unset or blank means the domain root. Dave's production build passes
- * `/plex/` (deployment/docker/Dockerfile.prod).
+ * `/drovie/` (deployment/docker/Dockerfile.prod).
+ *
+ * `./` builds with relative asset URLs, so one build works under any base
+ * path. The single app image (root Dockerfile) does this, and the backend
+ * writes `<base href>` into index.html from `BASE_PATH` at runtime (PLX-364,
+ * backend/src/shared/http/frontendStatic.ts).
  */
 const normalizeBasePath = (raw: string | undefined): string => {
   const trimmed = (raw ?? '').trim();
   if (!trimmed || trimmed === '/') return '/';
+  if (trimmed === './' || trimmed === '.') return './';
   const withLeading = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
   return withLeading.endsWith('/') ? withLeading : `${withLeading}/`;
 };

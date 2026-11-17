@@ -90,7 +90,7 @@ const { isStreamingMoviesEnabled, isTrendingMoviesEnabled } = useSettings();
 - Wraps all authenticated routes and components
 
 ## Routing Structure
-- **Base path**: configurable via `VITE_BASE_PATH` (default `/`, production `/drovie/`, formerly `/plex/`). Use `appUrl()` from `shared/utils/basePath.ts` for any non-router URL; never hardcode `/plex`
+- **Base path**: an absolute `VITE_BASE_PATH` at build time (dev, production nginx build: `/drovie/`), or, in the single app image, a relative build whose base comes from the `<base href>` the backend writes into index.html from `BASE_PATH` (PLX-364). `BASE_PATH` in `shared/utils/basePath.ts` handles both. Use `appUrl()` from `shared/utils/basePath.ts` for any non-router URL; never hardcode `/plex`
 - **Feature-based routes**: Nested routes organized by feature domains
 - **Protected routes**: AuthGuard component for authentication checks
 - **Dynamic routing**: Movie and TV show details with dynamic parameters

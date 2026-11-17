@@ -48,7 +48,7 @@ Note that a bare `npx tsc --noEmit` at the repo root checks nothing; use `npm ru
 - Infrastructure: Docker, nginx, GitHub Actions
 - Tests: Vitest (frontend), Jest (backend)
 
-The web app is served at `/` by default; set `VITE_BASE_PATH` at build time (and `BASE_PATH` at runtime) to serve it under a sub-path.
+The web app is served at `/` by default. The single app image takes the base path at runtime from `BASE_PATH`; a separately built frontend (`npm run dev`, `Dockerfile.prod`) takes it from `VITE_BASE_PATH` at build time, and `BASE_PATH` must match.
 
 ## Common scripts
 

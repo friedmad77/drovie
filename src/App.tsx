@@ -199,7 +199,7 @@ const AppContent = () => {
       <div className="absolute inset-0 bg-black/60"></div>
       <div className="relative z-10">
         <ScrollToTop />
-        <IOSAppPromoBanner />
+        <IOSAppPromoBanner signedIn />
         <Header />
         <SideNavigation />
         <main 

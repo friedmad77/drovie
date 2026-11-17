@@ -36,9 +36,6 @@ RUN node -e "const fs = require('fs'); \
 # serves it there). The app itself defaults to '/' when VITE_BASE_PATH is unset.
 ARG VITE_BASE_PATH=/drovie/
 ENV VITE_BASE_PATH=${VITE_BASE_PATH}
-# The maintainer's install shows the iPhone app banner; self-hosted builds don't.
-ARG VITE_IOS_APP_PROMO=true
-ENV VITE_IOS_APP_PROMO=${VITE_IOS_APP_PROMO}
 ENV HTTPS=true
 RUN npm run build
 

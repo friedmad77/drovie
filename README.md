@@ -96,6 +96,12 @@ No. Each Drovie server is run by its own owner. Lowcontrast LLC doesn't operate 
 </details>
 
 <details>
+<summary><strong>Can I try new versions early?</strong></summary>
+
+Yes. Drovie ships on three channels: **stable** (the default, releases only), **beta** (betas of the next release, plus every release) and **nightly** (every change to the main branch, may be rough). Pick one with `DROVIE_VERSION` in `.env` (`stable`, `beta` or `nightly`), or pin an exact version such as `0.4.1`. See [Choosing a version](docs/self-hosting/upgrading.md#choosing-a-version).
+</details>
+
+<details>
 <summary><strong>How do requests move along?</strong></summary>
 
 A request starts as **pending** (waiting for approval) or **wanted** (approved and queued), becomes **acquiring** while it downloads, and **available** once the file has been acquired. Drovie then watches Plex and notifies the requester when Plex has the item ready to play. A request can also be **rejected**.

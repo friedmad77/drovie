@@ -4,6 +4,11 @@ Everything Drovie keeps is in Postgres: users, requests, settings (including
 your Plex and TMDB configuration), and the generated login secret. The app
 container holds no state, so backing up the database backs up Drovie.
 
+The app also backs up the database by itself before an upgrade migrates it,
+to the `backups` volume (newest 3 kept), so you can go back a version:
+see [Upgrading](upgrading.md#automatic-backup-before-migrating). Those stay on
+the same machine, so keep your own as well.
+
 ## Back up
 
 ```bash

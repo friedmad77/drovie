@@ -2,8 +2,12 @@
 # from one container, so a self-hosted install needs only this plus Postgres.
 #
 #   docker build -t plex-request .
-#   docker build --build-arg VITE_BASE_PATH=/plex/ -t plex-request .   # sub-path
 #   docker buildx build --platform linux/amd64,linux/arm64 -t plex-request .
+#
+# The base path is a runtime setting (PLX-364): the same image serves the app
+# at the domain root or under a sub-path chosen with BASE_PATH at `docker run`:
+#
+#   docker run -e BASE_PATH=/drovie ...     # app at /drovie/
 #
 # Multi-arch: the web app and the TypeScript build are platform-independent, so
 # they run once on the build machine ($BUILDPLATFORM). Only the production
@@ -32,9 +36,10 @@ RUN node -e "const fs = require('fs'); \
   fs.writeFileSync('public/sw.js', fs.readFileSync('public/sw.js', 'utf8').replace('__BUILD_HASH__', hash)); \
   console.log('Build hash', hash);"
 
-# '/' serves the app at the domain root. For a sub-path use e.g. /plex/.
-ARG VITE_BASE_PATH=/
-ENV VITE_BASE_PATH=${VITE_BASE_PATH}
+# Relative asset URLs: the backend writes <base href="${BASE_PATH}/"> into
+# index.html when it serves it, so this one build works under any base path
+# (backend/src/shared/http/frontendStatic.ts).
+ENV VITE_BASE_PATH=./
 RUN npm run build
 
 # ---- Backend build -----------------------------------------------------------
@@ -66,9 +71,11 @@ RUN npm ci --omit=dev && npm cache clean --force
 FROM node:20-alpine
 WORKDIR /app
 
-# curl for the health check; python3 + yt-dlp for trailer stream extraction.
+# curl for the health check; python3 + yt-dlp for trailer stream extraction;
+# pg_dump for the backup taken before migrations (PLX-366). The client must be
+# at least the server's major version: 17 matches docker-compose.yml.
 RUN apk --no-cache upgrade \
-  && apk --no-cache add curl python3 py3-pip \
+  && apk --no-cache add curl python3 py3-pip postgresql17-client \
   && pip3 install --no-cache-dir --break-system-packages yt-dlp \
   && { [ -x /usr/local/bin/yt-dlp ] || ln -s "$(command -v yt-dlp)" /usr/local/bin/yt-dlp; }
 # youtube-dl-exec runs this yt-dlp instead of one it downloads at install time.
@@ -83,19 +90,30 @@ COPY --from=web --chown=node:node /app/dist ./public
 # (run-unified-migrations.js), which it reads from src/.
 COPY --chown=node:node backend/src/shared/database/db/baseline.sql ./src/shared/database/db/baseline.sql
 
-ARG VITE_BASE_PATH=/
 # Reported by GET /api/version. publish-image.yml passes the release ("0.2.0")
-# or "edge", and the commit.
+# or "edge", the release channel it was cut for (stable, beta or nightly;
+# tools/ci/release-channel.mjs), and the commit. A local build is dev.
 ARG APP_VERSION=dev
+ARG DROVIE_CHANNEL=dev
 ARG GIT_SHA=
-# Links the backend builds (push, email) must match the web app's base path.
+# BASE_PATH: where the web app is served ('/' or e.g. '/drovie'). Override it
+# at run time; it also shapes the links the backend builds (push, email).
 ENV NODE_ENV=production \
     PORT=3001 \
-    BASE_PATH=${VITE_BASE_PATH} \
+    BASE_PATH=/ \
     FRONTEND_DIST_DIR=/app/public \
     APP_VERSION=${APP_VERSION} \
+    DROVIE_CHANNEL=${DROVIE_CHANNEL} \
     GIT_SHA=${GIT_SHA} \
-    JWT_SECRET_AUTOGENERATE=true
+    JWT_SECRET_AUTOGENERATE=true \
+    DB_BACKUP_DIR=/backups
+
+# Before applying new migrations, run-unified-migrations.js writes a pg_dump
+# here and keeps the newest 3 (PLX-366). docker-compose.yml mounts a named
+# volume; VOLUME keeps the dumps across container re-creation for compose
+# files from before that.
+RUN mkdir -p /backups && chown node:node /backups
+VOLUME ["/backups"]
 
 USER node
 EXPOSE 3001

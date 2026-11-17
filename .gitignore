@@ -72,4 +72,5 @@ cloudflared/
 #GSD Planning Docs
 .planning/
 dist-plex
+dist-drovie
 downloader.env

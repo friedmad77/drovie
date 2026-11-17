@@ -50,7 +50,7 @@ echo "📊 Running unified migrations..."
 if node run-unified-migrations.js; then
     echo "✅ Migrations completed successfully"
 else
-    echo "❌ Migrations failed!"
+    echo "❌ Not starting: the database step above did not complete"
     exit 1
 fi
 
