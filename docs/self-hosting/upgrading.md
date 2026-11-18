@@ -58,7 +58,9 @@ a rollback (below), or stay put until the channel catches up.
 
 **Settings › System › Updates** shows the version you run, and whether a newer
 one is out on your channel (the server asks GitHub every six hours; turn
-"Check for updates" off to stop it). Admins also see a notice on Home.
+"Check for updates" off to stop it). Admins also see a dot on Settings and on
+the server row in the side menu. When an update is out, the page shows the
+command that installs it, with notes for Unraid, Portainer and Watchtower.
 
 You can choose the channel or pin an exact version there too. Drovie only
 records the choice: it has no access to Docker, so it can't replace its own
