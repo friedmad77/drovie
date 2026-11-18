@@ -4,6 +4,7 @@
 
 import axios, { AxiosError } from 'axios';
 import { createServiceLogger } from '../../utils/logger';
+import { INTERNAL_REQUEST_HEADER, internalRequestToken } from './internalRequestToken';
 
 const logger = createServiceLogger('InternalAPI');
 
@@ -25,7 +26,7 @@ export async function internalGet<T = unknown>(
   authHeader: string | undefined,
 ): Promise<T | null> {
   try {
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = { [INTERNAL_REQUEST_HEADER]: internalRequestToken() };
     if (authHeader) headers['Authorization'] = authHeader;
     const resp = await axios.get<T>(`${baseURL()}${path}`, {
       params,

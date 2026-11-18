@@ -8,6 +8,9 @@ import './index.css';
 import './shared/events/eventDebug';
 import { configureLogger } from './shared/utils/logger';
 import { appUrl } from './shared/utils/basePath';
+import { installApiAuthFetch } from './shared/utils/apiAuthFetch';
+
+installApiAuthFetch();
 
 // Sentry starts only when the server's admin has entered their own web app DSN in
 // Settings › Monitoring. There is deliberately no built-in DSN: a self-hosted server

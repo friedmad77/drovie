@@ -806,6 +806,7 @@ Poster/backdrop URLs returned by the API may be:
 
 ## Changelog / versioning
 
+- **2026-11-18** — **Security: browse routes require sign-in (PLX-398).** Everything under `/api/movies`, `/api/tv`, `/api/discover`, `/api/search`, `/api/lists` and `/api/taste` now answers **401** without a valid bearer token (several used to answer anonymously, which disclosed the Plex library and acted as an open TMDB proxy). PlexDrop already sends the token on every call. Still public: `/health`, `/api/version`, `/api/setup/status`, `/api/login/*`, `/api/plex/proxy-thumb`, `/api/plex/proxy-image`, newsletter unsubscribe and webhooks.
 - **2026-11-18** — **Additive: release-notes link per channel.** Each `check.channels` entry gains `url`.
 - **2026-11-18** — **Additive: newest build per channel (PLX-390).** `GET /api/updates` `check` gains `channels`. Edge is now compared with the `edge` git tag each edge publish moves, so merges with no image yet no longer count as an update.
 - **2026-11-17** — **Additive: update notice and channel choice (PLX-367, PLX-371).** `GET /api/version` gains `latest` and `updateAvailable`. New admin routes under `/api/updates`. New settings `update_check_enabled`, `update_channel`, `update_pin` (migration 226, category `updates`).

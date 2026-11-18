@@ -77,6 +77,7 @@ import discoverBatchRoutes from './features/movies/routes/discoverBatch';
 import federatedSearchRoutes from './features/search/routes/search';
 import { authRouter } from './features/authentication/routes/auth';
 import { usersRouter } from './features/authentication/routes/users';
+import { requireSignedIn } from './shared/middleware/auth';
 import { kidContentFilter } from './features/parental';
 import { pool, initializeDatabase } from './shared/database/db';
 import { SchedulerService } from './features/admin/services/schedulerService';
@@ -252,6 +253,11 @@ app.get('/health', (_req, res) => {
 // Kid accounts (PLX-291): drop titles above a capped person's age rating from
 // Drovie's browse surfaces. Mounted ahead of the routers it covers. Plex
 // library routes are left to Plex's own managed-user restrictions.
+// Browse routes require sign-in (PLX-398): unauthenticated, they disclosed the
+// Plex library and served as an open TMDB proxy. Public pages (login posters,
+// setup status, legal) live under other prefixes. `/api/tv` is matched exactly
+// so `/api/tv-requests` keeps its own per-route auth.
+app.use(['/api/movies', '/api/tv', '/api/discover', '/api/search', '/api/lists', '/api/taste'], requireSignedIn);
 app.use(['/api/movies', '/api/tv', '/api/discover', '/api/search', '/api/lists', '/api/taste'], kidContentFilter());
 app.use('/api/auth', authRouter);
 app.use('/api/movie-requests', requestRoutes);

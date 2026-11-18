@@ -36,9 +36,9 @@ const MAX_SYNC_BACKOFF_HOURS = 24;
 /**
  * Operational bookkeeping that must not ride along on public list responses.
  *
- * `GET /api/lists` and `GET /api/lists/:id` are mounted without auth middleware
+ * `GET /api/lists` and `GET /api/lists/:id` are open to every signed-in user (PLX-398)
  * and their queries project `SELECT cl.*`, so any column added to
- * `curated_lists` is published to anonymous callers by default. These three
+ * `curated_lists` is published to every user by default. These three
  * describe which upstream is failing and why — useful to an operator, nobody
  * else's business. Strip them at the service boundary rather than enumerating
  * every other column, so the default for a *future* column stays "hidden".
