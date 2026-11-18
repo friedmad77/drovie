@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { UpdatesOverview } from '../../../../shared/utils/apiTypes';
-import { composeCommands, describeBuild, pendingSwitch, pinForRunningBuild, updateState } from '../updates';
+import { buildNotesUrl, composeCommands, describeBuild, notesLabel, pendingSwitch, pinForRunningBuild, updateState } from '../updates';
 
 const version = (v: string, channel: 'stable' | 'beta' | 'nightly' | 'edge' | 'dev', commit: string | null = null) => ({
   name: 'Drovie', version: v, channel, commit, apiVersion: 1, features: [], latest: null, updateAvailable: false,
@@ -68,5 +68,18 @@ describe('updates helpers', () => {
   it('gives self-hosters the compose commands for the target', () => {
     expect(composeCommands('beta')).toContain('DROVIE_VERSION=beta');
     expect(composeCommands('beta')).toContain('docker compose pull && docker compose up -d');
+  });
+
+  it('links a release to its tag page and a nightly or edge build to its commit history', () => {
+    const v = { name: 'Drovie', apiVersion: 1, features: [], latest: null, updateAvailable: false };
+    const repo = 'friedmad77/drovie';
+    expect(buildNotesUrl({ ...v, version: '0.9.0-beta.2', channel: 'beta', commit: null }, repo))
+      .toBe('https://github.com/friedmad77/drovie/releases/tag/v0.9.0-beta.2');
+    expect(buildNotesUrl({ ...v, version: 'edge', channel: 'edge', commit: '95c4a4d0000' }, repo))
+      .toBe('https://github.com/friedmad77/drovie/commits/95c4a4d0000');
+    expect(buildNotesUrl({ ...v, version: 'nightly', channel: 'nightly', commit: null }, repo)).toBeNull();
+    expect(buildNotesUrl({ ...v, version: 'dev', channel: 'dev', commit: 'abc1234' }, repo)).toBeNull();
+    expect(notesLabel('0.8.0')).toBe('Release notes');
+    expect(notesLabel('edge')).toBe('Changes');
   });
 });

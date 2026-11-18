@@ -110,6 +110,11 @@ export interface ChannelLatest {
   /** Short commit, for nightly and edge. */
   commit: string | null;
   publishedAt: string | null;
+  /**
+   * What is in that build: the GitHub release page for stable and beta, the
+   * commit history leading up to the build for nightly and edge.
+   */
+  url: string;
 }
 
 const NO_CHANNELS: Record<Channel, ChannelLatest | null> = { stable: null, beta: null, nightly: null, edge: null };
@@ -438,7 +443,7 @@ async function latestPerChannel(raw: GhRelease[], repo: string, env: NodeJS.Proc
     .filter((r) => !r.draft && parseSemver(r.tag_name))
     .sort((a, b) => compareVersions(b.tag_name, a.tag_name) ?? 0);
   const asLatest = (r: GhRelease | undefined): ChannelLatest | null =>
-    r ? { version: r.tag_name.replace(/^v/, ''), commit: null, publishedAt: r.published_at } : null;
+    r ? { version: r.tag_name.replace(/^v/, ''), commit: null, publishedAt: r.published_at, url: r.html_url } : null;
   const tip = async (ch: 'nightly' | 'edge'): Promise<ChannelLatest | null> => {
     const lookup = (ref: string) => github<GhCommit>(`/repos/${repo}/commits/${ref}`, env);
     try {
@@ -449,7 +454,7 @@ async function latestPerChannel(raw: GhRelease[], repo: string, env: NodeJS.Proc
         if (ch !== 'edge' || !isNotFound(err)) throw err;
         c = await lookup(EDGE_FALLBACK_REF);
       }
-      return { version: ch, commit: c.sha.slice(0, 7), publishedAt: commitDate(c) };
+      return { version: ch, commit: c.sha.slice(0, 7), publishedAt: commitDate(c), url: `https://github.com/${repo}/commits/${c.sha}` };
     } catch {
       return null;
     }
