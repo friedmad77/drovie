@@ -61,7 +61,10 @@ export const useOAuthCallback = (options: OAuthCallbackOptions = {}) => {
         while (attempts < maxAttempts && !claimed) {
           console.log(`Checking PIN status (attempt ${attempts + 1}/${maxAttempts})...`);
 
-          const statusResponse = await fetch(`/api/auth/plex/pin/${pinId}`);
+          const pinSecret = sessionStorage.getItem('plex_pin_secret');
+          const statusResponse = await fetch(`/api/auth/plex/pin/${pinId}`, {
+            headers: pinSecret ? { 'X-Drovie-Pin-Secret': pinSecret } : undefined
+          });
           if (!statusResponse.ok) {
             throw new Error('Failed to check PIN status');
           }
@@ -89,6 +92,7 @@ export const useOAuthCallback = (options: OAuthCallbackOptions = {}) => {
           // Clean up
           sessionStorage.removeItem('plex_pin_id');
           sessionStorage.removeItem('plex_remember_me');
+          sessionStorage.removeItem('plex_pin_secret');
           window.location.hash = ''; // Clear the hash
         } else {
           const timeoutError = new Error('Authentication timed out. The PIN was not claimed. Please try again.');
@@ -108,6 +112,7 @@ export const useOAuthCallback = (options: OAuthCallbackOptions = {}) => {
 
         sessionStorage.removeItem('plex_pin_id');
         sessionStorage.removeItem('plex_remember_me');
+        sessionStorage.removeItem('plex_pin_secret');
         window.location.hash = '';
       } finally {
         setLoading(false);
