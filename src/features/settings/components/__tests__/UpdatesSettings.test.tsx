@@ -136,6 +136,28 @@ describe('UpdatesSettings', () => {
     expect(screen.queryByTestId('how-to-update')).toBeNull();
   });
 
+  it('shows the newest build and its date in each channel option (PLX-390)', async () => {
+    const b = base();
+    getUpdates.mockResolvedValue({
+      ...b,
+      check: {
+        ...b.check!,
+        channels: {
+          stable: { version: '0.8.1', commit: null, publishedAt: '2026-11-14T12:00:00Z' },
+          beta: { version: '0.9.0-beta.1', commit: null, publishedAt: '2026-11-16T12:00:00Z' },
+          nightly: { version: 'nightly', commit: '1111111', publishedAt: '2026-11-18T12:00:00Z' },
+          edge: null,
+        },
+      },
+    });
+    render(<UpdatesSettings formData={{}} onSettingChange={vi.fn()} />);
+    expect(await screen.findByTestId('channel-latest-stable')).toHaveTextContent(/Newest: 0\.8\.1 · Nov 14/);
+    expect(screen.getByRole('radio', { name: /Beta/ })).toHaveTextContent(/0\.9\.0-beta\.1 · Nov 16/);
+    expect(screen.getByTestId('channel-latest-nightly')).toHaveTextContent(/1111111 · Nov 18/);
+    // GitHub had no answer for edge: no label rather than a wrong one.
+    expect(screen.queryByTestId('channel-latest-edge')).toBeNull();
+  });
+
   it('the check switch goes through the save bar', async () => {
     getUpdates.mockResolvedValue(base());
     const onSettingChange = vi.fn();

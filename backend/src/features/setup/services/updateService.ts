@@ -92,7 +92,23 @@ export interface UpdateCheckResult {
   nightlyCommits: NightlyCommit[];
   /** How many commits the channel is ahead of this build (nightly, edge), when known. */
   behindBy: number | null;
+  /**
+   * The newest build on every channel, whichever one this server follows
+   * (PLX-390), so Settings can show what a switch would bring. Null for a
+   * channel GitHub couldn't answer for.
+   */
+  channels: Record<Channel, ChannelLatest | null>;
 }
+
+export interface ChannelLatest {
+  /** A version for stable/beta; "nightly"/"edge" for a build of main. */
+  version: string;
+  /** Short commit, for nightly and edge. */
+  commit: string | null;
+  publishedAt: string | null;
+}
+
+const NO_CHANNELS: Record<Channel, ChannelLatest | null> = { stable: null, beta: null, nightly: null, edge: null };
 
 export interface DesiredVersion {
   /** The stored channel choice; null means "the channel this build came from". */
@@ -311,7 +327,7 @@ export async function checkForUpdates(
 ): Promise<UpdateCheckResult> {
   const empty: UpdateCheckResult = {
     channel, checkedAt: new Date().toISOString(), error: null, latest: null,
-    updateAvailable: false, releases: [], nightlyCommits: [], behindBy: null,
+    updateAvailable: false, releases: [], nightlyCommits: [], behindBy: null, channels: NO_CHANNELS,
   };
   if (!channel) return empty;
   const repo = releasesRepo(env);
@@ -338,6 +354,7 @@ export async function checkForUpdates(
   const currentIsVersion = !!parseSemver(build.version);
 
   const raw = await github<GhRelease[]>(`/repos/${repo}/releases?per_page=50`, env);
+  empty.channels = await latestPerChannel(raw, repo, env);
   const releases: ReleaseInfo[] = raw
     .filter((r) => !r.draft && parseSemver(r.tag_name))
     .filter((r) => channel !== 'stable' || !r.prerelease)
@@ -399,6 +416,36 @@ export async function checkForUpdates(
   };
 }
 
+/**
+ * The newest build on each channel (PLX-390). Stable and beta come from the
+ * release list already fetched; nightly is the commit the `nightly` tag points
+ * at (the daily publish moves it to what it built), edge the tip of main. A
+ * commit lookup that fails leaves that channel null rather than failing the
+ * check: this is a label on the channel list, not the update answer.
+ */
+async function latestPerChannel(raw: GhRelease[], repo: string, env: NodeJS.ProcessEnv): Promise<Record<Channel, ChannelLatest | null>> {
+  const tagged = raw
+    .filter((r) => !r.draft && parseSemver(r.tag_name))
+    .sort((a, b) => compareVersions(b.tag_name, a.tag_name) ?? 0);
+  const asLatest = (r: GhRelease | undefined): ChannelLatest | null =>
+    r ? { version: r.tag_name.replace(/^v/, ''), commit: null, publishedAt: r.published_at } : null;
+  const tip = async (ch: 'nightly' | 'edge'): Promise<ChannelLatest | null> => {
+    try {
+      const c = await github<GhCommit>(`/repos/${repo}/commits/${COMMIT_CHANNEL_REF[ch]}`, env);
+      return { version: ch, commit: c.sha.slice(0, 7), publishedAt: commitDate(c) };
+    } catch {
+      return null;
+    }
+  };
+  const [nightly, edge] = await Promise.all([tip('nightly'), tip('edge')]);
+  return {
+    stable: asLatest(tagged.find((r) => !r.prerelease)),
+    beta: asLatest(tagged[0]),
+    nightly,
+    edge,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Cache and timer
 
@@ -432,7 +479,7 @@ export async function refresh(minAgeMs = 0): Promise<UpdateCheckResult | null> {
       logger.warn(`Update check failed: ${message}`);
       cached = {
         ...(cached ?? {
-          channel, latest: null, updateAvailable: false, releases: [], nightlyCommits: [], behindBy: null,
+          channel, latest: null, updateAvailable: false, releases: [], nightlyCommits: [], behindBy: null, channels: NO_CHANNELS,
         }),
         channel,
         checkedAt: new Date().toISOString(),

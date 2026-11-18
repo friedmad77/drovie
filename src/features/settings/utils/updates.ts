@@ -1,4 +1,4 @@
-import type { ReleaseChannelName, ServerVersionInfo, UpdatesOverview } from '../../../shared/utils/apiTypes';
+import type { ChannelLatest, ReleaseChannelName, ServerVersionInfo, UpdatesOverview } from '../../../shared/utils/apiTypes';
 
 /** Settings › System › Updates (PLX-367, PLX-371, PLX-382): the pure parts, kept testable. */
 
@@ -37,6 +37,27 @@ export function pinForRunningBuild(v: ServerVersionInfo): string | null {
   if (v.version === 'edge') return `sha-${v.commit.slice(0, 7)}`;
   if (v.version === 'nightly') return `nightly-${v.commit.slice(0, 7)}`;
   return null;
+}
+
+/**
+ * The label on a channel option for its newest build (PLX-390): "0.8.1 ·
+ * Nov 14, 3:20 PM" for a release, "1a2b3c4 · Nov 18, 8:20 AM" for a nightly or
+ * edge build. The year shows only when it isn't this one. Null when the check
+ * has no answer for that channel.
+ */
+export function describeChannelLatest(latest: ChannelLatest | null | undefined, now: Date = new Date()): string | null {
+  if (!latest) return null;
+  const name = latest.commit ?? latest.version;
+  const at = latest.publishedAt ? new Date(latest.publishedAt) : null;
+  if (!at || Number.isNaN(at.getTime())) return name;
+  const when = at.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    ...(at.getFullYear() !== now.getFullYear() ? { year: 'numeric' as const } : {}),
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+  return `${name} · ${when}`;
 }
 
 export type UpdateState =

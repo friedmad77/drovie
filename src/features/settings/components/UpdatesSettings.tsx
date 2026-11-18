@@ -11,6 +11,7 @@ import {
   channelName,
   composeCommands,
   describeBuild,
+  describeChannelLatest,
   isCommitChannel,
   pendingSwitch,
   pinForRunningBuild,
@@ -207,6 +208,7 @@ export const UpdatesSettings: React.FC<UpdatesSettingsProps> = ({ formData, onSe
         <div role="radiogroup" aria-label="Release channel" className="space-y-2">
           {CHANNELS.map((c) => {
             const selected = desired.effectiveChannel === c.id;
+            const newest = describeChannelLatest(check?.channels?.[c.id]);
             return (
               <button
                 key={c.id}
@@ -225,6 +227,11 @@ export const UpdatesSettings: React.FC<UpdatesSettingsProps> = ({ formData, onSe
                   {current.channel === c.id && <span className="text-xs font-normal text-gray-500">running now</span>}
                 </span>
                 <span className="block text-xs text-gray-400 mt-1 ml-5">{c.detail}</span>
+                {newest && (
+                  <span className="block text-xs text-gray-500 mt-1 ml-5" data-testid={`channel-latest-${c.id}`}>
+                    Newest: <span className="font-mono text-gray-300">{newest}</span>
+                  </span>
+                )}
                 {c.warning && <span className="block text-xs text-yellow-300 mt-1 ml-5">{c.warning}</span>}
               </button>
             );

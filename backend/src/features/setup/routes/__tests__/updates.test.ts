@@ -79,7 +79,7 @@ describe('/api/updates', () => {
 
   it('refuses a pin the last check knows is older than this build', async () => {
     jest.spyOn(updates, 'cachedCheck').mockReturnValue({
-      channel: 'stable', checkedAt: null, error: null, latest: null, updateAvailable: false, nightlyCommits: [], behindBy: null,
+      channel: 'stable', checkedAt: null, error: null, latest: null, updateAvailable: false, nightlyCommits: [], behindBy: null, channels: { stable: null, beta: null, nightly: null, edge: null },
       releases: [{ version: '0.7.3', name: '', prerelease: false, publishedAt: null, url: '', notes: '', older: true }],
     });
     const res = await request(app()).put('/api/updates/desired').send({ channel: 'stable', pin: '0.7.3' });
