@@ -97,13 +97,15 @@ needs a manual migration step.
 1. Check `main` is green: the last CI run and the last `Publish image` run on
    `main` both passed.
 2. Pick the version from the rules above.
-3. Tag `main` and push the tag:
+3. Tag the newest `main` commit whose CI passed (not necessarily `main`'s
+   tip, which may still be building) and push only the tag.
 
    ```bash
-   git checkout main && git pull
-   git tag -a v0.4.0 -m "v0.4.0"          # stable
-   # or: git tag -a v0.4.0-beta.1 -m "v0.4.0-beta.1"   # beta
-   git push origin v0.4.0
+   git fetch origin --tags
+   SHA=$(gh run list --workflow ci.yml --branch main --event push --status success --limit 1 --json headSha -q '.[0].headSha')
+   git tag -a v0.4.0 -m "Drovie v0.4.0" "$SHA"          # stable
+   # or: git tag -a v0.4.0-beta.1 -m "Drovie v0.4.0-beta.1" "$SHA"   # beta
+   git push origin refs/tags/v0.4.0
    ```
 
 4. Create a GitHub release for the tag (tick **Set as a pre-release** for a
