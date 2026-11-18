@@ -29,6 +29,7 @@ import { tvShowResolvers } from './resolvers/tvshow';
 import { requestResolvers } from './resolvers/request';
 import { listResolvers } from './resolvers/list';
 import { personResolvers } from './resolvers/person';
+import { withKidCap } from './kidCap';
 import {
   createDepthLimitRule,
   createComplexityPlugin,
@@ -103,7 +104,8 @@ export async function createGraphQLServer({
     ...listResolvers.ListItem ? { ListItem: listResolvers.ListItem } : {},
     ...personResolvers.Person ? { Person: personResolvers.Person } : {},
     ...personResolvers.PersonCredit ? { PersonCredit: personResolvers.PersonCredit } : {},
-    Query: {
+    // Browse queries filtered for kid accounts (PLX-399).
+    Query: withKidCap({
       ...baseResolvers.Query,
       ...settingsResolvers.Query,
       ...movieResolvers.Query,
@@ -111,7 +113,7 @@ export async function createGraphQLServer({
       ...requestResolvers.Query,
       ...listResolvers.Query,
       ...personResolvers.Query,
-    },
+    }),
     Mutation: {
       ...baseResolvers.Mutation,
       ...settingsResolvers.Mutation,

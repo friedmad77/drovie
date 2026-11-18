@@ -162,8 +162,11 @@ export function kidContentFilter(): RequestHandler {
     try {
       cap = await getViewerCap(userId);
     } catch (error) {
+      // Fail closed (PLX-399): an unreadable cap must not serve a possibly
+      // capped account the unfiltered payload.
       logger.warn(`Could not read the rating cap for user ${userId}:`, error);
-      return next();
+      res.status(503).json({ error: 'Could not check age ratings. Try again in a moment.' });
+      return;
     }
     if (!cap) return next();
 
@@ -216,15 +219,17 @@ export class ContentRestrictedError extends Error {
 /**
  * Throw `ContentRestrictedError` when this person's cap rules the title out.
  * The rating is looked up server-side; a client-supplied one is not trusted.
- * A cap that can't be read lets the request through (logged).
+ * A cap that can't be read refuses the request (the error propagates).
  */
 export async function assertRequestAllowedForCap(userId: number | string, ref: MediaRef): Promise<void> {
   let cap: RatingCap | null;
   try {
     cap = await getViewerCap(userId);
   } catch (error) {
-    logger.warn(`Could not read the rating cap for user ${userId}; allowing the request:`, error);
-    return;
+    // Fail closed (PLX-399): a kid account must not get a request through
+    // because the database hiccuped. The route answers 500 and they retry.
+    logger.warn(`Could not read the rating cap for user ${userId}; refusing the request:`, error);
+    throw error;
   }
   if (!cap) return;
   const ratings = await getContentRatings([ref]);
