@@ -368,7 +368,7 @@ export async function checkForUpdates(
   const currentIsVersion = !!parseSemver(build.version);
 
   const raw = await github<GhRelease[]>(`/repos/${repo}/releases?per_page=50`, env);
-  empty.channels = await latestPerChannel(raw, repo, env);
+  empty.channels = await latestPerChannel(raw, repo, build, env);
   const releases: ReleaseInfo[] = raw
     .filter((r) => !r.draft && parseSemver(r.tag_name))
     .filter((r) => channel !== 'stable' || !r.prerelease)
@@ -437,8 +437,24 @@ export async function checkForUpdates(
  * main until its first publish has moved the tag). A
  * commit lookup that fails leaves that channel null rather than failing the
  * check: this is a label on the channel list, not the update answer.
+ *
+ * A nightly or edge "Changes" link compares the running build with the
+ * channel's newest commit, so it lists only what this server doesn't have
+ * yet. Without a recorded commit (a dev build), or when the server already
+ * runs that commit, there is nothing to compare and it falls back to the
+ * commit history ending at the channel's newest build.
  */
-async function latestPerChannel(raw: GhRelease[], repo: string, env: NodeJS.ProcessEnv): Promise<Record<Channel, ChannelLatest | null>> {
+async function latestPerChannel(
+  raw: GhRelease[],
+  repo: string,
+  build: BuildInfo,
+  env: NodeJS.ProcessEnv
+): Promise<Record<Channel, ChannelLatest | null>> {
+  const running = build.commit && /^[0-9a-f]{7,40}$/.test(build.commit) ? build.commit : null;
+  const changesUrl = (sha: string) =>
+    running && !sha.startsWith(running) && !running.startsWith(sha)
+      ? `https://github.com/${repo}/compare/${running}...${sha}`
+      : `https://github.com/${repo}/commits/${sha}`;
   const tagged = raw
     .filter((r) => !r.draft && parseSemver(r.tag_name))
     .sort((a, b) => compareVersions(b.tag_name, a.tag_name) ?? 0);
@@ -454,7 +470,7 @@ async function latestPerChannel(raw: GhRelease[], repo: string, env: NodeJS.Proc
         if (ch !== 'edge' || !isNotFound(err)) throw err;
         c = await lookup(EDGE_FALLBACK_REF);
       }
-      return { version: ch, commit: c.sha.slice(0, 7), publishedAt: commitDate(c), url: `https://github.com/${repo}/commits/${c.sha}` };
+      return { version: ch, commit: c.sha.slice(0, 7), publishedAt: commitDate(c), url: changesUrl(c.sha) };
     } catch {
       return null;
     }

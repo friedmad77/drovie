@@ -134,6 +134,30 @@ describe('checkForUpdates', () => {
     });
   });
 
+  it('nightly and edge "Changes" compare the running build with the channel tip', async () => {
+    mockGitHub({
+      '/repos/friedmad77/drovie/releases': { body: releases },
+      '/repos/friedmad77/drovie/commits/nightly': { body: commit('1111111aaaa', 'nightly tip', '2026-11-18T08:20:00Z') },
+      '/repos/friedmad77/drovie/commits/edge': { body: commit('2222222bbbb', 'edge tip', '2026-11-18T15:00:00Z') },
+    });
+    const r = await checkForUpdates('stable', { version: '0.7.3', commit: '9999999' }, {});
+    expect(r.channels.nightly?.url).toBe('https://github.com/friedmad77/drovie/compare/9999999...1111111aaaa');
+    expect(r.channels.edge?.url).toBe('https://github.com/friedmad77/drovie/compare/9999999...2222222bbbb');
+    // Releases keep their notes page.
+    expect(r.channels.stable?.url).toBe('https://github.com/friedmad77/drovie/releases/tag/v0.8.0');
+  });
+
+  it('a server already on the channel tip gets the commit history, not an empty compare', async () => {
+    mockGitHub({
+      '/repos/friedmad77/drovie/releases': { body: releases },
+      '/repos/friedmad77/drovie/commits/nightly': { body: commit('1111111aaaa', 'nightly tip', '2026-11-18T08:20:00Z') },
+      '/repos/friedmad77/drovie/commits/edge': { body: commit('2222222bbbb', 'edge tip', '2026-11-18T15:00:00Z') },
+    });
+    const r = await checkForUpdates('stable', { version: 'edge', commit: '2222222' }, {});
+    expect(r.channels.edge?.url).toBe('https://github.com/friedmad77/drovie/commits/2222222bbbb');
+    expect(r.channels.nightly?.url).toBe('https://github.com/friedmad77/drovie/compare/2222222...1111111aaaa');
+  });
+
   it('edge reads main for its label until the edge tag exists', async () => {
     mockGitHub({
       '/repos/friedmad77/drovie/releases': { body: releases },
