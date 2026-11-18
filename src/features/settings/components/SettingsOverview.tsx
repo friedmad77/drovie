@@ -7,6 +7,7 @@ import { useCapabilities } from '../../../shared/hooks/useCapabilities';
 import { useSetupReminders } from '../../../shared/hooks/useSetupReminders';
 import { ReminderDot } from '../../../shared/components/ui/ReminderDot';
 import { remindersForSection } from '../../../shared/utils/setupPaths';
+import { useUpdateNotice } from '../../../shared/hooks/useUpdateNotice';
 import type { Capabilities } from '../../../shared/types/capabilities';
 
 type IconType = React.ComponentType<{ className?: string }>;
@@ -27,6 +28,7 @@ const SETUP_CHECKS: Partial<Record<SectionId, (c: Capabilities) => boolean>> = {
 export const SettingsOverview: React.FC = () => {
   const capabilities = useCapabilities();
   const { reminders } = useSetupReminders(true);
+  const update = useUpdateNotice(true);
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
@@ -60,6 +62,7 @@ export const SettingsOverview: React.FC = () => {
                         <p className="text-sm text-white group-hover:text-plex-orange flex items-center gap-2">
                           {section.name}
                           {flagged && <ReminderDot label="Needs setup" />}
+                          {!flagged && section.id === 'updates' && update.available && <ReminderDot label="Update available" />}
                         </p>
                         <p className="text-xs text-gray-500 truncate">{section.description}</p>
                       </div>

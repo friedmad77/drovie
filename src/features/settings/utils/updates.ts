@@ -74,6 +74,3 @@ export function composeCommands(target: string): string {
     'docker compose pull && docker compose up -d',
   ].join('\n');
 }
-
-/** Home card: show once per version, and never for a pinned server (it chose to stay put). */
-export const UPDATE_DISMISS_KEY = 'drovie.update-notice.dismissed';

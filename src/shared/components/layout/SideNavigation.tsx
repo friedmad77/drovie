@@ -11,6 +11,7 @@ import { ReminderDot } from '../ui/ReminderDot';
 import { Server } from '../ui/icons';
 import { usePlexServerName } from '../../hooks/usePlexServerName';
 import { useHealthChecks } from '../../hooks/useHealthChecks';
+import { useUpdateNotice } from '../../hooks/useUpdateNotice';
 import {
   SIDEBAR_WIDTH_DEFAULT,
   SIDEBAR_WIDTH_MAX,
@@ -62,6 +63,7 @@ export const SideNavigation: React.FC = React.memo(() => {
   const { reminders } = useSetupReminders(isAdmin);
   const plexServerName = usePlexServerName();
   const { report: health, problemCount } = useHealthChecks(isAdmin);
+  const update = useUpdateNotice(isAdmin);
 
   // Memoize active tab calculation based on pathname (must be before early return)
   const activeTab = useMemo(() => getActiveTab(location.pathname), [location.pathname]);
@@ -244,7 +246,8 @@ export const SideNavigation: React.FC = React.memo(() => {
       {/* The Plex server this app is connected to, pinned to the bottom. Collapsed to icons it
           is just the server icon; the name is in its tooltip and accessible label. For admins
           the dot is overall server health and the row opens Settings › System › Status
-          (PLX-323); everyone else sees the plain connected server. */}
+          (PLX-323); everyone else sees the plain connected server. A newer Drovie adds an
+          orange dot on the icon and "Update available" under the name (PLX-376). */}
       {plexServerName && (() => {
         const hasProblems = isAdmin && problemCount > 0;
         const healthLabel = !isAdmin || !health?.checkedAt
@@ -259,6 +262,13 @@ export const SideNavigation: React.FC = React.memo(() => {
           <>
             <div className="relative flex-shrink-0">
               <Server className="w-6 h-6" aria-hidden />
+              {update.available && (
+                <span
+                  aria-hidden
+                  data-testid="sidebar-update-dot"
+                  className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-plex-orange ring-2 ring-plex-dark"
+                />
+              )}
               <span
                 aria-hidden
                 data-testid="sidebar-plex-server-dot"
@@ -285,9 +295,16 @@ export const SideNavigation: React.FC = React.memo(() => {
                 <span className="sr-only">Connected to Plex server </span>
                 {plexServerName}
               </p>
+              {update.available && (
+                <p className="text-xs text-plex-orange leading-tight whitespace-nowrap" data-testid="sidebar-update-label">
+                  Update available
+                </p>
+              )}
             </div>
             {!isActuallyExpanded && (
-              <NavTooltip label={`Plex server: ${plexServerName}${healthLabel ? ` (${healthLabel})` : ''}`} />
+              <NavTooltip
+                label={`Plex server: ${plexServerName}${healthLabel ? ` (${healthLabel})` : ''}${update.available ? ' · Update available' : ''}`}
+              />
             )}
           </>
         );
@@ -300,7 +317,7 @@ export const SideNavigation: React.FC = React.memo(() => {
               <Link
                 to="/settings/system/status"
                 className={rowClass}
-                aria-label={`Server status: ${plexServerName}${healthLabel ? `, ${healthLabel}` : ''}`}
+                aria-label={`Server status: ${plexServerName}${healthLabel ? `, ${healthLabel}` : ''}${update.available ? ', update available' : ''}`}
               >
                 {content}
               </Link>

@@ -4,6 +4,7 @@ import { categories, sectionPath, CategoryId, SectionId } from '../config/catego
 import { useSetupReminders } from '../../../shared/hooks/useSetupReminders';
 import { ReminderDot } from '../../../shared/components/ui/ReminderDot';
 import { remindersForSection } from '../../../shared/utils/setupPaths';
+import { useUpdateNotice } from '../../../shared/hooks/useUpdateNotice';
 
 interface SettingsRailProps {
   activeCategory?: CategoryId;
@@ -13,6 +14,7 @@ interface SettingsRailProps {
 /** Desktop settings navigation: every page, grouped, always visible. */
 export const SettingsRail: React.FC<SettingsRailProps> = ({ activeCategory, activeSection }) => {
   const { reminders } = useSetupReminders(true);
+  const update = useUpdateNotice(true);
   const onOverview = !activeSection;
 
   return (
@@ -33,6 +35,7 @@ export const SettingsRail: React.FC<SettingsRailProps> = ({ activeCategory, acti
             {category.sections.map(section => {
               const active = category.id === activeCategory && section.id === activeSection;
               const flagged = remindersForSection(reminders, category.id, section.id).length > 0;
+              const updateDot = section.id === 'updates' && update.available;
               return (
                 <li key={section.id}>
                   <Link
@@ -44,6 +47,7 @@ export const SettingsRail: React.FC<SettingsRailProps> = ({ activeCategory, acti
                   >
                     <span className="truncate">{section.name}</span>
                     {flagged && <ReminderDot label="Needs setup" className="flex-shrink-0" />}
+                    {!flagged && updateDot && <ReminderDot label="Update available" className="flex-shrink-0" />}
                   </Link>
                 </li>
               );
