@@ -10,6 +10,7 @@ import plexScrobbleSignalService from '../../personalization/services/plexScrobb
 import { createAvailabilityCheckService } from '../../requests/services/availabilityCheckService';
 import { resolveShowTmdbIdFromRatingKey, reconcileEpisodeRequestsForShow, resolveSyncRatingKeyForEvent } from '../services/tvRequestReconciler';
 import { pool } from '../../../shared/database/db';
+import { authenticateToken, requireAdmin } from '../../../shared/middleware/auth';
 import multer from 'multer';
 import { sseManager } from '../../../shared/services/sseManager';
 
@@ -492,7 +493,8 @@ router.post(
  * Get recent webhook logs (admin only)
  * This endpoint requires standard admin authentication
  */
-router.get('/logs', async (req: Request, res: Response) => {
+// PLX-394: these rows hold Plex payloads (accounts, player IPs, viewing).
+router.get('/logs', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   try {
     const limit = Math.min(parseInt(req.query.limit as string) || 100, 1000);
     const offset = parseInt(req.query.offset as string) || 0;

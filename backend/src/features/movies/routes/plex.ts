@@ -1,13 +1,13 @@
 import { Router } from 'express';
 import axios from 'axios';
-import { Movie, PlexLibrary } from '../../../shared/types/index';
+import { Movie } from '../../../shared/types/index';
 import plexSearchService from '../../plex/services/plexSearchService';
 import plexLibraryService from '../../plex/services/plexLibraryService';
 import plexWatchlistService from '../../plex/services/plexWatchlistService';
 import { pool } from '../../../shared/database/db';
 import configHelper from '../../../shared/utils/configHelper';
 import settingsService from '../../admin/services/settingsService';
-import { authenticateToken, AuthenticatedRequest } from '../../../shared/middleware/auth';
+import { authenticateToken, requireAdmin, AuthenticatedRequest } from '../../../shared/middleware/auth';
 import { processWithConcurrencyLimit } from '../../../shared/utils/concurrency';
 import { tmdbGet } from '../../../shared/tmdb/tmdbClient';
 import { fetchMovieWithContentRating } from '../../../shared/tmdb/movieDetails';
@@ -1024,10 +1024,10 @@ router.get('/plex/continue-watching', authenticateToken, async (req, res) => {
     return res.status(500).json({ error: 'Failed to fetch continue watching items' });
   }
 });
-router.post('/update-plex-status', async (req, res) => {
+// Admin only (PLX-394): this overrides what every user sees as "on Plex".
+router.post('/update-plex-status', authenticateToken, requireAdmin, async (req, res) => {
   const { tmdbId, title, year, isAvailable, notes } = req.body;
   
-  logger.info('📍 POST /api/movies/update-plex-status - Body:', req.body);
   
   if (!tmdbId || typeof isAvailable !== 'boolean') {
     return res.status(400).json({ error: 'tmdbId and isAvailable (boolean) are required' });
@@ -1065,7 +1065,7 @@ router.post('/update-plex-status', async (req, res) => {
     res.status(500).json({ error: 'Failed to update Plex status' });
   }
 });
-router.delete('/plex-override/:tmdbId', async (req, res) => {
+router.delete('/plex-override/:tmdbId', authenticateToken, requireAdmin, async (req, res) => {
   const { tmdbId } = req.params;
   
   if (!tmdbId) {
@@ -1094,58 +1094,4 @@ router.delete('/plex-override/:tmdbId', async (req, res) => {
     res.status(500).json({ error: 'Failed to remove Plex override' });
   }
 });
-router.get('/debug-plex/:title', async (req, res) => {
-  const { title } = req.params;
-  const year = req.query.year ? parseInt(req.query.year as string) : undefined;
-  
-  try {
-    const libraries = await plexLibraryService.getLibraries();
-    logger.info(`📚 Found ${libraries.length} libraries:`, libraries.map((l: PlexLibrary) => l.title));
-    
-    if (libraries.length === 0) {
-      return res.json({ error: 'No movie libraries found', libraries: [] });
-    }
-    
-    const library = libraries[0];
-    logger.info(`🎬 Testing in library: ${library.title} (key: ${library.key})`);
-    
-    // Test exact title first
-    const exactSearch = await plexSearchService.searchMovieInLibrary(library.key, title, year);
-    logger.info(`📊 Exact search "${title}":`, exactSearch.map(m => ({ title: m.title, year: m.year })));
-    
-    // Test Episode VIII version
-    const episodeTitle = 'Star Wars: Episode VIII - The Last Jedi';
-    const episodeSearch = await plexSearchService.searchMovieInLibrary(library.key, episodeTitle, year);
-    logger.info(`📊 Episode search "${episodeTitle}":`, episodeSearch.map(m => ({ title: m.title, year: m.year })));
-    
-    // Test partial searches
-    const partialSearches = ['Last Jedi', 'Star Wars Last', 'Episode VIII'];
-    const partialResults: Record<string, {title: string; year: number}[]> = {};
-    
-    for (const partial of partialSearches) {
-      const result = await plexSearchService.searchMovieInLibrary(library.key, partial);
-      partialResults[partial] = result.map(m => ({ title: m.title, year: m.year }));
-      logger.info(`📊 Partial search "${partial}":`, partialResults[partial]);
-    }
-    
-    const isAvailable = await plexSearchService.isMovieAvailable(title, year);
-    logger.info(`✅ Final isMovieAvailable result: ${isAvailable}`);
-    
-    res.json({
-      title,
-      year,
-      isAvailable,
-      libraries: libraries.map((l: PlexLibrary) => ({ title: l.title, key: l.key })),
-      exactSearch: exactSearch.map(m => ({ title: m.title, year: m.year })),
-      episodeSearch: episodeSearch.map(m => ({ title: m.title, year: m.year })),
-      partialResults
-    });
-    
-  } catch (error) {
-    // Log full error server-side for debugging, send generic message to client
-    logger.error('Debug endpoint error:', error);
-    res.status(500).json({ error: 'Debug operation failed' });
-  }
-});
-
 export default router;
