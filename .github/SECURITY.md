@@ -20,6 +20,10 @@ What to expect:
 
 Please give us a reasonable chance to ship a fix before you disclose publicly.
 
+## What is in scope
+
+Drovie admins are trusted. Settings that take a URL (Plex, Radarr, Sonarr, Jackett, the Drovie Downloader status service, SMTP) make the server connect wherever the admin points them, including addresses on the local network: that is how a self-hosted server reaches the services beside it. Reports that an admin can make the server request an internal address are expected behaviour, not a vulnerability. The same request made by a non-admin, or without signing in, is in scope.
+
 ## Security Best Practices for Contributors
 
 ### Environment Variables & Secrets

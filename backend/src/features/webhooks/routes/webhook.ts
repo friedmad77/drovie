@@ -18,7 +18,13 @@ import { createServiceLogger } from '../../../utils/logger';
 
 const logger = createServiceLogger('Webhook');
 const router = Router();
-const upload = multer();
+// Plex's multipart body is a JSON `payload` field plus at most one thumbnail.
+// Bound it in memory so an unauthenticated caller can't stream a huge upload
+// into the process (PLX-397).
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 10, fieldSize: 1024 * 1024 },
+});
 const MATCHABLE_REQUEST_STATUSES = ['acquiring', 'approved', 'wanted', 'pending'];
 
 /**
@@ -279,8 +285,14 @@ router.post(
 router.post(
   '/plex-event',
   // Plex sends multipart/form-data, need multer to parse
-  // Use upload.any() to accept all fields without throwing errors
-  upload.any(),
+  // upload.any() accepts any field name; the limits above still apply, and a
+  // body over them is answered 413 rather than reaching the error handler.
+  (req, res, next) => upload.any()(req, res, (err?: unknown) => {
+    if (err instanceof multer.MulterError) {
+      return res.status(413).json({ error: 'Webhook body too large' });
+    }
+    return next(err);
+  }),
   // Apply rate limiting
   (req, res, next) => webhookRateLimiter.middleware(req, res, next),
   async (req: Request, res: Response) => {
@@ -517,21 +529,14 @@ router.get('/logs', authenticateToken, requireAdmin, async (req: Request, res: R
 });
 
 /**
- * Helper function to get client IP
+ * The caller's IP, for the allowlist and the audit log (PLX-397).
+ *
+ * `req.ip` honours the `trust proxy` setting, so X-Forwarded-For counts only
+ * when TRUST_PROXY says a proxy sets it. Reading the header directly let any
+ * client name an allowlisted address and pass the IP check.
  */
 function getClientIp(req: Request): string {
-  const forwarded = req.headers['x-forwarded-for'];
-  if (forwarded) {
-    const ips = typeof forwarded === 'string' ? forwarded : forwarded[0];
-    return ips.split(',')[0].trim();
-  }
-
-  const real = req.headers['x-real-ip'];
-  if (real) {
-    return typeof real === 'string' ? real : real[0];
-  }
-
-  return req.socket.remoteAddress || 'unknown';
+  return req.ip || req.socket.remoteAddress || 'unknown';
 }
 
 /**
