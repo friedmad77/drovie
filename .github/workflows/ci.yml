@@ -85,6 +85,20 @@ jobs:
         if: github.event_name == 'pull_request'
         run: node tools/ci/docs-only.mjs
 
+  # This repository is going public, so no PR may add the maintainer's hostnames, paths, LAN
+  # addresses or private Linear links (PLX-369; it replaced the snapshot script's scrub). Not a gate:
+  # it runs on docs-only PRs too, since docs are where those leak, and it needs no install.
+  identifier-check:
+    name: Private Identifier Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.event_name == 'pull_request'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+      - name: No private identifiers
+        run: tools/ci/check-identifiers.sh
+
   security-audit:
     name: Security Audit
     runs-on: ubuntu-latest

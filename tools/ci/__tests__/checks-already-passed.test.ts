@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parse } from 'yaml';
 import { describe, expect, it } from 'vitest';
@@ -88,20 +88,17 @@ describe('ci.yml skip wiring', () => {
   const jobs: Record<string, { needs?: string | string[]; if?: string }> = workflow.jobs;
   const needsOf = (name: string) => [jobs[name].needs ?? []].flat();
 
-  // Jobs that are not gates: the lookup itself, the marker writer, and the deploy.
-  const NOT_GATES = new Set(['prior-pass', 'record-pass', 'deploy']);
+  // Jobs that are not gates: the lookup itself, the marker writer, and the identifier check, which
+  // runs on every PR (docs-only ones too: docs are where a hostname leaks) and so cannot be a gate.
+  const NOT_GATES = new Set(['prior-pass', 'record-pass', 'identifier-check']);
   const gates = Object.keys(jobs).filter((name) => !NOT_GATES.has(name));
-
-  // The public snapshot (tools/release/public-snapshot.sh) strips both tools/release/ and the
-  // self-hosted deploy job, so a checkout without the former must not have the latter either.
-  const isPublicSnapshot = !existsSync(path.resolve(__dirname, '../../release'));
 
   it('has the jobs this test reasons about', () => {
     for (const name of ['prior-pass', 'record-pass', 'frontend-test', 'backend-test', 'integration-test']) {
       expect(jobs[name], name).toBeDefined();
     }
-    if (isPublicSnapshot) expect(jobs.deploy, 'deploy (public snapshot)').toBeUndefined();
-    else expect(jobs.deploy, 'deploy').toBeDefined();
+    // Prod's deploy lives in the private ops repo and follows the published image (PLX-368/369).
+    expect(jobs.deploy, 'deploy').toBeUndefined();
   });
 
   it('record-pass needs every gate job', () => {
@@ -128,10 +125,8 @@ describe('ci.yml skip wiring', () => {
     expect(jobs['record-pass'].if ?? '').not.toContain('always()');
   });
 
-  it.skipIf(isPublicSnapshot)('deploy only proceeds past skipped gates when the tree was verified', () => {
-    const cond = jobs.deploy.if ?? '';
-    expect(cond).toContain('!cancelled()');
-    expect(cond).toContain("needs.prior-pass.outputs.verified == 'true'");
-    expect(cond).toContain("needs.prior-pass.result == 'success'");
+  it('the identifier check runs on every pull request, docs-only included', () => {
+    expect(jobs['identifier-check'].if).toBe("github.event_name == 'pull_request'");
+    expect(jobs['identifier-check'].needs).toBeUndefined();
   });
 });
