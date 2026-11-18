@@ -5,14 +5,17 @@ import { ConfirmationModal } from '../../../shared/components/modals/Confirmatio
 import { apiClient } from '../../../shared/utils/apiClient';
 import { publishUpdates } from '../../../shared/hooks/useUpdateNotice';
 import type { ReleaseChannelName, UpdatesOverview } from '../../../shared/utils/apiTypes';
+import { ExternalLink } from '../../../shared/components/ui/icons';
 import { formatRelativeRun } from '../utils/formatRun';
+import { ChannelSelect } from './ChannelSelect';
 import {
+  buildNotesUrl,
   CHANNELS,
   channelName,
   composeCommands,
   describeBuild,
-  describeChannelLatest,
   isCommitChannel,
+  notesLabel,
   pendingSwitch,
   pinForRunningBuild,
   PULL_COMMAND,
@@ -107,6 +110,7 @@ export const UpdatesSettings: React.FC<UpdatesSettingsProps> = ({ formData, onSe
   const runningPin = pinForRunningBuild(current);
   const pinChoices = (check?.releases ?? []).filter((r) => r.version !== desired.pin);
   const target = desired.target;
+  const runningNotes = buildNotesUrl(current, data.repo);
 
   const applyNote = appliedBy === 'deploy'
     ? 'This server’s deploy job reads your choice every 10 minutes, backs up the database, pulls the image and restarts. A version that fails its health checks is rolled back.'
@@ -148,6 +152,19 @@ export const UpdatesSettings: React.FC<UpdatesSettingsProps> = ({ formData, onSe
               Drovie <span className="font-mono">{describeBuild(current)}</span>
               <span className="text-gray-500"> · {channelName(current.channel)}</span>
             </p>
+            {runningNotes && (
+              <a
+                href={runningNotes}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`${notesLabel(current.version)} for the running version (opens GitHub)`}
+                className="inline-flex items-center gap-1 mt-1 text-xs text-plex-orange hover:underline"
+                data-testid="running-notes"
+              >
+                {notesLabel(current.version)}
+                <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+              </a>
+            )}
           </div>
           <StatusPill state={state.kind} />
         </div>
@@ -205,38 +222,13 @@ export const UpdatesSettings: React.FC<UpdatesSettingsProps> = ({ formData, onSe
           <h3 className="text-base font-semibold text-white">Release channel</h3>
           <p className="text-sm text-gray-400 mt-1">Which builds this server follows.</p>
         </div>
-        <div role="radiogroup" aria-label="Release channel" className="space-y-2">
-          {CHANNELS.map((c) => {
-            const selected = desired.effectiveChannel === c.id;
-            const newest = describeChannelLatest(check?.channels?.[c.id]);
-            return (
-              <button
-                key={c.id}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                disabled={saving}
-                onClick={() => { if (!selected) setPending({ kind: 'channel', channel: c.id }); }}
-                className={`w-full text-left rounded-md border px-4 py-3 transition-colors ${
-                  selected ? 'border-plex-orange bg-plex-orange/10' : 'border-white/10 hover:bg-white/5'
-                }`}
-              >
-                <span className="flex items-center gap-2 text-sm font-medium text-white">
-                  <span aria-hidden="true" className={`h-3 w-3 rounded-full border ${selected ? 'border-plex-orange bg-plex-orange' : 'border-gray-500'}`} />
-                  {c.name}
-                  {current.channel === c.id && <span className="text-xs font-normal text-gray-500">running now</span>}
-                </span>
-                <span className="block text-xs text-gray-400 mt-1 ml-5">{c.detail}</span>
-                {newest && (
-                  <span className="block text-xs text-gray-500 mt-1 ml-5" data-testid={`channel-latest-${c.id}`}>
-                    Newest: <span className="font-mono text-gray-300">{newest}</span>
-                  </span>
-                )}
-                {c.warning && <span className="block text-xs text-yellow-300 mt-1 ml-5">{c.warning}</span>}
-              </button>
-            );
-          })}
-        </div>
+        <ChannelSelect
+          selected={desired.effectiveChannel}
+          running={current.channel}
+          latest={check?.channels}
+          disabled={saving}
+          onChoose={(channel) => setPending({ kind: 'channel', channel })}
+        />
       </div>
 
       {/* Pin */}

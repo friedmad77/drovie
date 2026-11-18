@@ -756,6 +756,8 @@ export interface ChannelLatest {
   version: string;
   commit: string | null;
   publishedAt: string | null;
+  /** Release page (stable/beta) or commit history up to the build (nightly/edge). Missing from an older server. */
+  url?: string;
 }
 
 export interface DesiredVersion {

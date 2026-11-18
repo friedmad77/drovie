@@ -35,6 +35,8 @@ const base = (over: Partial<UpdatesOverview> = {}): UpdatesOverview => ({
   ...over,
 });
 
+const openChannels = async () => userEvent.click(await screen.findByTestId('channel-select'));
+
 beforeEach(() => {
   getUpdates.mockReset();
   saveDesiredVersion.mockReset();
@@ -57,7 +59,9 @@ describe('UpdatesSettings', () => {
     getUpdates.mockResolvedValue(base());
     saveDesiredVersion.mockResolvedValue(base({ desired: { channel: 'beta', pin: null, effectiveChannel: 'beta', target: 'beta' } }));
     render(<UpdatesSettings formData={{}} onSettingChange={vi.fn()} />);
-    await userEvent.click(await screen.findByRole('radio', { name: /Beta/ }));
+    await openChannels();
+    await userEvent.click(screen.getByRole('radio', { name: /Beta/ }));
+    expect(screen.queryByRole('radiogroup')).toBeNull();
     expect(saveDesiredVersion).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: 'Switch' }));
     expect(saveDesiredVersion).toHaveBeenCalledWith({ channel: 'beta', pin: null });
@@ -70,7 +74,8 @@ describe('UpdatesSettings', () => {
       desired: { channel: null, pin: null, effectiveChannel: 'stable', target: 'stable' },
     }));
     render(<UpdatesSettings formData={{}} onSettingChange={vi.fn()} />);
-    const edge = await screen.findByRole('radio', { name: /Edge/ });
+    await openChannels();
+    const edge = screen.getByRole('radio', { name: /Edge/ });
     expect(edge).toHaveTextContent(/For testing Drovie itself/);
     expect(screen.getByRole('radio', { name: /Stable/ })).not.toHaveTextContent(/For testing/);
     await userEvent.click(edge);
@@ -151,11 +156,104 @@ describe('UpdatesSettings', () => {
       },
     });
     render(<UpdatesSettings formData={{}} onSettingChange={vi.fn()} />);
-    expect(await screen.findByTestId('channel-latest-stable')).toHaveTextContent(/Newest: 0\.8\.1 · Nov 14/);
+    await openChannels();
+    expect(screen.getByTestId('channel-latest-stable')).toHaveTextContent(/Newest: 0\.8\.1 · Nov 14/);
     expect(screen.getByRole('radio', { name: /Beta/ })).toHaveTextContent(/0\.9\.0-beta\.1 · Nov 16/);
     expect(screen.getByTestId('channel-latest-nightly')).toHaveTextContent(/1111111 · Nov 18/);
     // GitHub had no answer for edge: no label rather than a wrong one.
     expect(screen.queryByTestId('channel-latest-edge')).toBeNull();
+  });
+
+  const withChannels = () => {
+    const b = base();
+    return {
+      ...b,
+      check: {
+        ...b.check!,
+        channels: {
+          stable: { version: '0.8.1', commit: null, publishedAt: null, url: 'https://github.com/friedmad77/drovie/releases/tag/v0.8.1' },
+          beta: { version: '0.9.0-beta.1', commit: null, publishedAt: null, url: 'https://github.com/friedmad77/drovie/releases/tag/v0.9.0-beta.1' },
+          nightly: { version: 'nightly', commit: '1111111', publishedAt: null, url: 'https://github.com/friedmad77/drovie/commits/1111111' },
+          edge: { version: 'edge', commit: 'abcdef1', publishedAt: null, url: 'https://github.com/friedmad77/drovie/commits/abcdef1' },
+        },
+      },
+    };
+  };
+
+  it('shows only the followed channel until the picker is opened', async () => {
+    getUpdates.mockResolvedValue(withChannels());
+    render(<UpdatesSettings formData={{}} onSettingChange={vi.fn()} />);
+    const trigger = await screen.findByTestId('channel-select');
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(trigger).toHaveTextContent(/Edge/);
+    expect(screen.queryByRole('radio')).toBeNull();
+    // The followed channel's notes sit under the row, outside the button.
+    const notes = screen.getByRole('link', { name: /Changes for Edge/ });
+    expect(trigger).not.toContainElement(notes);
+    expect(notes).toHaveAttribute('href', 'https://github.com/friedmad77/drovie/commits/abcdef1');
+
+    await userEvent.click(trigger);
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getAllByRole('radio')).toHaveLength(4);
+    expect(screen.getByRole('radio', { name: /Edge/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: /Edge/ })).toHaveFocus();
+  });
+
+  it('opens a channel’s notes without choosing it', async () => {
+    getUpdates.mockResolvedValue(withChannels());
+    render(<UpdatesSettings formData={{}} onSettingChange={vi.fn()} />);
+    await openChannels();
+    const link = screen.getByRole('link', { name: /Release notes for Beta/ });
+    expect(link).toHaveAttribute('href', 'https://github.com/friedmad77/drovie/releases/tag/v0.9.0-beta.1');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(screen.getByRole('radio', { name: /Beta/ })).not.toContainElement(link);
+    await userEvent.click(link);
+    expect(screen.queryByText('Switch to Beta?')).toBeNull();
+    expect(screen.getByRole('radiogroup')).toBeInTheDocument();
+  });
+
+  it('closes on Escape and on a click outside, choosing nothing', async () => {
+    getUpdates.mockResolvedValue(withChannels());
+    render(<UpdatesSettings formData={{}} onSettingChange={vi.fn()} />);
+    await openChannels();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(screen.getByRole('radio', { name: /Stable/ })).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    expect(screen.getByTestId('channel-select')).toHaveFocus();
+
+    await openChannels();
+    await userEvent.click(screen.getByText('This server'));
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    expect(screen.queryByText(/^Switch to/)).toBeNull();
+  });
+
+  it('choosing the followed channel just closes the list', async () => {
+    getUpdates.mockResolvedValue(withChannels());
+    render(<UpdatesSettings formData={{}} onSettingChange={vi.fn()} />);
+    await openChannels();
+    await userEvent.click(screen.getByRole('radio', { name: /Edge/ }));
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    expect(screen.queryByText(/^Switch to/)).toBeNull();
+  });
+
+  it('links the running build’s notes from the This server card', async () => {
+    getUpdates.mockResolvedValue(base({
+      current: { name: 'Drovie', version: '0.8.0', channel: 'stable', commit: null, apiVersion: 1, features: [], latest: null, updateAvailable: false },
+    }));
+    render(<UpdatesSettings formData={{}} onSettingChange={vi.fn()} />);
+    const link = await screen.findByTestId('running-notes');
+    expect(link).toHaveTextContent('Release notes');
+    expect(link).toHaveAttribute('href', 'https://github.com/friedmad77/drovie/releases/tag/v0.8.0');
+  });
+
+  it('a dev build gets no notes link', async () => {
+    getUpdates.mockResolvedValue(base({
+      current: { name: 'Drovie', version: 'dev', channel: 'dev', commit: null, apiVersion: 1, features: [], latest: null, updateAvailable: false },
+    }));
+    render(<UpdatesSettings formData={{}} onSettingChange={vi.fn()} />);
+    await screen.findByText('This server');
+    expect(screen.queryByTestId('running-notes')).toBeNull();
   });
 
   it('the check switch goes through the save bar', async () => {

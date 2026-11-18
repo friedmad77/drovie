@@ -127,10 +127,10 @@ describe('checkForUpdates', () => {
     });
     const r = await checkForUpdates('stable', { version: '0.7.3', commit: null }, {});
     expect(r.channels).toEqual({
-      stable: { version: '0.8.0', commit: null, publishedAt: '2026-11-05T00:00:00Z' },
-      beta: { version: '0.9.0-beta.1', commit: null, publishedAt: '2026-11-10T00:00:00Z' },
-      nightly: { version: 'nightly', commit: '1111111', publishedAt: '2026-11-18T08:20:00Z' },
-      edge: { version: 'edge', commit: '2222222', publishedAt: '2026-11-18T15:00:00Z' },
+      stable: { version: '0.8.0', commit: null, publishedAt: '2026-11-05T00:00:00Z', url: 'https://github.com/friedmad77/drovie/releases/tag/v0.8.0' },
+      beta: { version: '0.9.0-beta.1', commit: null, publishedAt: '2026-11-10T00:00:00Z', url: 'https://github.com/friedmad77/drovie/releases/tag/v0.9.0-beta.1' },
+      nightly: { version: 'nightly', commit: '1111111', publishedAt: '2026-11-18T08:20:00Z', url: 'https://github.com/friedmad77/drovie/commits/1111111aaaa' },
+      edge: { version: 'edge', commit: '2222222', publishedAt: '2026-11-18T15:00:00Z', url: 'https://github.com/friedmad77/drovie/commits/2222222bbbb' },
     });
   });
 
@@ -140,7 +140,9 @@ describe('checkForUpdates', () => {
       '/repos/friedmad77/drovie/commits/main': { body: commit('3333333cccc', 'main tip', '2026-11-18T16:00:00Z') },
     });
     const r = await checkForUpdates('stable', { version: '0.7.3', commit: null }, {});
-    expect(r.channels.edge).toEqual({ version: 'edge', commit: '3333333', publishedAt: '2026-11-18T16:00:00Z' });
+    expect(r.channels.edge).toEqual({
+      version: 'edge', commit: '3333333', publishedAt: '2026-11-18T16:00:00Z', url: 'https://github.com/friedmad77/drovie/commits/3333333cccc',
+    });
   });
 
   it('a commit lookup that fails leaves that channel empty and the check intact', async () => {

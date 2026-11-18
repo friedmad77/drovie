@@ -40,6 +40,21 @@ export function pinForRunningBuild(v: ServerVersionInfo): string | null {
 }
 
 /**
+ * What is in the running build, on GitHub: the release page for a release, the
+ * commit history up to the build for nightly and edge. Null for a dev build or
+ * a build with no recorded commit, which have nothing to show.
+ */
+export function buildNotesUrl(v: ServerVersionInfo, repo: string): string | null {
+  if (!repo) return null;
+  if (/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(v.version)) return `https://github.com/${repo}/releases/tag/v${v.version}`;
+  if (isCommitChannel(v.version) && v.commit && /^[0-9a-f]{7,40}$/.test(v.commit)) return `https://github.com/${repo}/commits/${v.commit}`;
+  return null;
+}
+
+/** Link text for a build's notes: releases have notes, nightly and edge have a commit list. */
+export const notesLabel = (version: string | null | undefined) => (isCommitChannel(version) ? 'Changes' : 'Release notes');
+
+/**
  * The label on a channel option for its newest build (PLX-390): "0.8.1 ·
  * Nov 14, 3:20 PM" for a release, "1a2b3c4 · Nov 18, 8:20 AM" for a nightly or
  * edge build. The year shows only when it isn't this one. Null when the check
