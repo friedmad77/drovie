@@ -63,6 +63,21 @@ describe('SharpenPicksShelf', () => {
     expect(screen.getByText('TV · Watched')).toBeInTheDocument();
   });
 
+  it('merges the pair onto the pick and folds Skip away', async () => {
+    getRateQueue.mockResolvedValue({ items: four(1101) });
+    renderShelf();
+    const like = await screen.findByRole('button', { name: 'Liked Title 1101' });
+    expect(screen.getAllByRole('button', { name: 'Skip' })).toHaveLength(4);
+    fireEvent.click(like);
+
+    await waitFor(() => expect(like).toHaveAttribute('aria-pressed', 'true'));
+    // The pick wiggles and the other thumb tucks under it, still reachable to swap.
+    await waitFor(() => expect(like.querySelector('.motion-safe\\:animate-thumb-wiggle')).not.toBeNull());
+    const dislike = screen.getByRole('button', { name: "Didn't like Title 1101" });
+    expect(dislike.className).toContain("group-has-[:focus-visible]/rate:opacity-100");
+    expect(screen.getAllByRole('button', { name: 'Skip' })).toHaveLength(3);
+  });
+
   it('remembers skips per user and sends them back', async () => {
     getRateQueue.mockResolvedValue({ items: four(2001) });
     renderShelf();
