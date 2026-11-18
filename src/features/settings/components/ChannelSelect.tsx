@@ -78,38 +78,43 @@ export const ChannelSelect: React.FC<ChannelSelectProps> = ({ selected, running,
 
   return (
     <div ref={rootRef} className="space-y-2">
-      <button
-        ref={triggerRef}
-        type="button"
-        aria-expanded={open}
-        aria-controls={panelId}
-        aria-label={`Release channel: ${current?.name ?? 'none chosen'}`}
-        disabled={disabled}
-        onClick={() => setOpen((v) => !v)}
-        onKeyDown={(e) => { if (e.key === 'ArrowDown' && !open) { e.preventDefault(); setOpen(true); } }}
-        data-testid="channel-select"
-        className={`w-full text-left rounded-md border px-4 py-3 flex items-start gap-3 transition-colors disabled:opacity-60 ${
-          current ? 'border-plex-orange bg-plex-orange/10 hover:bg-plex-orange/15' : 'border-white/10 hover:bg-white/5'
-        }`}
+      {/* The closed row matches an open option: summary on the left, the
+          notes link on the right outside the button so following it doesn't
+          open the list. No accent border here: there is nothing to tell it
+          apart from until the list is open. */}
+      <div
+        className={`rounded-md border border-white/10 flex items-stretch transition-colors hover:bg-white/5 ${disabled ? 'opacity-60' : ''}`}
       >
-        <span className="flex-1 min-w-0">
+        <button
+          ref={triggerRef}
+          type="button"
+          aria-expanded={open}
+          aria-controls={panelId}
+          aria-label={`Release channel: ${current?.name ?? 'none chosen'}`}
+          disabled={disabled}
+          onClick={() => setOpen((v) => !v)}
+          onKeyDown={(e) => { if (e.key === 'ArrowDown' && !open) { e.preventDefault(); setOpen(true); } }}
+          data-testid="channel-select"
+          className="flex-1 min-w-0 text-left px-4 py-3 focus:outline-none focus-visible:bg-white/10 rounded-l-md"
+        >
           {current ? (
             <ChannelSummary channel={current} selected running={running} latest={latest?.[current.id]} />
           ) : (
             <span className="text-sm text-gray-300">Choose a channel</span>
           )}
-        </span>
-        <ChevronDown
+        </button>
+        {currentUrl && (
+          <NotesLink url={currentUrl} version={latest?.[selected!]?.version} channelName={current?.name ?? ''} className="pl-2 self-center" />
+        )}
+        {/* Pointer convenience only: the button carries the state for keyboards and screen readers. */}
+        <span
           aria-hidden="true"
-          className={`h-5 w-5 flex-shrink-0 text-gray-400 mt-0.5 transition-transform ${open ? 'rotate-180' : ''}`}
-        />
-      </button>
-
-      {!open && currentUrl && (
-        <div className="pl-9">
-          <NotesLink url={currentUrl} version={latest?.[selected!]?.version} channelName={current?.name ?? ''} />
-        </div>
-      )}
+          onClick={() => { if (!disabled) setOpen((v) => !v); }}
+          className={`flex items-center px-4 ${disabled ? '' : 'cursor-pointer'}`}
+        >
+          <ChevronDown className={`h-5 w-5 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+        </span>
+      </div>
 
       {open && (
         <div
