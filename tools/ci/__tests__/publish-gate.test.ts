@@ -86,6 +86,36 @@ describe('publishGate: edge and nightly (PLX-382)', () => {
     expect(result.reason).toContain('already');
   });
 
+  describe('backup schedule slots: one scheduled nightly per UTC day', () => {
+    const at = (iso: string) => Date.parse(iso);
+    const base = { newestGreen: tested, nightlyAt: 'c'.repeat(40), now: at('2026-11-19T11:17:00Z') };
+
+    it('a later slot skips once a scheduled nightly went out earlier that UTC day', () => {
+      const result = scheduled({ ...base, nightlyTrigger: 'schedule', nightlyTaggedAt: at('2026-11-19T08:21:00Z') });
+      expect(result.run).toBe(false);
+      expect(result.reason).toContain('already went out today');
+    });
+
+    it('builds when the last scheduled nightly was on an earlier UTC day', () => {
+      expect(scheduled({ ...base, nightlyTrigger: 'schedule', nightlyTaggedAt: at('2026-11-18T14:20:00Z') }).run).toBe(true);
+    });
+
+    it('a manual nightly earlier today does not cost the scheduled one', () => {
+      expect(scheduled({ ...base, nightlyTrigger: 'workflow_dispatch', nightlyTaggedAt: at('2026-11-19T09:00:00Z') }).run).toBe(true);
+    });
+
+    it('a lightweight tag (no date or trigger) counts as no nightly today', () => {
+      expect(scheduled(base).run).toBe(true);
+    });
+
+    it('a manual nightly still builds after today\'s scheduled one', () => {
+      expect(publishGate({
+        eventName: 'workflow_dispatch', ref: 'refs/heads/main', sha: newer, repository, requestedChannel: 'nightly',
+        ...base, nightlyTrigger: 'schedule', nightlyTaggedAt: at('2026-11-19T08:21:00Z'),
+      }).run).toBe(true);
+    });
+  });
+
   it('declines when no green commit is known', () => {
     expect(scheduled({ newestGreen: '' }).run).toBe(false);
     expect(scheduled({ newestGreen: 'nope' }).run).toBe(false);
@@ -118,9 +148,18 @@ describe('publish-image.yml wiring', () => {
   });
 
   it('runs a nightly on a schedule and passes the gate\'s channel to release-channel.mjs', () => {
-    expect(wf.on.schedule?.[0]?.cron).toMatch(/^\d+ \d+ \* \* \*$/);
+    const crons: string[] = wf.on.schedule.map((s: { cron: string }) => s.cron);
+    expect(crons.length).toBeGreaterThan(1);
+    for (const cron of crons) expect(cron).toMatch(/^\d+ \d+ \* \* \*$/);
+    // The once-a-day rule compares UTC dates, so every backup slot must fall on the first one's day.
+    expect(new Set(crons.map((c) => c.split(' ')[1])).size).toBe(crons.length);
     expect(wf.on.workflow_dispatch.inputs.channel.options).toEqual(['nightly', 'edge']);
     expect(text).toContain('RELEASE_CHANNEL: ${{ needs.gate.outputs.channel }}');
+  });
+
+  it('records the publishing event on an annotated nightly tag, in the form the gate parses', () => {
+    expect(text).toContain('tag -f -a nightly -m "Drovie nightly ${SHA:0:7} ($EVENT)" "$SHA"');
+    expect(text).toContain('EVENT: ${{ github.event_name }}');
   });
 
   it('never builds or labels from github.sha, which is not the tested commit under workflow_run', () => {

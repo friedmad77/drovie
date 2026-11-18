@@ -18,7 +18,7 @@ name: Publish image
 # Release channels (PLX-365, PLX-382). tools/ci/release-channel.mjs is the one
 # definition, unit-tested in tools/ci/__tests__/release-channel.test.ts:
 #   CI green on main      → edge:    edge, sha-<short>              (PLX-373: never a red main)
-#   daily at 08:17 UTC    → nightly: nightly, nightly-<short>       (newest green main; skipped if unchanged)
+#   daily from 08:17 UTC  → nightly: nightly, nightly-<short>       (newest green main; skipped if unchanged)
 #   tag vX.Y.Z-beta.N     → beta:    X.Y.Z-beta.N, beta   (any prerelease tag)
 #   tag vX.Y.Z            → stable:  X.Y.Z, X.Y, latest, stable, beta
 # Edge is for testing Drovie itself (the maintainer's prod follows it); nightly
@@ -56,11 +56,15 @@ on:
       - .dockerignore
       - .github/workflows/publish-image.yml
       - tools/ci/release-channel.mjs
-  # Nightly (PLX-382): once a day, 3:17 AM Eastern (off the hour, when GitHub's scheduler is less
-  # crowded). publish-gate.mjs builds the newest commit on main whose CI passed, or nothing if the
-  # last nightly already has it.
+  # Nightly (PLX-382): once a day, from 3:17 AM Eastern (off the hour, when GitHub's scheduler is
+  # less crowded). publish-gate.mjs builds the newest commit on main whose CI passed, or nothing if
+  # the last nightly already has it. GitHub runs schedules late or drops them under load, so the
+  # later slots are backups: the first to run publishes, and the gate skips the rest once a
+  # scheduled nightly went out that UTC day. Keep every slot on the same UTC day.
   schedule:
     - cron: '17 8 * * *'
+    - cron: '17 11 * * *'
+    - cron: '17 14 * * *'
   # By hand from main: `nightly` puts out a nightly now (e.g. a fix self-hosters shouldn't wait a
   # day for), even if nothing changed; `edge` rebuilds the dispatched commit as edge. From a tag,
   # the tag decides (stable or beta) and this input is ignored.
@@ -301,17 +305,21 @@ jobs:
         run: docker buildx imagetools inspect "$(head -n1 <<< "$TAGS")"
 
       # The `nightly` git tag marks what the nightly image was built from (PLX-382). The gate skips a
-      # day when it is already the newest green commit, and the in-app update check on the nightly
-      # channel compares the running build against it. A push with GITHUB_TOKEN starts no workflow,
-      # and the tag doesn't match the `v*.*.*` release pattern anyway. Never fails the publish: the
-      # image is out; at worst tomorrow rebuilds the same commit.
+      # scheduled run when it is already the newest green commit, or when a scheduled nightly already
+      # went out that UTC day: it reads this annotated tag's date and the event named in its message.
+      # The in-app update check on the nightly channel compares the running build against it. A push
+      # with GITHUB_TOKEN starts no workflow, and the tag doesn't match the `v*.*.*` release pattern
+      # anyway. Never fails the publish: the image is out; at worst the next slot rebuilds the same
+      # commit.
       - name: Move the nightly tag
         if: steps.channel.outputs.channel == 'nightly'
         continue-on-error: true
         env:
           SHA: ${{ needs.gate.outputs.sha }}
+          EVENT: ${{ github.event_name }}
         run: |
-          git tag -f nightly "$SHA"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            tag -f -a nightly -m "Drovie nightly ${SHA:0:7} ($EVENT)" "$SHA"
           git push -f origin refs/tags/nightly
 
       # The `edge` git tag marks what the newest edge image was built from (PLX-390), for the in-app

@@ -11,9 +11,16 @@
 //            that completion earns an edge build. Prod follows edge and deploys a new one within
 //            minutes, so a red main must never publish.
 //   nightly  once a day (`schedule`), or by hand (workflow_dispatch with channel=nightly). Builds
-//            the newest commit on main whose CI push run succeeded, and skips the day when that is
-//            already the commit the `nightly` git tag points at (the merge job moves that tag after
-//            each nightly). Self-hosters on nightly get at most one new image a day.
+//            the newest commit on main whose CI push run succeeded, and skips when that is already
+//            the commit the `nightly` git tag points at (the merge job moves that tag after each
+//            nightly). Self-hosters on nightly get at most one new image a day.
+//
+//            The schedule has backup slots because GitHub starts scheduled runs late or not at all
+//            under load (the first one ran nine hours late). The first slot to run publishes and the
+//            rest skip: the merge job makes `nightly` an annotated tag whose message names the event
+//            that published it, and a scheduled run skips when a scheduled nightly already went out
+//            on the same UTC day. A manual nightly doesn't count, so it never costs the day's
+//            scheduled one. A lightweight tag (from before this rule) counts as no nightly today.
 //
 // | Trigger                                   | run   | ref / sha                         | channel |
 // |-------------------------------------------|-------|-----------------------------------|---------|
@@ -24,6 +31,8 @@
 // | a change that deploys                     |       | it contains this one              |         |
 // | schedule, newest green commit is new      | true  | refs/heads/main / that commit     | nightly |
 // | schedule, nightly already at that commit  | false |                                   |         |
+// | schedule, a scheduled nightly went out    | false | an earlier slot already published |         |
+// | earlier the same UTC day                  |       | today's nightly                   |         |
 // | workflow_dispatch channel=nightly on main | true  | refs/heads/main / newest green    | nightly |
 // |                                           |       | commit, even if unchanged         |         |
 // | tag push, pull_request, other dispatch    | true  | GITHUB_REF / GITHUB_SHA           | edge*   |
@@ -56,13 +65,17 @@ const SHA40 = /^[0-9a-f]{40}$/;
  *           workflowRun?: { conclusion?: string, event?: string, head_branch?: string,
  *                           head_sha?: string, head_repository?: { full_name?: string } },
  *           mainTip?: string, changedSinceTested?: string[],
- *           requestedChannel?: string, newestGreen?: string, nightlyAt?: string }} input
+ *           requestedChannel?: string, newestGreen?: string, nightlyAt?: string,
+ *           nightlyTaggedAt?: number, nightlyTrigger?: string, now?: number }} input
  *   requestedChannel: workflow_dispatch's `channel` input. newestGreen: head_sha of the newest
  *   successful CI push run on main. nightlyAt: the commit the `nightly` git tag points at, if any.
+ *   nightlyTaggedAt (epoch ms) and nightlyTrigger (the event name in the tag's message): when and by
+ *   what the last nightly was published; unset for a lightweight tag. now: epoch ms.
  * @returns {{ run: boolean, ref: string, sha: string, channel: string, reason: string }}
  */
 export function publishGate({
   eventName, ref, sha, repository, workflowRun, mainTip, changedSinceTested, requestedChannel, newestGreen, nightlyAt,
+  nightlyTaggedAt, nightlyTrigger, now = Date.now(),
 }) {
   const no = (reason) => ({ run: false, ref: '', sha: '', channel: '', reason });
   const nightly = eventName === 'schedule' || (eventName === 'workflow_dispatch' && requestedChannel === 'nightly');
@@ -71,6 +84,10 @@ export function publishGate({
     if (!newestGreen || !SHA40.test(newestGreen)) return no('found no commit on main whose CI passed');
     const short = newestGreen.slice(0, 7);
     if (eventName === 'schedule' && nightlyAt === newestGreen) return no(`nightly is already ${short}; nothing new on main passed CI since`);
+    if (eventName === 'schedule' && nightlyTrigger === 'schedule' && Number.isFinite(nightlyTaggedAt)
+        && utcDay(nightlyTaggedAt) === utcDay(now)) {
+      return no(`a scheduled nightly already went out today (${new Date(nightlyTaggedAt).toISOString()})`);
+    }
     return { run: true, ref: 'refs/heads/main', sha: newestGreen, channel: 'nightly', reason: `nightly of ${short} (${eventName})` };
   }
   if (eventName !== 'workflow_run') return { run: true, ref, sha, channel: 'edge', reason: `${eventName} on ${ref}` };
@@ -92,6 +109,8 @@ export function publishGate({
   }
   return { run: true, ref: 'refs/heads/main', sha: tested, channel: 'edge', reason: `CI passed on ${tested.slice(0, 7)}` };
 }
+
+const utcDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 
 /** head_sha of the newest successful ci.yml run for a push to main, via the Actions API. */
 async function newestGreenOnMain(repository) {
@@ -123,6 +142,12 @@ async function main() {
     input.newestGreen = await newestGreenOnMain(input.repository);
     try {
       input.nightlyAt = git(['rev-parse', '--verify', '--quiet', 'refs/tags/nightly^{commit}']);
+      // "tag <unix seconds> <subject>" for an annotated tag; a lightweight one prints "commit  ".
+      const [type, seconds, ...subject] = git(['for-each-ref', '--format=%(objecttype) %(taggerdate:unix) %(contents:subject)', 'refs/tags/nightly']).split(' ');
+      if (type === 'tag' && /^\d+$/.test(seconds)) {
+        input.nightlyTaggedAt = Number(seconds) * 1000;
+        input.nightlyTrigger = subject.join(' ').match(/\((\w+)\)$/)?.[1];
+      }
     } catch {
       // No nightly yet: the first one builds.
     }
