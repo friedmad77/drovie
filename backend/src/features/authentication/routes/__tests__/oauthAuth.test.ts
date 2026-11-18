@@ -45,6 +45,12 @@ jest.mock('../../../setup/services/ownerService', () => ({
   ensureAdmin: jest.fn(),
 }));
 
+jest.mock('../../../../shared/database/db', () => ({
+  pool: { query: jest.fn() },
+}));
+
+import { pool } from '../../../../shared/database/db';
+import { __resetPinRegistryForTests } from '../../services/plexPinRegistry';
 import plexAuthService from '../../../plex/services/plexAuthService';
 import { authService } from '../../services/authService';
 import * as ownerService from '../../../setup/services/ownerService';
@@ -93,6 +99,9 @@ describe('Plex OAuth routes', () => {
     (ownerService.ensureAdmin as jest.Mock).mockResolvedValue(undefined);
     fetchMock = jest.fn();
     global.fetch = fetchMock as unknown as typeof fetch;
+    __resetPinRegistryForTests();
+    delete process.env.PLEX_CLIENT_IDENTIFIER;
+    (pool.query as jest.Mock).mockReset();
     auth.generateJwtToken.mockReturnValue('jwt');
     auth.createRefreshTokenIfNeeded.mockResolvedValue(undefined);
     auth.logAuthEvent.mockResolvedValue(undefined);
@@ -125,6 +134,35 @@ describe('Plex OAuth routes', () => {
       expect(res.status).toBe(200);
       expect(res.body).toEqual({ id: 1, code: 'longcode', expiresAt: 'later' });
       expect(fetchMock.mock.calls[0][0]).toBe('https://plex.tv/api/v2/pins?strong=true');
+      expect(fetchMock.mock.calls[0][1].headers['X-Plex-Client-Identifier']).toBe('plex-request-app');
+    });
+
+    it('v2: creates the PIN under this install\'s identifier and returns a poll secret', async () => {
+      (pool.query as jest.Mock).mockResolvedValue({ rows: [{ value: 'drovie-install-1' }] });
+      fetchMock.mockResolvedValue(jsonResponse({ id: 7, code: 'longcode', expiresAt: 'later' }));
+
+      const res = await request(app()).post('/api/auth/plex/pin').send({ flow: 2 });
+
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ id: 7, code: 'longcode', clientIdentifier: 'drovie-install-1' });
+      expect(typeof res.body.pollSecret).toBe('string');
+      expect(res.body.pollSecret.length).toBeGreaterThanOrEqual(32);
+      expect(fetchMock.mock.calls[0][1].headers['X-Plex-Client-Identifier']).toBe('drovie-install-1');
+    });
+
+    it('v2: generates and stores an identifier on first use', async () => {
+      (pool.query as jest.Mock)
+        .mockResolvedValueOnce({ rows: [] })           // first read: none yet
+        .mockResolvedValueOnce({ rows: [] })           // insert
+        .mockResolvedValueOnce({ rows: [{ value: 'drovie-generated' }] }); // re-read
+      fetchMock.mockResolvedValue(jsonResponse({ id: 8, code: 'c', expiresAt: 'later' }));
+
+      const res = await request(app()).post('/api/auth/plex/pin').set('X-Drovie-Pin-Flow', '2');
+
+      expect(res.body.clientIdentifier).toBe('drovie-generated');
+      const insert = (pool.query as jest.Mock).mock.calls[1];
+      expect(insert[0]).toMatch(/INSERT INTO settings[\s\S]*ON CONFLICT \(key\) DO NOTHING/);
+      expect(insert[1][1]).toMatch(/^drovie-[0-9a-f-]{36}$/);
     });
 
     it.each([
@@ -150,16 +188,29 @@ describe('Plex OAuth routes', () => {
   });
 
   describe('GET /plex/pin/:pinId', () => {
+    const issueLegacyPin = async (id: number) => {
+      fetchMock.mockResolvedValueOnce(jsonResponse({ id, code: 'c', expiresAt: 'later' }));
+      await request(app()).post('/api/auth/plex/pin');
+    };
+    const issueV2Pin = async (id: number): Promise<string> => {
+      (pool.query as jest.Mock).mockResolvedValue({ rows: [{ value: 'drovie-install-1' }] });
+      fetchMock.mockResolvedValueOnce(jsonResponse({ id, code: 'c', expiresAt: 'later' }));
+      const res = await request(app()).post('/api/auth/plex/pin').send({ flow: 2 });
+      return res.body.pollSecret as string;
+    };
+
     it('returns the token once the PIN is claimed', async () => {
+      await issueLegacyPin(5);
       fetchMock.mockResolvedValue(jsonResponse({ id: 5, authToken: 'claimed-token' }));
 
       const res = await request(app()).get('/api/auth/plex/pin/5');
 
       expect(res.body).toEqual({ authToken: 'claimed-token', claimed: true });
-      expect(fetchMock.mock.calls[0][0]).toBe('https://plex.tv/api/v2/pins/5');
+      expect(fetchMock.mock.calls[1][0]).toBe('https://plex.tv/api/v2/pins/5');
     });
 
     it('reports an unclaimed PIN without a token', async () => {
+      await issueLegacyPin(5);
       fetchMock.mockResolvedValue(jsonResponse({ id: 5, authToken: null }));
 
       const res = await request(app()).get('/api/auth/plex/pin/5');
@@ -167,12 +218,42 @@ describe('Plex OAuth routes', () => {
       expect(res.body).toEqual({ claimed: false });
     });
 
-    it('returns 500 for an unknown or expired PIN', async () => {
+    it('returns 500 when plex.tv no longer knows an issued PIN', async () => {
+      await issueLegacyPin(999);
       fetchMock.mockResolvedValue(jsonResponse({ error: 'not found' }, 404));
 
       const res = await request(app()).get('/api/auth/plex/pin/999');
 
       expect(res.status).toBe(500);
+    });
+
+    it('refuses a PIN this server never issued, without asking plex.tv', async () => {
+      const res = await request(app()).get('/api/auth/plex/pin/123456');
+
+      expect(res.status).toBe(404);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('refuses a non-numeric PIN id', async () => {
+      const res = await request(app()).get('/api/auth/plex/pin/..%2Fuser');
+
+      expect(res.status).toBe(404);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('v2: answers only the caller holding the poll secret', async () => {
+      const secret = await issueV2Pin(42);
+      fetchMock.mockResolvedValue(jsonResponse({ id: 42, authToken: 'claimed-token' }));
+
+      const noSecret = await request(app()).get('/api/auth/plex/pin/42');
+      const wrongSecret = await request(app()).get('/api/auth/plex/pin/42').set('X-Drovie-Pin-Secret', 'guess');
+      expect(noSecret.status).toBe(404);
+      expect(wrongSecret.status).toBe(404);
+      expect(fetchMock).toHaveBeenCalledTimes(1); // only the PIN creation
+
+      const res = await request(app()).get('/api/auth/plex/pin/42').set('X-Drovie-Pin-Secret', secret);
+      expect(res.body).toEqual({ authToken: 'claimed-token', claimed: true });
+      expect(fetchMock.mock.calls[1][1].headers['X-Plex-Client-Identifier']).toBe('drovie-install-1');
     });
   });
 

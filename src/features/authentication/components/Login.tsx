@@ -88,11 +88,14 @@ export const Login: React.FC<LoginProps> = ({ onLogin, onPlexOAuthLogin, onCompl
       setOauthError(null);
 
       // Request PIN from backend
+      // flow: 2 (PLX-400) — the PIN is created under this server's own Plex
+      // client identifier and comes with a poll secret only this tab holds.
       const pinResponse = await fetch('/api/auth/plex/pin', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
-        }
+        },
+        body: JSON.stringify({ flow: 2 })
       });
 
       if (!pinResponse.ok) {
@@ -104,9 +107,17 @@ export const Login: React.FC<LoginProps> = ({ onLogin, onPlexOAuthLogin, onCompl
       // Store PIN ID and rememberMe in sessionStorage for callback
       sessionStorage.setItem('plex_pin_id', pinData.id.toString());
       sessionStorage.setItem('plex_remember_me', rememberMe.toString());
+      if (typeof pinData.pollSecret === 'string') {
+        sessionStorage.setItem('plex_pin_secret', pinData.pollSecret);
+      } else {
+        sessionStorage.removeItem('plex_pin_secret');
+      }
 
-      // Open Plex authorization page with forwardUrl (web app method)
-      const clientId = 'plex-request-app';
+      // Open Plex authorization page with forwardUrl (web app method). The
+      // clientID must be the one the PIN was created under.
+      const clientId: string = typeof pinData.clientIdentifier === 'string'
+        ? pinData.clientIdentifier
+        : 'plex-request-app';
       const forwardUrl = `${window.location.origin}${window.location.pathname}#plex-auth-callback`;
 
       // Build auth URL - use /auth/# format with trailing slash
@@ -117,8 +128,6 @@ export const Login: React.FC<LoginProps> = ({ onLogin, onPlexOAuthLogin, onCompl
         `&context[device][product]=${encodeURIComponent('Drovie')}`;
 
       console.log('Opening Plex auth URL:', authUrl);
-      console.log('PIN code:', pinData.code);
-      console.log('PIN ID:', pinData.id);
       console.log('Forward URL:', forwardUrl);
 
       // Store the URL and trigger exit animation
