@@ -3,6 +3,7 @@ import { Button } from '../../../shared/components/ui/Button';
 import { Toggle } from '../../../shared/components/ui/Toggle';
 import { ConfirmationModal } from '../../../shared/components/modals/ConfirmationModal';
 import { apiClient } from '../../../shared/utils/apiClient';
+import { publishUpdates } from '../../../shared/hooks/useUpdateNotice';
 import type { ReleaseChannelName, UpdatesOverview } from '../../../shared/utils/apiTypes';
 import { formatRelativeRun } from '../utils/formatRun';
 import {
@@ -47,7 +48,7 @@ export const UpdatesSettings: React.FC<UpdatesSettingsProps> = ({ formData, onSe
 
   const load = useCallback(() => {
     apiClient.getUpdates()
-      .then((d) => { setData(d); setLoadError(null); })
+      .then((d) => { setData(d); publishUpdates(d); setLoadError(null); })
       .catch((err) => setLoadError(err instanceof Error ? err.message : 'Could not load update settings'));
   }, []);
 
@@ -56,7 +57,9 @@ export const UpdatesSettings: React.FC<UpdatesSettingsProps> = ({ formData, onSe
   const checkNow = async () => {
     setChecking(true);
     try {
-      setData(await apiClient.checkForUpdates());
+      const fresh = await apiClient.checkForUpdates();
+      setData(fresh);
+      publishUpdates(fresh);
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'The check failed');
     } finally {
@@ -73,7 +76,9 @@ export const UpdatesSettings: React.FC<UpdatesSettingsProps> = ({ formData, onSe
       pin: pending.kind === 'pin' ? pending.pin : pending.kind === 'unpin' ? null : data.desired.pin,
     };
     try {
-      setData(await apiClient.saveDesiredVersion(next));
+      const saved = await apiClient.saveDesiredVersion(next);
+      setData(saved);
+      publishUpdates(saved);
       setPending(null);
       setSelectedPin('');
     } catch (err) {

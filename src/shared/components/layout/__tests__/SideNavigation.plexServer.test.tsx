@@ -9,10 +9,12 @@ import { MemoryRouter } from 'react-router-dom';
 
 const getPlexServerInfo = vi.fn();
 const getHealthChecks = vi.fn();
+const getUpdates = vi.fn();
 vi.mock('../../../utils/apiClient', () => {
   const client = {
     getPlexServerInfo: (...args: unknown[]) => getPlexServerInfo(...args),
     getHealthChecks: (...args: unknown[]) => getHealthChecks(...args),
+    getUpdates: () => getUpdates(),
   };
   return { apiClient: client, default: client };
 });
@@ -49,6 +51,7 @@ vi.mock('../../../hooks/useSetupReminders', () => ({
 import { SideNavigation } from '../SideNavigation';
 import { usePlexServerName } from '../../../hooks/usePlexServerName';
 import { __resetHealthChecksForTests } from '../../../hooks/useHealthChecks';
+import { __resetUpdateNoticeForTests } from '../../../hooks/useUpdateNotice';
 
 const renderNav = () =>
   render(
@@ -62,6 +65,9 @@ describe('Plex server name in the side nav', () => {
     getPlexServerInfo.mockReset();
     getHealthChecks.mockReset();
     __resetHealthChecksForTests();
+    __resetUpdateNoticeForTests();
+    getUpdates.mockReset();
+    getUpdates.mockResolvedValue({ desired: { pin: null, effectiveChannel: 'stable' }, checkEnabled: true, check: null });
     isAuthenticated = true;
     isAdmin = false;
     isExpanded = true;
@@ -113,6 +119,9 @@ describe('Server health in the side nav (PLX-323)', () => {
     getPlexServerInfo.mockReset();
     getHealthChecks.mockReset();
     __resetHealthChecksForTests();
+    __resetUpdateNoticeForTests();
+    getUpdates.mockReset();
+    getUpdates.mockResolvedValue({ desired: { pin: null, effectiveChannel: 'stable' }, checkEnabled: true, check: null });
     isAuthenticated = true;
     isAdmin = true;
     isExpanded = true;
@@ -142,6 +151,22 @@ describe('Server health in the side nav (PLX-323)', () => {
     const link = await screen.findByRole('link', { name: /1 problem/ });
     expect(link).toHaveAttribute('href', '/settings/system/status');
     expect(screen.getByTestId('sidebar-plex-server-dot')).toHaveClass('bg-red-500');
+  });
+
+  it('says "Update available" and adds an orange dot when a newer Drovie is out (PLX-376)', async () => {
+    getHealthChecks.mockResolvedValue({ checkedAt: at, checks: [] });
+    getUpdates.mockResolvedValue({
+      desired: { channel: null, pin: null, effectiveChannel: 'stable', target: 'stable' },
+      checkEnabled: true,
+      check: { checkedAt: at, error: null, updateAvailable: true, latest: { version: '0.9.0' } },
+    });
+    renderNav();
+    const link = await screen.findByRole('link', { name: /update available/ });
+    expect(link).toHaveAttribute('href', '/settings/system/status');
+    expect(screen.getByTestId('sidebar-update-label')).toHaveTextContent('Update available');
+    expect(screen.getByTestId('sidebar-update-dot')).toHaveClass('bg-plex-orange');
+    // Health keeps its own dot.
+    expect(screen.getByTestId('sidebar-plex-server-dot')).toHaveClass('bg-green-500');
   });
 
   it('is a plain row with no health fetch for non-admins', async () => {
