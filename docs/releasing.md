@@ -18,7 +18,7 @@ There are four release channels, and each is an image tag that moves:
 |---|---|---|---|
 | Stable | `stable` (and `latest`) | A release tag `vX.Y.Z` | `X.Y.Z`, `X.Y` |
 | Beta | `beta` | Any release tag: `vX.Y.Z-beta.N` (or `-rc.N`), and every stable `vX.Y.Z` | `X.Y.Z-beta.N` |
-| Nightly | `nightly` | Once a day (08:17 UTC), if `main` has a newer commit that passed CI | `nightly-<short>` |
+| Nightly | `nightly` | Once a day (08:17 UTC, retried at 11:17 and 14:17 if GitHub skipped the first), if `main` has a newer commit that passed CI | `nightly-<short>` |
 | Edge | `edge` | Every merge to `main`, once CI passes | `sha-<short>` |
 
 A stable release moves `beta` as well, so the beta channel is never behind
