@@ -120,16 +120,24 @@ describe('HealthCheckService', () => {
   describe('alerts', () => {
     const setup = () => {
       let state: HealthState = 'ok';
+      let clock = 0;
       const alert = jest.fn().mockResolvedValue(undefined);
       const service = new HealthCheckService(
         [['plex', async () => ({ state, message: state === 'problem' ? 'Plex is down.' : 'Connected.' })]],
         alert,
+        () => clock,
       );
-      return { service, alert, set: (next: HealthState) => { state = next; } };
+      const runs = async (n: number) => {
+        for (let i = 0; i < n; i += 1) {
+          clock += 5 * 60 * 1000;
+          await service.runNow();
+        }
+      };
+      return { service, alert, runs, set: (next: HealthState) => { state = next; } };
     };
 
     it('alerts once after two problem runs in a row, then once on recovery', async () => {
-      const { service, alert, set } = setup();
+      const { service, alert, runs, set } = setup();
       await service.runNow(); // baseline
       set('problem');
       await service.runNow();
@@ -139,9 +147,57 @@ describe('HealthCheckService', () => {
       expect(alert).toHaveBeenCalledTimes(1);
       expect(alert).toHaveBeenLastCalledWith({ checkId: 'plex', label: 'Plex', message: 'Plex is down.', recovered: false });
       set('ok');
-      await service.runNow();
+      await runs(5);
+      expect(alert).toHaveBeenCalledTimes(1);
+      await runs(1);
       expect(alert).toHaveBeenCalledTimes(2);
       expect(alert).toHaveBeenLastCalledWith(expect.objectContaining({ checkId: 'plex', recovered: true }));
+    });
+
+    // PLX-387: the media share dropped for ~10 minutes every 30-60 minutes
+    // overnight and every drop sent a "needs attention" + "working again" pair.
+    it('keeps a flapping check as one open alert until it stays fixed', async () => {
+      const { alert, runs, set } = setup();
+      await runs(1);
+      for (let cycle = 0; cycle < 6; cycle += 1) {
+        set('problem');
+        await runs(2);
+        set('ok');
+        await runs(4);
+      }
+      expect(alert).toHaveBeenCalledTimes(1);
+      expect(alert).toHaveBeenLastCalledWith(expect.objectContaining({ recovered: false }));
+      await runs(2);
+      expect(alert).toHaveBeenCalledTimes(2);
+      expect(alert).toHaveBeenLastCalledWith(expect.objectContaining({ recovered: true }));
+    });
+
+    it('needs a longer outage to re-alert soon after a recovery, then goes back to normal', async () => {
+      const { alert, runs, set } = setup();
+      await runs(1);
+      set('problem');
+      await runs(2);
+      set('ok');
+      await runs(6);
+      expect(alert).toHaveBeenCalledTimes(2);
+
+      // Breaks again within the flap window: a 10-minute drop says nothing.
+      set('problem');
+      await runs(5);
+      expect(alert).toHaveBeenCalledTimes(2);
+      // But a sustained one still gets through.
+      await runs(1);
+      expect(alert).toHaveBeenCalledTimes(3);
+      expect(alert).toHaveBeenLastCalledWith(expect.objectContaining({ recovered: false }));
+      set('ok');
+      await runs(6);
+      expect(alert).toHaveBeenCalledTimes(4);
+
+      // Long after the last recovery, two problem runs alert again.
+      await runs(6 * 12 + 1);
+      set('problem');
+      await runs(2);
+      expect(alert).toHaveBeenCalledTimes(5);
     });
 
     it('does not alert on a one-run blip', async () => {
@@ -162,7 +218,7 @@ describe('HealthCheckService', () => {
       await service.runNow();
       expect(alert).not.toHaveBeenCalled();
       set('ok');
-      await service.runNow();
+      for (let i = 0; i < 6; i += 1) await service.runNow();
       expect(alert).toHaveBeenCalledWith(expect.objectContaining({ recovered: true }));
     });
 

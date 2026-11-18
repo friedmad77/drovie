@@ -212,7 +212,7 @@ The last timed run of the admin health checks (PLX-295). The server runs every c
 - `message`: one plain sentence, ready to show.
 - `fixPath`: the web Settings page that fixes it (relative to the app's base path), set only for problems.
 
-Only the timed runs alert. When a check stays a problem for two timed runs in a row, admins get an `admin_health` inbox row and push; they get another when it recovers. The first run after a restart only records a baseline, so deploys don't repeat alerts. A `push` alert is also emailed to admins with an address when email is set up, since a push can't report that push is broken.
+Only the timed runs alert. When a check stays a problem for two timed runs in a row, admins get an `admin_health` inbox row and push; they get another when it recovers, which means six good runs in a row (about 30 minutes). A problem in between is the same outage and sends nothing. A check that breaks again within 6 hours of recovering needs six problem runs in a row to alert again (PLX-387). The first run after a restart only records a baseline, so deploys don't repeat alerts. A `push` alert is also emailed to admins with an address when email is set up, since a push can't report that push is broken.
 
 ---
 
@@ -781,7 +781,7 @@ type InboxNotificationType =
   | 'admin_health';
 ```
 
-`admin_health` rows (PLX-295) go to every admin when a health check has been a problem for two runs in a row, and again when it recovers. `data` carries `{ url, tag, check_id, recovered }`. They are written even when push is disabled globally; the push itself goes to admins with `notify_on_new_requests` on.
+`admin_health` rows (PLX-295) go to every admin when a health check has been a problem for two runs in a row, and again when it has been fine for six runs in a row (see the health section for the flapping rule, PLX-387). `data` carries `{ url, tag, check_id, recovered }`. They are written even when push is disabled globally; the push itself goes to admins with `notify_on_new_requests` on.
 
 Each row's `data` JSON carries `{ url, tag }` plus type-specific fields (`request_id`, `media_title`, etc.). `request_id` and `media_id` are always JSON integers when present; the server normalizes them on write (PLX-346), because the iOS client decodes them as `Int`.
 
