@@ -12,18 +12,30 @@ build is retried once before the run fails.
 
 ### Channels
 
-There are three release channels, and each is an image tag that moves:
+There are four release channels, and each is an image tag that moves:
 
 | Channel | Tag | Moves when | Also tagged |
 |---|---|---|---|
 | Stable | `stable` (and `latest`) | A release tag `vX.Y.Z` | `X.Y.Z`, `X.Y` |
 | Beta | `beta` | Any release tag: `vX.Y.Z-beta.N` (or `-rc.N`), and every stable `vX.Y.Z` | `X.Y.Z-beta.N` |
-| Nightly | `nightly` (and `edge`) | Every merge to `main` | `sha-<short>` |
+| Nightly | `nightly` | Once a day (08:17 UTC), if `main` has a newer commit that passed CI | `nightly-<short>` |
+| Edge | `edge` | Every merge to `main`, once CI passes | `sha-<short>` |
 
 A stable release moves `beta` as well, so the beta channel is never behind
 stable. `latest` is the same as `stable`; it stays because every install made
-before channels existed pulls it. `edge` is the same as `nightly` for the same
-reason.
+before channels existed pulls it.
+
+Edge is for testing Drovie itself: the maintainer's own server follows it, so
+every merge is running somewhere within minutes. Nightly exists so that
+self-hosters who want early changes get one image a day instead of one per
+merge (PLX-382; until then `nightly` moved on every merge, which is what
+`edge` does now). The nightly build takes the newest `main` commit whose CI
+push run succeeded and, once published, moves the `nightly` git tag to it.
+The next day's run skips when that tag is already the newest green commit,
+and the in-app update check on the nightly channel compares against the tag,
+so it never announces a merge no nightly image has yet. To put a fix out to
+nightly sooner, run **Publish image** by hand from `main` with the channel
+`nightly`.
 
 Only a tag moves `stable`, `latest` or `beta`, so a merge to `main` never
 changes what `docker compose pull` gives someone on the default setting.
@@ -32,15 +44,18 @@ changes what `docker compose pull` gives someone on the default setting.
 
 | Tag | Built from | Moves when |
 |---|---|---|
-| `sha-<short>` | `main` | Never: one per commit, for pinning a specific build |
+| `sha-<short>` | `main` (edge) | Never: one per commit, for pinning a specific edge build |
+| `nightly-<short>` | `main` (nightly) | Never: one per nightly |
 | `X.Y.Z`, `X.Y.Z-beta.N` | That release tag | Never |
 | `X.Y` | Tag `vX.Y.Z` | Each new patch release in that line (prereleases don't move it) |
 
 ### What the image knows about itself
 
 Each image carries the channel it was published for and its version, as
-`DROVIE_CHANNEL` (`stable`, `beta`, `nightly`; `dev` for a local build) and
-`APP_VERSION` (`0.4.0`, `0.4.0-beta.1`, or `edge` for nightly). Both come back
+`DROVIE_CHANNEL` (`stable`, `beta`, `nightly`, `edge`; `dev` for a local build) and
+`APP_VERSION` (`0.4.0`, `0.4.0-beta.1`, `nightly`, or `edge`). Edge builds
+made before PLX-382 say `nightly`/`edge`: they were per-merge builds published
+as nightly. Both come back
 from `GET /api/version` as `channel` and `version`, next to the commit. A
 stable image says `stable` even when it was pulled as `beta`.
 
@@ -66,7 +81,8 @@ needs a manual migration step.
 
 ## When to cut a release
 
-- Merges land on `main` and ship on the nightly channel straight away.
+- Merges land on `main` and ship on the edge channel straight away, and on
+  nightly the next morning.
 - Cut a beta (`vX.Y.Z-beta.N`) when a batch is worth trying before everyone
   gets it: a new feature, or anything touching setup or migrations. Number
   betas from 1 for the version they lead up to, and cut them from `main`, so

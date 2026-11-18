@@ -11,6 +11,7 @@ import {
   channelName,
   composeCommands,
   describeBuild,
+  isCommitChannel,
   pendingSwitch,
   pinForRunningBuild,
   updateState,
@@ -116,9 +117,10 @@ export const UpdatesSettings: React.FC<UpdatesSettingsProps> = ({ formData, onSe
     const how = appliedBy ? ' It is applied within about 10 minutes.' : ' Run the commands on this page to apply it.';
     if (pending.kind === 'channel') {
       const pinned = desired.pin ? ` This server stays on ${desired.pin} until you unpin it.` : '';
+      const warning = CHANNELS.find((c) => c.id === pending.channel)?.warning;
       return {
         title: `Switch to ${channelName(pending.channel)}?`,
-        message: `This server will follow the ${channelName(pending.channel).toLowerCase()} channel.${pinned}${desired.pin ? '' : how} Moving to an older channel can be refused: the database won’t run a version older than its newest migration.`,
+        message: `This server will follow the ${channelName(pending.channel).toLowerCase()} channel.${warning ? ` ${warning}` : ''}${pinned}${desired.pin ? '' : how} Moving to an older channel can be refused: the database won’t run a version older than its newest migration.`,
       };
     }
     if (pending.kind === 'pin') {
@@ -151,7 +153,7 @@ export const UpdatesSettings: React.FC<UpdatesSettingsProps> = ({ formData, onSe
         {state.kind === 'available' && check?.latest && (
           <div className="rounded-md border border-plex-orange/30 bg-plex-orange/5 p-4 space-y-2" data-testid="update-available">
             <p className="text-sm text-white font-medium">
-              {state.latest} {check.latest.version === 'edge' ? '' : 'is available'}
+              {state.latest} {isCommitChannel(check.latest.version) ? '' : 'is available'}
             </p>
             {check.latest.notes && (
               <>
@@ -221,6 +223,7 @@ export const UpdatesSettings: React.FC<UpdatesSettingsProps> = ({ formData, onSe
                   {current.channel === c.id && <span className="text-xs font-normal text-gray-500">running now</span>}
                 </span>
                 <span className="block text-xs text-gray-400 mt-1 ml-5">{c.detail}</span>
+                {c.warning && <span className="block text-xs text-yellow-300 mt-1 ml-5">{c.warning}</span>}
               </button>
             );
           })}

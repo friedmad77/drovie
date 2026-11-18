@@ -133,12 +133,15 @@ function findNewerMigrations(completedMigrations, knownMigrations) {
 
 /**
  * The image tag that runs a recorded version: a release is tagged with its
- * version, a nightly build (APP_VERSION "edge", PLX-365) with sha-<short>.
+ * version, an edge build (APP_VERSION "edge", PLX-365; every per-merge build,
+ * including the ones published as "nightly" before PLX-382) with sha-<short>,
+ * and a nightly (APP_VERSION "nightly", PLX-382) with nightly-<short>.
  */
 function versionTag(row) {
   if (!row) return '<that version>';
   if (/^\d+\.\d+/.test(row.app_version)) return row.app_version;
   if (row.app_version === 'edge' && row.git_sha) return `sha-${String(row.git_sha).slice(0, 7)}`;
+  if (row.app_version === 'nightly' && row.git_sha) return `nightly-${String(row.git_sha).slice(0, 7)}`;
   return '<that version>';
 }
 

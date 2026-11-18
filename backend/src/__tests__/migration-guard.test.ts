@@ -103,8 +103,8 @@ describe('pre-migration backup', () => {
   });
 });
 
-describe('downgrade message: nightly builds', () => {
-  test('suggests the exact sha tag for a nightly (APP_VERSION "edge") build', () => {
+describe('downgrade message: builds of main', () => {
+  test('suggests the exact sha tag for an edge (APP_VERSION "edge") build', () => {
     const message = guard.buildDowngradeMessage({
       newer: ['226_a'],
       knownNewest: '225_app_version_history',
@@ -115,5 +115,20 @@ describe('downgrade message: nightly builds', () => {
     });
     expect(message).toContain('edge (724c058) or newer');
     expect(message).toContain('DROVIE_VERSION=sha-724c058');
+  });
+});
+
+describe('downgrade message: daily nightly builds (PLX-382)', () => {
+  test('suggests the nightly-<short> tag for a nightly (APP_VERSION "nightly") build', () => {
+    const message = guard.buildDowngradeMessage({
+      newer: ['226_a'],
+      knownNewest: '225_app_version_history',
+      history: [{ app_version: 'nightly', git_sha: '9f1e2d3cccc', newest_migration: '226_a', backup_file: null }],
+      currentVersion: '0.8.0',
+      backupDir: '/backups',
+      fileExists: () => true,
+    });
+    expect(message).toContain('nightly (9f1e2d3) or newer');
+    expect(message).toContain('DROVIE_VERSION=nightly-9f1e2d3');
   });
 });

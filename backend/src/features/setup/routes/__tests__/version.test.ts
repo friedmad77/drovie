@@ -28,7 +28,8 @@ describe('GET /api/version', () => {
   it.each([
     ['nightly', 'nightly'],
     [' Beta ', 'beta'],
-    ['edge', 'dev'],
+    ['edge', 'edge'],
+    ['weekly', 'dev'],
     ['', 'dev'],
   ])('reports DROVIE_CHANNEL %p as %p', async (raw, channel) => {
     process.env.DROVIE_CHANNEL = raw;

@@ -46,7 +46,7 @@ export function serverVersion() {
   const check = cachedCheck();
   return {
     name: 'Drovie',
-    // Set at image build: "0.2.0" for a release, "edge" for main, "dev" otherwise.
+    // Set at image build: "0.2.0" for a release, "edge" or "nightly" for main (PLX-382), "dev" otherwise.
     version: process.env.APP_VERSION?.trim() || 'dev',
     channel: releaseChannel(),
     commit: process.env.GIT_SHA?.trim() || null,

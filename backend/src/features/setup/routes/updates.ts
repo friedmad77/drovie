@@ -9,7 +9,7 @@ import * as updates from '../services/updateService';
  *
  *   GET  /api/updates          running build, the saved channel/pin, who applies it, the last check
  *   POST /api/updates/check    check GitHub now (at most once a minute)
- *   PUT  /api/updates/desired  { channel: 'stable'|'beta'|'nightly'|null, pin: string|null }
+ *   PUT  /api/updates/desired  { channel: 'stable'|'beta'|'nightly'|'edge'|null, pin: string|null }
  *   GET  /api/updates/desired  just the target, for whatever applies it
  *
  * Saving a channel or pin changes nothing in this process. Production's deploy
@@ -69,7 +69,7 @@ router.put('/desired', async (req: AuthenticatedRequest, res: Response) => {
   const body = (req.body ?? {}) as { channel?: unknown; pin?: unknown };
   const channel = body.channel === null || body.channel === undefined || body.channel === '' ? null : body.channel;
   if (channel !== null && !updates.isValidChannel(channel)) {
-    return res.status(400).json({ error: 'Channel must be stable, beta or nightly.' });
+    return res.status(400).json({ error: 'Channel must be stable, beta, nightly or edge.' });
   }
   let pin: string | null = null;
   if (typeof body.pin === 'string' && body.pin.trim()) {

@@ -166,7 +166,7 @@ and you can change it later in **Settings › Notifications › Push**.
 | | |
 |---|---|
 | Image | `ghcr.io/friedmad77/drovie`, for linux/amd64 and linux/arm64 |
-| Tags | Channels `stable` (= `latest`, releases), `beta` (betas and releases), `nightly` (= `edge`, main branch, may be unstable); pinned `X.Y.Z`, `X.Y`, `sha-<short>`. See [Choosing a version](upgrading.md#choosing-a-version). |
+| Tags | Channels `stable` (= `latest`, releases), `beta` (betas and releases), `nightly` (main branch, once a day, may be unstable), `edge` (main branch on every change, for testing); pinned `X.Y.Z`, `X.Y`, `nightly-<short>`, `sha-<short>`. See [Choosing a version](upgrading.md#choosing-a-version). |
 | Port | `3001` (change the host side with `DROVIE_PORT`) |
 | Data | Postgres in the `db-data` volume. The app container keeps no state. |
 | Health check | `GET /health` |
@@ -188,7 +188,7 @@ in Settings instead.
 |---|---|---|
 | `POSTGRES_PASSWORD` | no | Password for the bundled database. When unset, one is generated on the first start and kept in the `secrets` volume. Installs made before that keep theirs here; don't change or remove it once set, because Postgres only reads it when the database is created. |
 | `JWT_SECRET` | no | Signs login sessions. When unset, Drovie generates one on first boot and keeps it in the database. If you set it, use at least 32 random characters; changing it signs everyone out. |
-| `DROVIE_VERSION` | no | Image tag: a channel (`stable`, `beta`, `nightly`) or a pinned version. Default `latest` (same as `stable`). |
+| `DROVIE_VERSION` | no | Image tag: a channel (`stable`, `beta`, `nightly`, `edge`) or a pinned version. Default `latest` (same as `stable`). |
 | `DROVIE_PORT` | no | Host port. Default `3001`. |
 | `TZ` | no | Time zone for logs and scheduled jobs. Default `UTC`. |
 | `BASE_PATH` | no | Serve the web app under a sub-path such as `/drovie`. Default `/`. See [Running under a sub-path](#running-under-a-sub-path). |

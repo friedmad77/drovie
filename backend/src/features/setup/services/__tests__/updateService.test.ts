@@ -62,6 +62,10 @@ describe('validatePin', () => {
     expect(validatePin('sha-95c4a4d')).toEqual({ ok: true, pin: 'sha-95c4a4d' });
   });
 
+  it.each(['nightly-1a2b3c4', 'sha-1a2b3c4'])('accepts the build pin %p', (pin) => {
+    expect(validatePin(pin)).toEqual({ ok: true, pin });
+  });
+
   it.each(['beta', 'latest', 'edge', 'Nightly'])('refuses the moving tag %p', (tag) => {
     expect(validatePin(tag).ok).toBe(false);
   });
@@ -127,7 +131,7 @@ describe('checkForUpdates', () => {
     expect(r.updateAvailable).toBe(false);
   });
 
-  it('nightly compares the build commit with main', async () => {
+  it('edge compares the build commit with main', async () => {
     mockGitHub({
       '/repos/friedmad77/drovie/releases': { body: releases },
       '/repos/friedmad77/drovie/compare/abc1234...main': {
@@ -143,7 +147,7 @@ describe('checkForUpdates', () => {
         },
       },
     });
-    const r = await checkForUpdates('nightly', { version: 'edge', commit: 'abc1234' }, {});
+    const r = await checkForUpdates('edge', { version: 'edge', commit: 'abc1234' }, {});
     expect(r.updateAvailable).toBe(true);
     expect(r.behindBy).toBe(2);
     expect(r.latest).toMatchObject({ version: 'edge', commit: 'ccc3333' });
@@ -153,16 +157,41 @@ describe('checkForUpdates', () => {
     expect(r.releases.find((x) => x.version === '0.8.0')?.older).toBe(true);
   });
 
-  it('nightly: identical means up to date', async () => {
+  it('edge: identical means up to date', async () => {
     mockGitHub({
       '/repos/friedmad77/drovie/releases': { body: [] },
       '/repos/friedmad77/drovie/compare/abc1234...main': {
         body: { status: 'identical', ahead_by: 0, html_url: '', base_commit: commit('abc1234ffff', 'x', '2026-11-09T00:00:00Z'), commits: [] },
       },
     });
-    const r = await checkForUpdates('nightly', { version: 'edge', commit: 'abc1234' }, {});
+    const r = await checkForUpdates('edge', { version: 'edge', commit: 'abc1234' }, {});
     expect(r.updateAvailable).toBe(false);
     expect(r.behindBy).toBe(0);
+  });
+
+  it('nightly compares with the nightly tag, not main, so unpublished merges are not "available" (PLX-382)', async () => {
+    const f = mockGitHub({
+      '/repos/friedmad77/drovie/releases': { body: [] },
+      '/repos/friedmad77/drovie/compare/abc1234...nightly': {
+        body: {
+          status: 'ahead',
+          ahead_by: 1,
+          html_url: 'https://github.com/friedmad77/drovie/compare/abc1234...nightly',
+          base_commit: commit('abc1234ffff', 'feat: old', '2026-11-09T00:00:00Z'),
+          commits: [commit('ddd4444ffff', 'feat: in last night (#42)', '2026-11-12T00:00:00Z')],
+        },
+      },
+    });
+    const r = await checkForUpdates('nightly', { version: 'nightly', commit: 'abc1234' }, {});
+    expect(r.updateAvailable).toBe(true);
+    expect(r.behindBy).toBe(1);
+    expect(r.latest).toMatchObject({ version: 'nightly', commit: 'ddd4444' });
+    expect(f.mock.calls.map((c) => String(c[0]))).not.toContainEqual(expect.stringContaining('...main'));
+  });
+
+  it('nightly before the first nightly tag exists reads as a clear error', async () => {
+    mockGitHub({ '/repos/friedmad77/drovie/releases': { body: [] } });
+    await expect(checkForUpdates('nightly', { version: 'edge', commit: 'abc1234' }, {})).rejects.toThrow(/first one will fix this/);
   });
 
   it('a private repository reads as a clear error, not a crash', async () => {

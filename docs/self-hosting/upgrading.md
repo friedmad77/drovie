@@ -38,13 +38,18 @@ it, or to a version to stay put:
 |---|---|---|
 | `stable` or `latest` (default) | Releases | On each new release |
 | `beta` | Betas of the next release, and every release | On each beta or release |
-| `nightly` or `edge` | The main branch, built on every change. Expect rough edges | On every change |
+| `nightly` | The main branch, built once a day if anything changed. Expect rough edges | At most once a day |
+| `edge` | The main branch, built on every change. Meant for testing Drovie itself: several updates a day, and now and then a broken one | On every change |
 | `0.3` | One release line | On each patch release in that line |
 | `0.3.1`, `0.4.0-beta.2` | One exact version | Never |
-| `sha-3d71842` | One exact nightly build | Never |
+| `nightly-3d71842` | One exact nightly build | Never |
+| `sha-3d71842` | One exact edge build | Never |
+
+Stay on `stable` unless you want to try changes early. Before PLX-382
+(November 2026) `nightly` was built on every change; that is `edge` now.
 
 To switch channel, change `DROVIE_VERSION` and run the upgrade steps above.
-Moving to a channel that runs ahead (stable → beta → nightly) is always safe.
+Moving to a channel that runs ahead (stable → beta → nightly → edge) is always safe.
 Moving back usually means the database is newer than that image knows: the
 app then refuses to start and says so, without changing anything. Treat it as
 a rollback (below), or stay put until the channel catches up.
@@ -78,7 +83,7 @@ compose file, so read its release notes before you pull it. See
 
 Migrations only move forward, so an older version can't run on a database a
 newer one has migrated. If you start one anyway (say you pin an older
-`DROVIE_VERSION`, or move from `nightly` back to `stable`), it refuses to start
+`DROVIE_VERSION`, or move from `nightly` or `edge` back to `stable`), it refuses to start
 and the log says which version the database needs and which automatic backup
 was taken just before that upgrade:
 

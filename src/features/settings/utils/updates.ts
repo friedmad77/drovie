@@ -1,29 +1,41 @@
 import type { ReleaseChannelName, ServerVersionInfo, UpdatesOverview } from '../../../shared/utils/apiTypes';
 
-/** Settings › System › Updates (PLX-367, PLX-371): the pure parts, kept testable. */
+/** Settings › System › Updates (PLX-367, PLX-371, PLX-382): the pure parts, kept testable. */
 
-export const CHANNELS: { id: ReleaseChannelName; name: string; detail: string }[] = [
+export const CHANNELS: { id: ReleaseChannelName; name: string; detail: string; warning?: string }[] = [
   { id: 'stable', name: 'Stable', detail: 'Releases only. Recommended for most servers.' },
   { id: 'beta', name: 'Beta', detail: 'Prereleases as well as releases, so new features arrive a little early.' },
-  { id: 'nightly', name: 'Nightly', detail: 'Every change merged to Drovie, usually within the hour. Can break.' },
+  { id: 'nightly', name: 'Nightly', detail: 'At most one build a day with everything merged to Drovie so far. Can break.' },
+  {
+    id: 'edge',
+    name: 'Edge',
+    detail: 'Every change, minutes after it is merged.',
+    warning: 'For testing Drovie itself. Expect several updates a day and the occasional broken build.',
+  },
 ];
+
+/** Channels whose builds are commits of Drovie's main branch rather than releases. */
+export const isCommitChannel = (id: string | null | undefined): id is 'nightly' | 'edge' => id === 'nightly' || id === 'edge';
 
 export const channelName = (id: string | null | undefined) =>
   CHANNELS.find((c) => c.id === id)?.name ?? (id === 'dev' ? 'Development build' : 'Unknown');
 
-/** "0.8.0", or "edge (1a2b3c4)" for a nightly build. */
+/** "0.8.0", or "nightly (1a2b3c4)" / "edge (1a2b3c4)" for a build of main. */
 export function describeBuild(v: ServerVersionInfo): string {
-  if (v.version === 'edge') return v.commit ? `edge (${v.commit.slice(0, 7)})` : 'edge';
+  if (isCommitChannel(v.version)) return v.commit ? `${v.version} (${v.commit.slice(0, 7)})` : v.version;
   return v.version;
 }
 
 /**
  * The image tag that pins what is running now: the version for a release,
- * `sha-<short>` for a nightly. Null for a dev build, which has no published image.
+ * `nightly-<short>` for a nightly, `sha-<short>` for an edge build (PLX-382).
+ * Null for a dev build, which has no published image.
  */
 export function pinForRunningBuild(v: ServerVersionInfo): string | null {
   if (/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(v.version)) return v.version;
-  if (v.version === 'edge' && v.commit && /^[0-9a-f]{7,40}$/.test(v.commit)) return `sha-${v.commit.slice(0, 7)}`;
+  if (!v.commit || !/^[0-9a-f]{7,40}$/.test(v.commit)) return null;
+  if (v.version === 'edge') return `sha-${v.commit.slice(0, 7)}`;
+  if (v.version === 'nightly') return `nightly-${v.commit.slice(0, 7)}`;
   return null;
 }
 
@@ -42,8 +54,8 @@ export function updateState(o: UpdatesOverview): UpdateState {
   if (!c || !c.checkedAt) return { kind: 'unchecked' };
   if (c.error && !c.latest) return { kind: 'error', message: c.error };
   if (c.updateAvailable && c.latest) {
-    const latest = c.latest.version === 'edge'
-      ? `${c.behindBy ?? 'New'} ${c.behindBy === 1 ? 'change' : 'changes'} on nightly`
+    const latest = isCommitChannel(c.latest.version)
+      ? `${c.behindBy ?? 'New'} ${c.behindBy === 1 ? 'change' : 'changes'} on ${c.latest.version}`
       : `Drovie ${c.latest.version}`;
     return { kind: 'available', latest };
   }
