@@ -232,11 +232,17 @@ export async function checkJackett(): Promise<Outcome> {
   return ok(`Connected, ${count} indexer${count === 1 ? '' : 's'}.`);
 }
 
-async function checkDownloader(): Promise<Outcome> {
+export async function checkDownloader(): Promise<Outcome> {
   if (!(await putioInUse())) return off('Not used. Nothing downloads with put.io.');
   if ((await settingsService.getSetting('processor_status_enabled'))?.value === 'false') {
     return off('Turned off in settings.');
   }
+  // Ask the downloader now rather than trust the poller's last reading
+  // (PLX-377). That reading is up to 30s old while idle, so after a brief
+  // host hiccup "Check now" kept showing "isn't answering" while Settings ›
+  // Test connection said connected. One request with a 2s timeout, and it
+  // never throws.
+  await processorStatusService.refreshNow();
   const snapshot = processorStatusService.getSnapshot();
   if (snapshot.reachable) return ok(`Running${snapshot.status?.state ? ` (${snapshot.status.state})` : ''}.`);
   // The downloader is optional. Without an address anyone chose and without
