@@ -48,8 +48,9 @@ describe('UpdatesSettings', () => {
     expect(await screen.findByText('edge (95c4a4d)')).toBeInTheDocument();
     expect(screen.getByText('Update available')).toBeInTheDocument();
     expect(screen.getByTestId('update-available')).toHaveTextContent('2 changes on edge');
-    // Prod: the deploy job applies it, so no compose commands.
+    // Prod: the deploy job applies it, so no compose commands and no how-to.
     expect(screen.queryByTestId('compose-commands')).toBeNull();
+    expect(screen.queryByTestId('how-to-update')).toBeNull();
   });
 
   it('switches channel only after confirming', async () => {
@@ -99,6 +100,40 @@ describe('UpdatesSettings', () => {
     getUpdates.mockResolvedValue(base({ appliedBy: null, desired: { channel: 'stable', pin: null, effectiveChannel: 'stable', target: 'stable' } }));
     render(<UpdatesSettings formData={{}} onSettingChange={vi.fn()} />);
     expect(await screen.findByTestId('compose-commands')).toHaveTextContent('DROVIE_VERSION=stable');
+  });
+
+  it('tells a self-hoster how to install an available update (PLX-388)', async () => {
+    getUpdates.mockResolvedValue(base({ appliedBy: null }));
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    render(<UpdatesSettings formData={{}} onSettingChange={vi.fn()} />);
+    const how = await screen.findByTestId('how-to-update');
+    expect(screen.getByTestId('update-available')).toContainElement(how);
+    expect(how).toHaveTextContent('docker compose pull && docker compose up -d');
+    expect(how).toHaveTextContent(/backs up the database/);
+    expect(within(how).getByRole('link', { name: /Full upgrade guide/ })).toHaveAttribute('href', expect.stringContaining('docs/self-hosting/upgrading.md'));
+
+    await userEvent.click(within(how).getByRole('button', { name: 'Copy update command' }));
+    expect(writeText).toHaveBeenCalledWith('docker compose pull && docker compose up -d');
+    expect(await within(how).findByText('Copied')).toBeInTheDocument();
+
+    expect(screen.queryByTestId('other-setups')).toBeNull();
+    await userEvent.click(within(how).getByRole('button', { name: /Unraid, Portainer/ }));
+    expect(screen.getByTestId('other-setups')).toHaveTextContent(/Portainer/);
+  });
+
+  it('points at the DROVIE_VERSION step when the saved channel is not the running one', async () => {
+    getUpdates.mockResolvedValue(base({ appliedBy: null, desired: { channel: 'beta', pin: null, effectiveChannel: 'beta', target: 'beta' } }));
+    render(<UpdatesSettings formData={{}} onSettingChange={vi.fn()} />);
+    expect(await screen.findByTestId('how-to-update')).toHaveTextContent(/Set DROVIE_VERSION in \.env as shown under Applying changes/);
+  });
+
+  it('shows no how-to when nothing newer is out', async () => {
+    const b = base({ appliedBy: null });
+    getUpdates.mockResolvedValue({ ...b, check: { ...b.check!, updateAvailable: false } });
+    render(<UpdatesSettings formData={{}} onSettingChange={vi.fn()} />);
+    expect(await screen.findByText('Up to date')).toBeInTheDocument();
+    expect(screen.queryByTestId('how-to-update')).toBeNull();
   });
 
   it('the check switch goes through the save bar', async () => {

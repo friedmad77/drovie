@@ -76,6 +76,9 @@ export function pendingSwitch(o: UpdatesOverview): string | null {
   return desired.effectiveChannel && desired.effectiveChannel !== current.channel ? desired.effectiveChannel : null;
 }
 
+/** Pull the image `DROVIE_VERSION` names and restart on it. */
+export const PULL_COMMAND = 'docker compose pull && docker compose up -d';
+
 /** What a self-hoster runs to apply `target` (docker-compose.yml reads DROVIE_VERSION). */
 export function composeCommands(target: string): string {
   return [
@@ -83,6 +86,6 @@ export function composeCommands(target: string): string {
     `DROVIE_VERSION=${target}`,
     '',
     '# then pull and restart:',
-    'docker compose pull && docker compose up -d',
+    PULL_COMMAND,
   ].join('\n');
 }

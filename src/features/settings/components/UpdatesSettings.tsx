@@ -14,6 +14,7 @@ import {
   isCommitChannel,
   pendingSwitch,
   pinForRunningBuild,
+  PULL_COMMAND,
   updateState,
 } from '../utils/updates';
 
@@ -168,6 +169,7 @@ export const UpdatesSettings: React.FC<UpdatesSettingsProps> = ({ formData, onSe
             <a href={check.latest.url} target="_blank" rel="noopener noreferrer" className="block text-xs text-gray-400 hover:text-white">
               View on GitHub →
             </a>
+            {!appliedBy && <HowToUpdate switching={switching !== null} />}
           </div>
         )}
         {state.kind === 'error' && <p className="text-sm text-yellow-300">{state.message}</p>}
@@ -309,6 +311,71 @@ export const UpdatesSettings: React.FC<UpdatesSettingsProps> = ({ formData, onSe
     </div>
   );
 };
+
+/** The upgrade guide, which also covers the pre-migration backup and rolling back. */
+const UPGRADE_GUIDE_URL = 'https://github.com/friedmad77/drovie/blob/main/docs/self-hosting/upgrading.md';
+
+/**
+ * PLX-388: how a self-hoster installs the update the box above announces.
+ * Shown only when nothing on the server applies updates by itself; on a server
+ * with a deploy job or the updater, it happens without them. When the saved
+ * channel or pin differs from what is running, a pull alone would fetch the
+ * old tag again, so it points at the DROVIE_VERSION step below instead.
+ */
+const HowToUpdate: React.FC<{ switching: boolean }> = ({ switching }) => {
+  const [copied, setCopied] = useState(false);
+  const [showOthers, setShowOthers] = useState(false);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(PULL_COMMAND);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // No clipboard (plain http, or permission refused): the command is on screen to select.
+    }
+  };
+
+  return (
+    <div className="border-t border-plex-orange/20 pt-3 mt-1 space-y-2" data-testid="how-to-update">
+      <p className="text-sm font-medium text-white">How to update</p>
+      {switching ? (
+        <p className="text-xs text-gray-300">
+          Set <code>DROVIE_VERSION</code> in <code>.env</code> as shown under Applying changes below, then pull and restart.
+        </p>
+      ) : (
+        <p className="text-xs text-gray-300">In the folder with <code>docker-compose.yml</code>, run:</p>
+      )}
+      <div className="flex items-stretch gap-2">
+        <code className="flex-1 min-w-0 bg-black/40 rounded-md px-3 py-2 text-xs text-gray-200 overflow-x-auto whitespace-nowrap">{PULL_COMMAND}</code>
+        <Button variant="secondary" size="sm" onClick={copy} aria-label="Copy update command">
+          {copied ? 'Copied' : 'Copy'}
+        </Button>
+      </div>
+      <p className="text-xs text-gray-400">
+        Drovie backs up the database before it runs any new migrations, and refuses to start rather than half-upgrade.
+        If <code>.env</code> pins <code>DROVIE_VERSION</code> to an exact version, change it first or the pull fetches the same one.
+      </p>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <a href={UPGRADE_GUIDE_URL} target="_blank" rel="noopener noreferrer" className="text-xs text-plex-orange hover:underline">
+          Full upgrade guide →
+        </a>
+        <button type="button" className="text-xs text-gray-400 hover:text-white" aria-expanded={showOthers} onClick={() => setShowOthers((v) => !v)}>
+          {showOthers ? 'Hide other setups' : 'Unraid, Portainer or automatic updates'}
+        </button>
+      </div>
+      {showOthers && (
+        <ul className="text-xs text-gray-300 space-y-1 list-disc pl-4" data-testid="other-setups">
+          <li><span className="text-white">Unraid or Synology:</span> use the update (or re-pull) action on the Drovie container in the Docker or Container Manager page.</li>
+          <li><span className="text-white">Portainer:</span> open the Drovie stack, choose Update the stack and turn on Re-pull image.</li>
+          <li><span className="text-white">Automatically:</span> run Watchtower beside Drovie, or schedule the command above. Both follow <code>DROVIE_VERSION</code>, and the backup still runs.</li>
+        </ul>
+      )}
+    </div>
+  );
+};
+
+HowToUpdate.displayName = 'HowToUpdate';
 
 const StatusPill: React.FC<{ state: ReturnType<typeof updateState>['kind'] }> = ({ state }) => {
   const map: Record<string, [string, string]> = {
