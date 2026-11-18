@@ -5,6 +5,7 @@ import { pool } from '../../../shared/database/db';
 import { refreshTokenService } from './refreshTokenService';
 import auditLogService from '../../admin/services/auditLogService';
 import { createServiceLogger } from '../../../utils/logger';
+import { tokenVersionOf } from '../../../shared/auth/accessTokenVersion';
 
 const logger = createServiceLogger('AuthService');
 
@@ -27,6 +28,7 @@ interface DatabaseUser {
   thumb?: string;
   plex_token: string;
   is_admin: boolean;
+  token_version?: number;
   last_login: Date;
   created_at: Date;
   updated_at: Date;
@@ -37,6 +39,8 @@ interface JwtPayload {
   username: string;
   userTitle: string;
   isAdmin: boolean;
+  /** token_version at issue (PLX-399). */
+  tv?: number;
 }
 
 interface AuthResponse {
@@ -112,7 +116,8 @@ export class AuthService {
       userId: user.id,
       username: user.username,
       userTitle: user.title || user.username,
-      isAdmin: user.is_admin
+      isAdmin: user.is_admin,
+      tv: tokenVersionOf(user)
     };
 
     return jwt.sign(
