@@ -45,8 +45,32 @@ export interface HealthReport {
 
 export const HEALTH_CHECK_INTERVAL_MS = 5 * 60 * 1000;
 const FIRST_RUN_DELAY_MS = 30 * 1000;
-/** A stalled SMB share blocks a stat in the kernel; give up waiting rather than hang the report. */
-const FILESYSTEM_TIMEOUT_MS = 5000;
+/** Problem runs in a row before admins are told (about 5 minutes). */
+const PROBLEM_RUNS_TO_ALERT = 2;
+/**
+ * Good runs in a row before admins are told it's fixed (about 30 minutes).
+ * Saying "working again" on the first good run is what made a share that
+ * dropped for ten minutes an hour send two notifications an hour (PLX-387).
+ * Until then the check stays one open alert, however often it flips.
+ */
+const OK_RUNS_TO_RECOVER = 6;
+/**
+ * A check that breaks again this soon after its "working again" is flapping,
+ * so it has to stay broken for OK_RUNS_TO_RECOVER-many runs (about 30
+ * minutes) before it alerts again. A real outage still gets through; a share
+ * that keeps blinking stops paging anyone after the first pair.
+ */
+const FLAP_WINDOW_MS = 6 * 60 * 60 * 1000;
+const FLAPPING_PROBLEM_RUNS_TO_ALERT = 6;
+/**
+ * A stalled SMB share blocks a read in the kernel; give up waiting rather than
+ * hang the report. 5s was too short (PLX-387): listing a large library folder
+ * over SMB after the NAS has idled can take longer than that, and every such
+ * read reported the share as down.
+ */
+const FILESYSTEM_TIMEOUT_MS = 20000;
+/** A folder that errored (rather than hung) is read once more after this long before it counts. */
+const FILESYSTEM_RETRY_DELAY_MS = 2000;
 /** Below either of these the disk check reports a problem. */
 const LOW_DISK_FRACTION = 0.05;
 const LOW_DISK_BYTES = 100 * 1024 ** 3;
@@ -259,20 +283,60 @@ async function mediaPaths(): Promise<string[]> {
   return rows.map(row => row?.value?.trim()).filter((p): p is string => !!p);
 }
 
-async function checkMediaShare(): Promise<Outcome> {
+/**
+ * Folder reads still running, by path. A read that timed out is not cancelled:
+ * it sits in the kernel holding one of libuv's four file-system threads until
+ * the share answers. Starting a fresh read every five minutes against a share
+ * that stays stuck would take all four, and then every fs call in the process
+ * (static files, logs, the NAS scan) queues behind them. So a path whose last
+ * read hasn't come back gets that same read awaited again, never a second one.
+ */
+const pendingReads = new Map<string, Promise<string[]>>();
+
+function readFolder(path: string): Promise<string[]> {
+  let read = pendingReads.get(path);
+  if (!read) {
+    read = fs.readdir(path);
+    pendingReads.set(path, read);
+    const forget = () => { if (pendingReads.get(path) === read) pendingReads.delete(path); };
+    read.then(forget, forget);
+  }
+  return withTimeout(read, FILESYSTEM_TIMEOUT_MS);
+}
+
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+async function checkMediaFolder(path: string, retryDelayMs: number): Promise<Outcome | null> {
+  let entries: string[];
+  try {
+    entries = await readFolder(path);
+  } catch (error) {
+    if (error instanceof Error && error.message === 'timeout') {
+      return problem(`${path} isn't answering. The media share may not be mounted.`);
+    }
+    // An SMB mount can fail one call while it reconnects. Ask once more
+    // before calling the share down.
+    await sleep(retryDelayMs);
+    try {
+      entries = await readFolder(path);
+    } catch (retryError) {
+      const reason = retryError instanceof Error && retryError.message === 'timeout' ? 'isn\'t answering' : 'can\'t be read';
+      return problem(`${path} ${reason}. The media share may not be mounted.`);
+    }
+  }
+  // An unmounted share can leave an empty stand-in folder behind (the
+  // deploy swaps one in), so an empty library counts as missing.
+  if (entries.length === 0) return problem(`${path} is empty. The media share may not be mounted.`);
+  return null;
+}
+
+export async function checkMediaShare({ retryDelayMs = FILESYSTEM_RETRY_DELAY_MS } = {}): Promise<Outcome> {
   if (!(await nasStorageService.isEnabled())) return off('Storage monitoring is off.');
   const paths = await mediaPaths();
   if (paths.length === 0) return off('No library folders set.');
   for (const path of paths) {
-    try {
-      // An unmounted share can leave an empty stand-in folder behind (the
-      // deploy swaps one in), so an empty library counts as missing.
-      const entries = await withTimeout(fs.readdir(path), FILESYSTEM_TIMEOUT_MS);
-      if (entries.length === 0) return problem(`${path} is empty. The media share may not be mounted.`);
-    } catch (error) {
-      const reason = error instanceof Error && error.message === 'timeout' ? 'isn\'t answering' : 'can\'t be read';
-      return problem(`${path} ${reason}. The media share may not be mounted.`);
-    }
+    const failure = await checkMediaFolder(path, retryDelayMs);
+    if (failure) return failure;
   }
   return ok('Library folders are readable.');
 }
@@ -357,7 +421,7 @@ const CHECKS: Array<[HealthCheckId, CheckFn]> = [
   ['putio', checkPutio],
   ['jackett', checkJackett],
   ['downloader', checkDownloader],
-  ['mediaShare', checkMediaShare],
+  ['mediaShare', () => checkMediaShare()],
   ['disk', checkDisk],
   ['push', checkPush],
 ];
@@ -385,6 +449,10 @@ export class HealthCheckService {
   private running: Promise<HealthReport> | null = null;
   /** How many runs in a row each check has been a problem. */
   private problemStreak = new Map<HealthCheckId, number>();
+  /** How many runs in a row each alerted check has been fine. */
+  private okStreak = new Map<HealthCheckId, number>();
+  /** When each check last sent "working again", for spotting a flapping one. */
+  private lastRecoveredAt = new Map<HealthCheckId, number>();
   /** Checks admins have been told are broken and not yet told are fixed. */
   private alerted = new Set<HealthCheckId>();
   private baselined = false;
@@ -396,6 +464,7 @@ export class HealthCheckService {
   constructor(
     private readonly checks: Array<[HealthCheckId, CheckFn]> = CHECKS,
     private readonly alert: HealthAlert = sendAlert,
+    private readonly now: () => number = Date.now,
   ) {}
 
   /**
@@ -484,8 +553,17 @@ export class HealthCheckService {
   }
 
   /**
-   * Alert on break and on fix. A problem must show in two runs in a row
-   * (about 5 minutes) before anyone is told, so a blip never pages an admin.
+   * Alert on break and on fix, with hysteresis both ways (PLX-387):
+   *
+   * - A problem must show in PROBLEM_RUNS_TO_ALERT runs in a row (about 5
+   *   minutes) before anyone is told, so a blip never pages an admin. A check
+   *   that already flapped in the last FLAP_WINDOW_MS needs
+   *   FLAPPING_PROBLEM_RUNS_TO_ALERT (about 30 minutes).
+   * - Once told, the check stays alerted until it has been fine for
+   *   OK_RUNS_TO_RECOVER runs in a row (about 30 minutes). A problem in
+   *   between resets that count and sends nothing: it is the same outage.
+   * - "Working again" goes out only for a check that alerted.
+   *
    * The first run after boot only records a baseline: a restart (every
    * deploy) must not re-send alerts for problems already on Home.
    */
@@ -496,22 +574,34 @@ export class HealthCheckService {
       if (result.state === 'problem') {
         const streak = (this.problemStreak.get(result.id) ?? 0) + 1;
         this.problemStreak.set(result.id, streak);
+        this.okStreak.delete(result.id);
+        if (this.alerted.has(result.id)) continue;
         if (first) {
           this.alerted.add(result.id);
           continue;
         }
-        if (streak === 1) {
-          logger.warn(`${result.label}: ${result.message}`);
-        } else if (!this.alerted.has(result.id)) {
-          this.alerted.add(result.id);
-          await this.alert({ checkId: result.id, label: result.label, message: result.message, recovered: false });
+        const recoveredAt = this.lastRecoveredAt.get(result.id);
+        const flapping = recoveredAt !== undefined && this.now() - recoveredAt < FLAP_WINDOW_MS;
+        const needed = flapping ? FLAPPING_PROBLEM_RUNS_TO_ALERT : PROBLEM_RUNS_TO_ALERT;
+        if (streak < needed) {
+          if (streak === 1) logger.warn(`${result.label}: ${result.message}`);
+          continue;
         }
+        this.alerted.add(result.id);
+        await this.alert({ checkId: result.id, label: result.label, message: result.message, recovered: false });
       } else {
         this.problemStreak.delete(result.id);
-        if (this.alerted.delete(result.id)) {
-          logger.info(`${result.label} is working again.`);
-          if (!first) await this.alert({ checkId: result.id, label: result.label, message: result.message, recovered: true });
+        if (!this.alerted.has(result.id)) continue;
+        const okRuns = (this.okStreak.get(result.id) ?? 0) + 1;
+        if (okRuns < OK_RUNS_TO_RECOVER) {
+          this.okStreak.set(result.id, okRuns);
+          continue;
         }
+        this.okStreak.delete(result.id);
+        this.alerted.delete(result.id);
+        this.lastRecoveredAt.set(result.id, this.now());
+        logger.info(`${result.label} is working again.`);
+        if (!first) await this.alert({ checkId: result.id, label: result.label, message: result.message, recovered: true });
       }
     }
   }

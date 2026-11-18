@@ -130,7 +130,8 @@ describe('push health check', () => {
     });
 
     healthy = true;
-    await service.runNow();
+    // "Working again" waits for six good runs in a row (PLX-387).
+    for (let i = 0; i < 6; i += 1) await service.runNow();
     expect(email.sendAdminHealthEmail).toHaveBeenLastCalledWith(expect.objectContaining({ subject: 'Push notifications are working again' }));
   });
 
