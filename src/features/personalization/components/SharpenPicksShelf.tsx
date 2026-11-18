@@ -100,18 +100,18 @@ const RateCard: React.FC<RateCardProps> = ({ item, skipped, onMark, onSkip, onUn
 
   const thumbs = [
     {
-      kind: 'dislike' as const,
-      selected: mark === 'disliked',
-      Icon: mark === 'disliked' ? ThumbDownFilled : ThumbDown,
-      label: `Didn't like ${item.title}`,
-      toggle: toggleDislike,
-    },
-    {
       kind: 'like' as const,
       selected: mark === 'liked',
       Icon: mark === 'liked' ? ThumbUpFilled : ThumbUp,
       label: `Liked ${item.title}`,
       toggle: toggleLike,
+    },
+    {
+      kind: 'dislike' as const,
+      selected: mark === 'disliked',
+      Icon: mark === 'disliked' ? ThumbDownFilled : ThumbDown,
+      label: `Didn't like ${item.title}`,
+      toggle: toggleDislike,
     },
   ];
 
