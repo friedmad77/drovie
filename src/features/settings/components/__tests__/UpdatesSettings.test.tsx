@@ -187,7 +187,7 @@ describe('UpdatesSettings', () => {
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
     expect(trigger).toHaveTextContent(/Edge/);
     expect(screen.queryByRole('radio')).toBeNull();
-    // The followed channel's notes sit under the row, outside the button.
+    // The followed channel's notes sit at the end of the row, as in the open list, outside the button.
     const notes = screen.getByRole('link', { name: /Changes for Edge/ });
     expect(trigger).not.toContainElement(notes);
     expect(notes).toHaveAttribute('href', 'https://github.com/friedmad77/drovie/commits/abcdef1');

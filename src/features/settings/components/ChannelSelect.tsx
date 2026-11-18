@@ -78,38 +78,46 @@ export const ChannelSelect: React.FC<ChannelSelectProps> = ({ selected, running,
 
   return (
     <div ref={rootRef} className="space-y-2">
-      <button
-        ref={triggerRef}
-        type="button"
-        aria-expanded={open}
-        aria-controls={panelId}
-        aria-label={`Release channel: ${current?.name ?? 'none chosen'}`}
-        disabled={disabled}
-        onClick={() => setOpen((v) => !v)}
-        onKeyDown={(e) => { if (e.key === 'ArrowDown' && !open) { e.preventDefault(); setOpen(true); } }}
-        data-testid="channel-select"
-        className={`w-full text-left rounded-md border px-4 py-3 flex items-start gap-3 transition-colors disabled:opacity-60 ${
-          current ? 'border-plex-orange bg-plex-orange/10 hover:bg-plex-orange/15' : 'border-white/10 hover:bg-white/5'
-        }`}
+      {/* The closed row matches an open option: summary on the left, the
+          notes link outside the button so following it doesn't open the list.
+          A grid, so the one link can sit on the right on wide screens and drop
+          under the summary on phones, where a third column made the text wrap. No accent border here: there is nothing to tell it
+          apart from until the list is open. */}
+      <div
+        className={`rounded-md border border-white/10 grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_auto_auto] transition-colors hover:bg-white/5 ${disabled ? 'opacity-60' : ''}`}
       >
-        <span className="flex-1 min-w-0">
+        <button
+          ref={triggerRef}
+          type="button"
+          aria-expanded={open}
+          aria-controls={panelId}
+          aria-label={`Release channel: ${current?.name ?? 'none chosen'}`}
+          disabled={disabled}
+          onClick={() => setOpen((v) => !v)}
+          onKeyDown={(e) => { if (e.key === 'ArrowDown' && !open) { e.preventDefault(); setOpen(true); } }}
+          data-testid="channel-select"
+          className="col-start-1 col-end-3 sm:col-end-2 row-start-1 min-w-0 text-left pl-4 pr-10 sm:pr-4 py-3 focus:outline-none focus-visible:bg-white/10 rounded-l-md"
+        >
           {current ? (
             <ChannelSummary channel={current} selected running={running} latest={latest?.[current.id]} />
           ) : (
             <span className="text-sm text-gray-300">Choose a channel</span>
           )}
-        </span>
-        <ChevronDown
+        </button>
+        {currentUrl && (
+          <NotesLink url={currentUrl} version={latest?.[selected!]?.version} channelName={current?.name ?? ''} className={`${LINK_PLACEMENT} sm:pl-2`} />
+        )}
+        {/* Pointer convenience only: the button carries the state for keyboards and screen readers.
+            On phones it sits over the button's top-right corner (the button reserves pr-10 for it)
+            so the summary keeps the row's full width. */}
+        <span
           aria-hidden="true"
-          className={`h-5 w-5 flex-shrink-0 text-gray-400 mt-0.5 transition-transform ${open ? 'rotate-180' : ''}`}
-        />
-      </button>
-
-      {!open && currentUrl && (
-        <div className="pl-9">
-          <NotesLink url={currentUrl} version={latest?.[selected!]?.version} channelName={current?.name ?? ''} />
-        </div>
-      )}
+          onClick={() => { if (!disabled) setOpen((v) => !v); }}
+          className={`col-start-2 row-start-1 sm:col-start-3 flex items-start sm:items-center pt-3.5 pr-3 sm:pt-0 sm:px-4 ${disabled ? '' : 'cursor-pointer'}`}
+        >
+          <ChevronDown className={`h-5 w-5 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+        </span>
+      </div>
 
       {open && (
         <div
@@ -123,19 +131,19 @@ export const ChannelSelect: React.FC<ChannelSelectProps> = ({ selected, running,
             const isSelected = c.id === selected;
             const info = latest?.[c.id];
             return (
-              <div key={c.id} className={`flex items-stretch ${isSelected ? 'bg-plex-orange/10' : ''}`}>
+              <div key={c.id} className={`grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto] ${isSelected ? 'bg-plex-orange/10' : ''}`}>
                 <button
                   ref={(el) => { optionRefs.current[i] = el; }}
                   type="button"
                   role="radio"
                   aria-checked={isSelected}
                   onClick={() => choose(c)}
-                  className="flex-1 min-w-0 text-left px-4 py-3 hover:bg-white/5 focus:outline-none focus-visible:bg-white/10 transition-colors"
+                  className="col-start-1 row-start-1 min-w-0 text-left px-4 py-3 hover:bg-white/5 focus:outline-none focus-visible:bg-white/10 transition-colors"
                 >
                   <ChannelSummary channel={c} selected={isSelected} running={running} latest={info} testId={`channel-latest-${c.id}`} />
                 </button>
                 {info?.url && (
-                  <NotesLink url={info.url} version={info.version} channelName={c.name} className="px-4 self-center" />
+                  <NotesLink url={info.url} version={info.version} channelName={c.name} className={`${LINK_PLACEMENT} sm:px-4`} />
                 )}
               </div>
             );
@@ -147,6 +155,13 @@ export const ChannelSelect: React.FC<ChannelSelectProps> = ({ selected, running,
 };
 
 ChannelSelect.displayName = 'ChannelSelect';
+
+/**
+ * Phones: under the summary, lined up with its text (px-4 + the ml-5 indent).
+ * Wider: its own column beside the summary, vertically centred.
+ */
+const LINK_PLACEMENT =
+  'col-start-1 row-start-2 justify-self-start ml-9 -mt-2 mb-3 sm:col-start-2 sm:row-start-1 sm:self-center sm:justify-self-auto sm:ml-0 sm:mt-0 sm:mb-0';
 
 /** One channel's text, shared by the closed row and the open list so they match. */
 const ChannelSummary: React.FC<{
@@ -167,7 +182,7 @@ const ChannelSummary: React.FC<{
       <span className="block text-xs text-gray-400 mt-1 ml-5">{c.detail}</span>
       {newest && (
         <span className="block text-xs text-gray-500 mt-1 ml-5" data-testid={testId}>
-          Newest: <span className="font-mono text-gray-300">{newest}</span>
+          Newest: <span className="font-mono text-gray-300 whitespace-nowrap">{newest}</span>
         </span>
       )}
       {c.warning && <span className="block text-xs text-yellow-300 mt-1 ml-5">{c.warning}</span>}
