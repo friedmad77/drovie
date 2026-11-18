@@ -44,8 +44,8 @@ Base path: **`/api/auth`**
 | Method | Path | Auth | Description | Used by |
 |--------|------|------|-------------|---------|
 | POST | `/login` | No | Login with `{ username, password, rememberMe? }` or `{ plexToken, rememberMe? }`. With `plexToken`, identity comes from plex.tv (any `username` is ignored) and the account must have access to the Plex server: invalid token → 401, not on the server → 403. Admin only for the owner (see **Setup** below); the owner skips the server-membership check. Returns `{ token, refreshToken?, user }`. | Web, TV (password fallback) |
-| GET | `/plex/pin` | No | Start Plex PIN flow. Returns `{ pinId, code, expiresIn }`. Show `code` (4-digit) to user. | Web, TV |
-| GET | `/plex/pin/:id` | No | Poll for PIN completion. Returns token payload when user completes sign-in on plex.tv. | Web, TV |
+| POST | `/plex/pin` | No | Start Plex PIN flow. Returns `{ id, code, expiresAt }`. `forLink: true` gives a short code for plex.tv/link. **v2 (PLX-400):** send `{ flow: 2 }` (or header `X-Drovie-Pin-Flow: 2`) to also get `clientIdentifier` (use it as `clientID` in the app.plex.tv URL; it is this install's own identifier) and `pollSecret`. Without it the legacy shared identifier `plex-request-app` is used, for older iOS builds. | Web, iOS, TV |
+| GET | `/plex/pin/:id` | No | Poll for PIN completion. Returns `{ claimed: false }` or `{ claimed: true, authToken }`. Only answers PINs this server issued; a v2 PIN also needs header `X-Drovie-Pin-Secret: <pollSecret>`. Anything else is 404. | Web, iOS, TV |
 | POST | `/refresh` | No | Refresh access token. Web: sends refresh in HTTP-only cookie. TV/non-browser: send `{ refreshToken }` in body if backend supports it; returns `{ token, refreshToken? }`. | Web, TV |
 | GET | `/me` | Bearer | Current user. Returns `{ id, username, email, role?, plexToken?, ... }`. | Web, TV |
 | POST | `/logout` | Bearer | Invalidate session/refresh token. | Web, TV |

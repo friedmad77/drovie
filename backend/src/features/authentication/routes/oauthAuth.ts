@@ -2,6 +2,12 @@ import express from 'express';
 import plexAuthService from '../../plex/services/plexAuthService';
 import { authService } from '../services/authService';
 import { resolveServerOwner, ensureAdmin, setupCodeRefusal } from '../../setup/services/ownerService';
+import {
+  LEGACY_PLEX_CLIENT_ID,
+  authorizePoll,
+  getInstallPlexClientId,
+  registerPin,
+} from '../services/plexPinRegistry';
 
 import { createServiceLogger } from '../../../utils/logger';
 
@@ -13,13 +19,25 @@ const router = express.Router();
  * - Web: no body or forLink=false → strong=true (long code for app.plex.tv/auth redirect).
  * - TV/device: forLink=true → no strong (4-digit code for plex.tv/link).
  * forLink is read from: query (?forLink=true), body ({ forLink: true }), or header (X-PlexDrop-For-Link: true).
+ *
+ * v2 flow (PLX-400), opted into with body { flow: 2 } or header X-Drovie-Pin-Flow: 2:
+ * the PIN is created under this install's own client identifier, and the
+ * response adds `clientIdentifier` (use it as `clientID` in the app.plex.tv
+ * URL) and `pollSecret` (send it as X-Drovie-Pin-Secret when polling).
+ * Without the opt-in the legacy identifier is used, so older iOS builds that
+ * hardcode it keep working.
  */
 router.post('/plex/pin', async (req, res) => {
   try {
+    const body = (req.body ?? {}) as { forLink?: boolean; flow?: number };
     const forLink =
       req.query.forLink === 'true' ||
-      (req.body && (req.body as { forLink?: boolean }).forLink === true) ||
+      body.forLink === true ||
       req.get('X-PlexDrop-For-Link') === 'true';
+    const v2 = body.flow === 2 || req.get('X-Drovie-Pin-Flow') === '2';
+    const clientIdentifier = v2
+      ? await getInstallPlexClientId()
+      : (process.env.PLEX_CLIENT_IDENTIFIER?.trim() || LEGACY_PLEX_CLIENT_ID);
     const strong = !forLink;
     const url = `https://plex.tv/api/v2/pins${strong ? '?strong=true' : ''}`;
     const response = await fetch(url, {
@@ -27,7 +45,7 @@ router.post('/plex/pin', async (req, res) => {
       headers: {
         'Accept': 'application/json',
         'X-Plex-Product': 'Drovie',
-        'X-Plex-Client-Identifier': process.env.PLEX_CLIENT_IDENTIFIER || 'plex-request-app'
+        'X-Plex-Client-Identifier': clientIdentifier
       }
     });
 
@@ -36,11 +54,14 @@ router.post('/plex/pin', async (req, res) => {
     }
 
     const data = await response.json() as { id: number; code: string; expiresAt: string };
+    const pollSecret = registerPin(String(data.id), clientIdentifier, v2);
 
+    res.set('Cache-Control', 'no-store');
     res.json({
       id: data.id,
       code: data.code,
-      expiresAt: data.expiresAt
+      expiresAt: data.expiresAt,
+      ...(v2 ? { clientIdentifier, pollSecret } : {})
     });
   } catch (error) {
     logger.error('Error creating Plex PIN:', error);
@@ -108,12 +129,23 @@ router.get('/plex/oauth-callback', (_req, res) => {
 router.get('/plex/pin/:pinId', async (req, res) => {
   try {
     const { pinId } = req.params;
+    res.set('Cache-Control', 'no-store');
+
+    // Only PINs this server issued, and for a v2 PIN only the caller holding
+    // its poll secret (PLX-400). Everything else gets the same 404, so the
+    // endpoint can't be used to probe which PIN ids exist.
+    const clientIdentifier = /^\d{1,20}$/.test(pinId)
+      ? authorizePoll(pinId, req.get('X-Drovie-Pin-Secret') || undefined)
+      : null;
+    if (!clientIdentifier) {
+      return res.status(404).json({ error: 'Unknown or expired sign-in. Start again.' });
+    }
 
     const response = await fetch(`https://plex.tv/api/v2/pins/${pinId}`, {
       method: 'GET',
       headers: {
         'Accept': 'application/json',
-        'X-Plex-Client-Identifier': process.env.PLEX_CLIENT_IDENTIFIER || 'plex-request-app'
+        'X-Plex-Client-Identifier': clientIdentifier
       }
     });
 
