@@ -243,8 +243,10 @@ export const SideNavigation: React.FC = React.memo(() => {
         })}
       </div>
 
-      {/* The Plex server this app is connected to, pinned to the bottom. Collapsed to icons it
-          is just the server icon; the name is in its tooltip and accessible label. For admins
+      {/* The Drovie server's status, pinned to the bottom. Drovie has no name of its own, so the
+          row is captioned "Drovie server" and shows the name of the Plex server it is connected
+          to (PLX-380). Collapsed to icons it is just the server icon; the name is in its tooltip
+          and accessible label. For admins
           the dot is overall server health and the row opens Settings › System › Status
           (PLX-323); everyone else sees the plain connected server. A newer Drovie adds an
           orange dot on the icon and "Update available" under the name (PLX-376). */}
@@ -283,7 +285,7 @@ export const SideNavigation: React.FC = React.memo(() => {
               }`}
             >
               <p className="text-[11px] uppercase tracking-wide text-gray-500 leading-tight whitespace-nowrap">
-                Plex server
+                Drovie server
                 {healthLabel && (
                   <span className={`normal-case tracking-normal ${hasProblems ? 'text-red-400' : ''}`}> · {healthLabel}</span>
                 )}
@@ -303,7 +305,7 @@ export const SideNavigation: React.FC = React.memo(() => {
             </div>
             {!isActuallyExpanded && (
               <NavTooltip
-                label={`Plex server: ${plexServerName}${healthLabel ? ` (${healthLabel})` : ''}${update.available ? ' · Update available' : ''}`}
+                label={`Drovie server${healthLabel ? `: ${healthLabel}` : ''} · Plex: ${plexServerName}${update.available ? ' · Update available' : ''}`}
               />
             )}
           </>
@@ -317,7 +319,7 @@ export const SideNavigation: React.FC = React.memo(() => {
               <Link
                 to="/settings/system/status"
                 className={rowClass}
-                aria-label={`Server status: ${plexServerName}${healthLabel ? `, ${healthLabel}` : ''}${update.available ? ', update available' : ''}`}
+                aria-label={`Drovie server status${healthLabel ? `: ${healthLabel}` : ''}, connected to Plex server ${plexServerName}${update.available ? ', update available' : ''}`}
               >
                 {content}
               </Link>

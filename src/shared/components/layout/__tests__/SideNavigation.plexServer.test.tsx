@@ -3,8 +3,9 @@ import { render, screen, waitFor, renderHook } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 /**
- * The connected Plex server's name sits at the bottom of the desktop side nav,
- * and in the mobile account drawer. Collapsed to icons it is a tooltip.
+ * The bottom of the desktop side nav reports the Drovie server, captioned
+ * "Drovie server" and named after the Plex server it is connected to (PLX-380).
+ * The mobile account drawer shows the name too. Collapsed to icons it is a tooltip.
  */
 
 const getPlexServerInfo = vi.fn();
@@ -77,8 +78,9 @@ describe('Plex server name in the side nav', () => {
     getPlexServerInfo.mockResolvedValue({ machineIdentifier: 'abc', name: 'Basement NAS' });
     renderNav();
     const footer = await screen.findByTestId('sidebar-plex-server');
-    expect(footer).toHaveTextContent('Plex server');
-    expect(footer).toHaveTextContent('Basement NAS');
+    // The visible caption is Drovie's; the name underneath is the Plex server's.
+    expect(footer.querySelector('p')).toHaveTextContent(/^Drovie server/);
+    expect(footer).toHaveTextContent('Connected to Plex server Basement NAS');
     expect(footer).not.toHaveAttribute('title');
   });
 
@@ -88,7 +90,7 @@ describe('Plex server name in the side nav', () => {
     renderNav();
     const footer = await screen.findByTestId('sidebar-plex-server');
     expect(footer).not.toHaveAttribute('title');
-    expect(footer.querySelector('[data-testid="nav-tooltip"]')).toHaveTextContent('Plex server: Basement NAS');
+    expect(footer.querySelector('[data-testid="nav-tooltip"]')).toHaveTextContent('Drovie server · Plex: Basement NAS');
   });
 
   it('shows nothing when the server is unreachable', async () => {
@@ -134,7 +136,7 @@ describe('Server health in the side nav (PLX-323)', () => {
       checks: [{ id: 'plex', label: 'Plex', state: 'ok', message: 'Connected.', fixPath: null, checkedAt: at }],
     });
     renderNav();
-    const link = await screen.findByRole('link', { name: /Server status: Basement NAS, All good/ });
+    const link = await screen.findByRole('link', { name: 'Drovie server status: All good, connected to Plex server Basement NAS' });
     expect(link).toHaveAttribute('href', '/settings/system/status');
     expect(screen.getByTestId('sidebar-plex-server-dot')).toHaveClass('bg-green-500');
   });
