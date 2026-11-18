@@ -66,7 +66,7 @@ describe('/api/updates', () => {
   });
 
   it.each([
-    [{ channel: 'weekly' }, /stable, beta or nightly/],
+    [{ channel: 'weekly' }, /stable, beta, nightly or edge/],
     [{ pin: 'latest' }, /is a channel/],
     [{ pin: '$(reboot)' }, /A pin is a version/],
     [{ pin: 42 }, /must be a string/],

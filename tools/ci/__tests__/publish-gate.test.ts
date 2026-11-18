@@ -62,6 +62,51 @@ describe('publishGate (PLX-373)', () => {
   });
 });
 
+describe('publishGate: edge and nightly (PLX-382)', () => {
+  it('a green merge publishes edge', () => {
+    expect(fromCi(ciRun(), { mainTip: tested }).channel).toBe('edge');
+  });
+
+  const scheduled = (extra: Record<string, unknown>) =>
+    publishGate({ eventName: 'schedule', ref: 'refs/heads/main', sha: newer, repository, ...extra });
+
+  it('the schedule builds the newest green commit on main as nightly, not GITHUB_SHA', () => {
+    expect(scheduled({ newestGreen: tested, nightlyAt: 'c'.repeat(40) })).toMatchObject({
+      run: true, ref: 'refs/heads/main', sha: tested, channel: 'nightly',
+    });
+  });
+
+  it('the first nightly builds even with no nightly tag yet', () => {
+    expect(scheduled({ newestGreen: tested }).run).toBe(true);
+  });
+
+  it('skips the day when nightly already points at the newest green commit', () => {
+    const result = scheduled({ newestGreen: tested, nightlyAt: tested });
+    expect(result.run).toBe(false);
+    expect(result.reason).toContain('already');
+  });
+
+  it('declines when no green commit is known', () => {
+    expect(scheduled({ newestGreen: '' }).run).toBe(false);
+    expect(scheduled({ newestGreen: 'nope' }).run).toBe(false);
+  });
+
+  it('a manual nightly rebuilds even when unchanged, but only from main', () => {
+    const manual = (ref: string) => publishGate({
+      eventName: 'workflow_dispatch', ref, sha: newer, repository,
+      requestedChannel: 'nightly', newestGreen: tested, nightlyAt: tested,
+    });
+    expect(manual('refs/heads/main')).toMatchObject({ run: true, sha: tested, channel: 'nightly' });
+    expect(manual('refs/heads/feature').run).toBe(false);
+  });
+
+  it('a manual edge run builds the dispatched commit, as before', () => {
+    expect(publishGate({
+      eventName: 'workflow_dispatch', ref: 'refs/heads/main', sha: newer, repository, requestedChannel: 'edge',
+    })).toMatchObject({ run: true, sha: newer, channel: 'edge' });
+  });
+});
+
 describe('publish-image.yml wiring', () => {
   const wf = parse(readFileSync(path.resolve(__dirname, '../../../.github/workflows/publish-image.yml'), 'utf8'));
   const text = readFileSync(path.resolve(__dirname, '../../../.github/workflows/publish-image.yml'), 'utf8');
@@ -70,6 +115,12 @@ describe('publish-image.yml wiring', () => {
     expect(wf.jobs.build.needs).toBe('gate');
     expect(wf.jobs.build.if).toBe("needs.gate.outputs.run == 'true'");
     expect(wf.jobs.merge.needs).toEqual(['gate', 'build']);
+  });
+
+  it('runs a nightly on a schedule and passes the gate\'s channel to release-channel.mjs', () => {
+    expect(wf.on.schedule?.[0]?.cron).toMatch(/^\d+ \d+ \* \* \*$/);
+    expect(wf.on.workflow_dispatch.inputs.channel.options).toEqual(['nightly', 'edge']);
+    expect(text).toContain('RELEASE_CHANNEL: ${{ needs.gate.outputs.channel }}');
   });
 
   it('never builds or labels from github.sha, which is not the tested commit under workflow_run', () => {

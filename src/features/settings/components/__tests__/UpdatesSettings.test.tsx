@@ -18,13 +18,13 @@ vi.mock('../../../../shared/utils/apiClient', () => {
 import { UpdatesSettings } from '../UpdatesSettings';
 
 const base = (over: Partial<UpdatesOverview> = {}): UpdatesOverview => ({
-  current: { name: 'Drovie', version: 'edge', channel: 'nightly', commit: '95c4a4d0000', apiVersion: 1, features: [], latest: 'edge', updateAvailable: true },
-  desired: { channel: null, pin: null, effectiveChannel: 'nightly', target: 'nightly' },
+  current: { name: 'Drovie', version: 'edge', channel: 'edge', commit: '95c4a4d0000', apiVersion: 1, features: [], latest: 'edge', updateAvailable: true },
+  desired: { channel: null, pin: null, effectiveChannel: 'edge', target: 'edge' },
   appliedBy: 'deploy',
   checkEnabled: true,
   repo: 'friedmad77/drovie',
   check: {
-    channel: 'nightly', checkedAt: new Date().toISOString(), error: null, updateAvailable: true, behindBy: 2,
+    channel: 'edge', checkedAt: new Date().toISOString(), error: null, updateAvailable: true, behindBy: 2,
     latest: { version: 'edge', commit: 'abcdef1', publishedAt: null, url: 'https://github.com/x', notes: '• fix: one\n• feat: two' },
     releases: [
       { version: '0.9.0-beta.1', name: '', prerelease: true, publishedAt: null, url: '', notes: '', older: false },
@@ -42,12 +42,12 @@ beforeEach(() => {
 });
 
 describe('UpdatesSettings', () => {
-  it('shows the running build and that nightly has moved on', async () => {
+  it('shows the running build and that edge has moved on', async () => {
     getUpdates.mockResolvedValue(base());
     render(<UpdatesSettings formData={{}} onSettingChange={vi.fn()} />);
     expect(await screen.findByText('edge (95c4a4d)')).toBeInTheDocument();
     expect(screen.getByText('Update available')).toBeInTheDocument();
-    expect(screen.getByTestId('update-available')).toHaveTextContent('2 changes on nightly');
+    expect(screen.getByTestId('update-available')).toHaveTextContent('2 changes on edge');
     // Prod: the deploy job applies it, so no compose commands.
     expect(screen.queryByTestId('compose-commands')).toBeNull();
   });
@@ -63,9 +63,23 @@ describe('UpdatesSettings', () => {
     expect(await screen.findByTestId('pending-switch')).toHaveTextContent('Waiting to move to Beta');
   });
 
-  it('pins the running nightly by commit', async () => {
+  it('warns that edge is for testing, in the list and before switching (PLX-382)', async () => {
+    getUpdates.mockResolvedValue(base({
+      current: { name: 'Drovie', version: '0.8.0', channel: 'stable', commit: null, apiVersion: 1, features: [], latest: null, updateAvailable: false },
+      desired: { channel: null, pin: null, effectiveChannel: 'stable', target: 'stable' },
+    }));
+    render(<UpdatesSettings formData={{}} onSettingChange={vi.fn()} />);
+    const edge = await screen.findByRole('radio', { name: /Edge/ });
+    expect(edge).toHaveTextContent(/For testing Drovie itself/);
+    expect(screen.getByRole('radio', { name: /Stable/ })).not.toHaveTextContent(/For testing/);
+    await userEvent.click(edge);
+    expect(await screen.findByText(/follow the edge channel\. For testing Drovie itself/)).toBeInTheDocument();
+    expect(saveDesiredVersion).not.toHaveBeenCalled();
+  });
+
+  it('pins the running edge build by commit', async () => {
     getUpdates.mockResolvedValue(base());
-    saveDesiredVersion.mockResolvedValue(base({ desired: { channel: null, pin: 'sha-95c4a4d', effectiveChannel: 'nightly', target: 'sha-95c4a4d' } }));
+    saveDesiredVersion.mockResolvedValue(base({ desired: { channel: null, pin: 'sha-95c4a4d', effectiveChannel: 'edge', target: 'sha-95c4a4d' } }));
     render(<UpdatesSettings formData={{}} onSettingChange={vi.fn()} />);
     await userEvent.click(await screen.findByRole('button', { name: /Pin to the version running now \(sha-95c4a4d\)/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Pin' }));

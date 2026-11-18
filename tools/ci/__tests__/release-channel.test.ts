@@ -24,12 +24,25 @@ describe('releaseChannel', () => {
     });
   });
 
-  it('main is nightly, still reporting "edge" as its version', () => {
+  it('main is edge by default, still reporting "edge" with sha-<short> tags (PLX-382)', () => {
     expect(releaseChannel({ ref: 'refs/heads/main', sha })).toEqual({
-      channel: 'nightly',
+      channel: 'edge',
       version: 'edge',
-      tags: ['edge', 'nightly', 'sha-3d71842'],
+      tags: ['edge', 'sha-3d71842'],
     });
+  });
+
+  it('the daily build of main is nightly, with its own version and tags', () => {
+    expect(releaseChannel({ ref: 'refs/heads/main', sha, channel: 'nightly' })).toEqual({
+      channel: 'nightly',
+      version: 'nightly',
+      tags: ['nightly', 'nightly-3d71842'],
+    });
+  });
+
+  it('a channel hint never turns a tag or a branch into nightly', () => {
+    expect(releaseChannel({ ref: 'refs/tags/v0.8.0', sha, channel: 'nightly' }).channel).toBe('stable');
+    expect(releaseChannel({ ref: 'refs/heads/feature', sha, channel: 'nightly' }).channel).toBe('dev');
   });
 
   it.each(['refs/pull/12/merge', 'refs/heads/claude/some-branch', ''])('%s publishes nothing', (ref) => {

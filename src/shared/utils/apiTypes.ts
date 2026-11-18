@@ -716,7 +716,7 @@ export type { Movie } from '../types';
 // ---------------------------------------------------------------------------
 // Updates (PLX-367, PLX-371): GET /api/updates and friends. See docs/API.md.
 
-export type ReleaseChannelName = 'stable' | 'beta' | 'nightly';
+export type ReleaseChannelName = 'stable' | 'beta' | 'nightly' | 'edge';
 
 export interface ServerVersionInfo {
   name: string;

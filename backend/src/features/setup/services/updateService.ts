@@ -4,8 +4,10 @@
 //
 // 1. "Is there a newer Drovie on my channel?" The server asks GitHub about the
 //    drovie repository at most every six hours (an admin can ask sooner) and
-//    keeps the answer in memory. Stable and beta compare release tags; nightly
-//    compares this build's commit with drovie's main branch.
+//    keeps the answer in memory. Stable and beta compare release tags. Edge
+//    compares this build's commit with drovie's main branch; nightly with the
+//    `nightly` git tag, which the daily publish moves to the commit it built
+//    (PLX-382), so a nightly install isn't told about merges no image has yet.
 // 2. "Which channel or version should this server run?" The admin's choice is
 //    stored as two settings, `update_channel` and `update_pin`. Nothing in this
 //    process acts on it. Production's deploy job reads it
@@ -41,7 +43,12 @@ const MAX_NOTES_CHARS = 20_000;
 const MAX_NIGHTLY_COMMITS = 30;
 
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
-const SHA_PIN = /^sha-[0-9a-f]{7,40}$/;
+/** sha-<short> is an edge build, nightly-<short> a nightly one (PLX-382). */
+const SHA_PIN = /^(sha|nightly)-[0-9a-f]{7,40}$/;
+/** Channels whose builds are commits of main rather than tagged releases. */
+export const COMMIT_CHANNELS: readonly Channel[] = ['nightly', 'edge'];
+/** The git ref each commit channel is compared against. */
+const COMMIT_CHANNEL_REF: Record<string, string> = { nightly: 'nightly', edge: 'main' };
 /** Tags that move: pinning one would not pin anything. */
 const MOVING_TAGS = new Set(['stable', 'beta', 'nightly', 'latest', 'edge']);
 
@@ -67,7 +74,7 @@ export interface UpdateCheckResult {
   channel: Channel | null;
   checkedAt: string | null;
   error: string | null;
-  /** Newest build on `channel`: a version for stable/beta, "edge" plus a commit for nightly. */
+  /** Newest build on `channel`: a version for stable/beta, "nightly"/"edge" plus a commit otherwise. */
   latest: {
     version: string;
     commit: string | null;
@@ -78,9 +85,12 @@ export interface UpdateCheckResult {
   updateAvailable: boolean;
   /** Releases on `channel`, newest first (stable: releases only; beta: prereleases too). */
   releases: ReleaseInfo[];
-  /** Nightly only: commits on drovie main that this build doesn't have, newest first. */
+  /**
+   * Nightly and edge: commits on the channel that this build doesn't have, newest
+   * first. (The name predates edge; it covers both.)
+   */
   nightlyCommits: NightlyCommit[];
-  /** How many commits main is ahead of this build (nightly), when known. */
+  /** How many commits the channel is ahead of this build (nightly, edge), when known. */
   behindBy: number | null;
 }
 
@@ -134,8 +144,9 @@ export function isValidChannel(value: unknown): value is Channel {
 }
 
 /**
- * A pin is an exact image tag: a version (`0.8.1`, `0.9.0-beta.2`) or a nightly
- * build (`sha-1a2b3c4`). Moving tags are refused: pinning `beta` would follow beta.
+ * A pin is an exact image tag: a version (`0.8.1`, `0.9.0-beta.2`), an edge
+ * build (`sha-1a2b3c4`) or a nightly (`nightly-1a2b3c4`). Moving tags are
+ * refused: pinning `beta` would follow beta.
  */
 export function validatePin(raw: string): { ok: true; pin: string } | { ok: false; error: string } {
   const pin = raw.trim().replace(/^v(?=\d)/, '');
@@ -143,7 +154,7 @@ export function validatePin(raw: string): { ok: true; pin: string } | { ok: fals
     return { ok: false, error: `"${pin}" is a channel, not a version. Choose it as the channel instead.` };
   }
   if (parseSemver(pin) || SHA_PIN.test(pin)) return { ok: true, pin };
-  return { ok: false, error: 'A pin is a version such as 0.8.1 or 0.9.0-beta.2, or a nightly build such as sha-1a2b3c4.' };
+  return { ok: false, error: 'A pin is a version such as 0.8.1 or 0.9.0-beta.2, or a build such as nightly-1a2b3c4 or sha-1a2b3c4.' };
 }
 
 // ---------------------------------------------------------------------------
@@ -192,7 +203,7 @@ export async function saveDesired(input: { channel: Channel | null; pin: string 
   await writeSetting(
     UPDATE_SETTING_KEYS.channel,
     input.channel ?? '',
-    'The release channel this server should run (stable, beta or nightly). Empty follows the channel the running image came from.'
+    'The release channel this server should run (stable, beta, nightly or edge). Empty follows the channel the running image came from.'
   );
   await writeSetting(
     UPDATE_SETTING_KEYS.pin,
@@ -306,14 +317,21 @@ export async function checkForUpdates(
   const repo = releasesRepo(env);
 
   // Where this build sits: its commit date (to compare with release dates when
-  // it isn't a release itself) and, for nightly, what main has that it lacks.
+  // it isn't a release itself) and, for nightly and edge, what the channel has
+  // that it lacks. Stable and beta only need the date, so they compare with main.
+  const isCommitChannel = COMMIT_CHANNELS.includes(channel);
+  const head = COMMIT_CHANNEL_REF[channel] ?? 'main';
   let compare: GhCompare | null = null;
   if (build.commit && /^[0-9a-f]{7,40}$/.test(build.commit)) {
     try {
-      compare = await github<GhCompare>(`/repos/${repo}/compare/${build.commit}...main`, env);
+      compare = await github<GhCompare>(`/repos/${repo}/compare/${build.commit}...${head}`, env);
     } catch (err) {
+      if (err instanceof GitHubError && err.status === 404 && channel === 'nightly') {
+        // Either GitHub doesn't know this commit, or no nightly has been published yet.
+        throw new GitHubError(`Couldn't compare this build with the nightly tag on ${repo}. If no nightly has been published yet, the first one will fix this.`, 404);
+      }
       // A commit GitHub doesn't know (a local build) just means "can't place it".
-      if (channel === 'nightly' || !(err instanceof GitHubError && err.status === 404)) throw err;
+      if (isCommitChannel || !(err instanceof GitHubError && err.status === 404)) throw err;
     }
   }
   const buildDate = compare ? commitDate(compare.base_commit) : null;
@@ -341,16 +359,16 @@ export async function checkForUpdates(
     .sort((a, b) => compareVersions(b.version, a.version) ?? 0)
     .slice(0, MAX_RELEASES);
 
-  if (channel === 'nightly') {
+  if (isCommitChannel) {
     if (!compare) {
-      return { ...empty, releases, error: 'This build has no commit recorded, so it cannot be compared with nightly.' };
+      return { ...empty, releases, error: `This build has no commit recorded, so it cannot be compared with ${channel}.` };
     }
     const commits = [...compare.commits].reverse().slice(0, MAX_NIGHTLY_COMMITS).map((c) => ({
       sha: c.sha.slice(0, 7),
       message: c.commit.message.split('\n')[0].slice(0, 200),
       date: commitDate(c),
     }));
-    const head = compare.commits[compare.commits.length - 1] ?? compare.base_commit;
+    const tip = compare.commits[compare.commits.length - 1] ?? compare.base_commit;
     const ahead = compare.status === 'ahead' || compare.status === 'diverged' ? compare.ahead_by : 0;
     return {
       ...empty,
@@ -359,10 +377,10 @@ export async function checkForUpdates(
       behindBy: ahead,
       updateAvailable: ahead > 0,
       latest: {
-        version: 'edge',
-        commit: head.sha.slice(0, 7),
-        publishedAt: commitDate(head),
-        url: ahead > 0 ? compare.html_url : `https://github.com/${repo}/commit/${head.sha}`,
+        version: channel,
+        commit: tip.sha.slice(0, 7),
+        publishedAt: commitDate(tip),
+        url: ahead > 0 ? compare.html_url : `https://github.com/${repo}/commit/${tip.sha}`,
         notes: commits.map((c) => `• ${c.message}`).join('\n'),
       },
     };

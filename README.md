@@ -98,7 +98,7 @@ No. Each Drovie server is run by its own owner. Lowcontrast LLC doesn't operate 
 <details>
 <summary><strong>Can I try new versions early?</strong></summary>
 
-Yes. Drovie ships on three channels: **stable** (the default, releases only), **beta** (betas of the next release, plus every release) and **nightly** (every change to the main branch, may be rough). Pick one with `DROVIE_VERSION` in `.env` (`stable`, `beta` or `nightly`), or pin an exact version such as `0.4.1`. See [Choosing a version](docs/self-hosting/upgrading.md#choosing-a-version).
+Yes. Drovie ships on four channels: **stable** (the default, releases only), **beta** (betas of the next release, plus every release), **nightly** (at most one build a day of the main branch, may be rough) and **edge** (every change, minutes after it's merged; for testing Drovie itself). Most servers should stay on stable. Pick one with `DROVIE_VERSION` in `.env` (`stable`, `beta`, `nightly` or `edge`), or pin an exact version such as `0.4.1`. See [Choosing a version](docs/self-hosting/upgrading.md#choosing-a-version).
 </details>
 
 <details>

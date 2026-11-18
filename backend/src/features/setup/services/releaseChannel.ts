@@ -1,5 +1,9 @@
-/** Release channels an image is published on (PLX-365, tools/ci/release-channel.mjs). */
-export const RELEASE_CHANNELS = ['stable', 'beta', 'nightly'] as const;
+/**
+ * Release channels an image is published on (PLX-365, PLX-382, tools/ci/release-channel.mjs).
+ * Stable and beta come from tags; nightly is built from main once a day; edge
+ * on every green merge, for testing Drovie itself.
+ */
+export const RELEASE_CHANNELS = ['stable', 'beta', 'nightly', 'edge'] as const;
 export type ReleaseChannel = (typeof RELEASE_CHANNELS)[number] | 'dev';
 
 /**

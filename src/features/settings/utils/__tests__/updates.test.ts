@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { UpdatesOverview } from '../../../../shared/utils/apiTypes';
 import { composeCommands, describeBuild, pendingSwitch, pinForRunningBuild, updateState } from '../updates';
 
-const version = (v: string, channel: 'stable' | 'beta' | 'nightly' | 'dev', commit: string | null = null) => ({
+const version = (v: string, channel: 'stable' | 'beta' | 'nightly' | 'edge' | 'dev', commit: string | null = null) => ({
   name: 'Drovie', version: v, channel, commit, apiVersion: 1, features: [], latest: null, updateAvailable: false,
 });
 
@@ -21,12 +21,17 @@ const overview = (over: Partial<UpdatesOverview> = {}): UpdatesOverview => ({
 });
 
 describe('updates helpers', () => {
-  it('pins the running build by version, or by commit on nightly', () => {
+  it('pins the running build by version, or by commit on edge and nightly', () => {
     expect(pinForRunningBuild(version('0.8.0', 'stable'))).toBe('0.8.0');
     expect(pinForRunningBuild(version('0.9.0-beta.1', 'beta'))).toBe('0.9.0-beta.1');
+    expect(pinForRunningBuild(version('edge', 'edge', '95c4a4d1234'))).toBe('sha-95c4a4d');
+    // A per-merge build from before PLX-382 was published as "nightly" but is an edge image.
     expect(pinForRunningBuild(version('edge', 'nightly', '95c4a4d1234'))).toBe('sha-95c4a4d');
+    expect(pinForRunningBuild(version('nightly', 'nightly', '95c4a4d1234'))).toBe('nightly-95c4a4d');
+    expect(pinForRunningBuild(version('nightly', 'nightly'))).toBeNull();
     expect(pinForRunningBuild(version('dev', 'dev'))).toBeNull();
-    expect(describeBuild(version('edge', 'nightly', '95c4a4d1234'))).toBe('edge (95c4a4d)');
+    expect(describeBuild(version('edge', 'edge', '95c4a4d1234'))).toBe('edge (95c4a4d)');
+    expect(describeBuild(version('nightly', 'nightly', '95c4a4d1234'))).toBe('nightly (95c4a4d)');
   });
 
   it('reads the check', () => {
@@ -45,10 +50,12 @@ describe('updates helpers', () => {
     expect(updateState(o)).toEqual({ kind: 'error', message: 'rate limited' });
   });
 
-  it('nightly reads as a count of changes', () => {
-    const o = overview({ current: version('edge', 'nightly', 'abc1234'), desired: { channel: null, pin: null, effectiveChannel: 'nightly', target: 'nightly' } });
-    o.check = { ...o.check!, channel: 'nightly', updateAvailable: true, behindBy: 3, latest: { version: 'edge', commit: 'def5678', publishedAt: null, url: '', notes: '' } };
+  it('nightly and edge read as a count of changes', () => {
+    const o = overview({ current: version('nightly', 'nightly', 'abc1234'), desired: { channel: null, pin: null, effectiveChannel: 'nightly', target: 'nightly' } });
+    o.check = { ...o.check!, channel: 'nightly', updateAvailable: true, behindBy: 3, latest: { version: 'nightly', commit: 'def5678', publishedAt: null, url: '', notes: '' } };
     expect(updateState(o)).toEqual({ kind: 'available', latest: '3 changes on nightly' });
+    o.check = { ...o.check!, channel: 'edge', behindBy: 1, latest: { version: 'edge', commit: 'def5678', publishedAt: null, url: '', notes: '' } };
+    expect(updateState(o)).toEqual({ kind: 'available', latest: '1 change on edge' });
   });
 
   it('knows when the running image has not caught up', () => {
