@@ -748,6 +748,14 @@ export interface UpdateCheck {
   releases: ReleaseSummary[];
   nightlyCommits: { sha: string; message: string; date: string | null }[];
   behindBy: number | null;
+  /** Newest build on each channel (PLX-390). Missing from a server older than that. */
+  channels?: Record<ReleaseChannelName, ChannelLatest | null>;
+}
+
+export interface ChannelLatest {
+  version: string;
+  commit: string | null;
+  publishedAt: string | null;
 }
 
 export interface DesiredVersion {
