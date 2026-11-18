@@ -12,6 +12,7 @@ import { GraphQLError } from 'graphql';
 import { GraphQLContext, GraphQLUser, ContextFactoryOptions } from './types';
 import { createDataLoaders } from '../dataloaders';
 import { createServiceLogger } from '../../../utils/logger';
+import { isAccessTokenCurrent } from '../../auth/accessTokenVersion';
 
 const logger = createServiceLogger('GraphQL');
 
@@ -64,10 +65,10 @@ async function extractUser(
       return null;
     }
 
-    const decoded = jwt.verify(token, jwtSecret) as { userId: number };
+    const decoded = jwt.verify(token, jwtSecret) as { userId: number; tv?: unknown };
 
     const result = await pool.query(
-      'SELECT id, plex_id, username, email, is_admin, plex_token FROM users WHERE id = $1',
+      'SELECT id, plex_id, username, email, is_admin, plex_token, token_version FROM users WHERE id = $1',
       [decoded.userId]
     );
 
@@ -77,6 +78,10 @@ async function extractUser(
     }
 
     const user = result.rows[0];
+    if (!isAccessTokenCurrent(decoded, user)) {
+      logger.debug('Revoked token for user:', decoded.userId);
+      return null;
+    }
     return {
       id: user.id,
       plexId: user.plex_id,

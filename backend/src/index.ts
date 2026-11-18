@@ -77,6 +77,9 @@ import discoverBatchRoutes from './features/movies/routes/discoverBatch';
 import federatedSearchRoutes from './features/search/routes/search';
 import { authRouter } from './features/authentication/routes/auth';
 import { usersRouter } from './features/authentication/routes/users';
+import { requireSignedIn } from './shared/middleware/auth';
+import { resolveTrustProxy } from './shared/utils/trustProxy';
+import { announceSetupCode } from './features/setup/services/ownerService';
 import { kidContentFilter } from './features/parental';
 import { pool, initializeDatabase } from './shared/database/db';
 import { SchedulerService } from './features/admin/services/schedulerService';
@@ -121,9 +124,11 @@ startupLogger.success('JWT_SECRET validation passed');
 const app = express();
 const port = process.env.PORT || 3001;
 
-// Trust first proxy (Nginx) so express-rate-limit uses real client IPs from X-Forwarded-For
-// Without this, all requests behind the proxy share one rate limit bucket
-app.set('trust proxy', 1);
+// Which proxies may set X-Forwarded-For (PLX-397). Off by default: with no
+// proxy in front, trusting one hop lets any client pick its own IP and so its
+// own rate-limit bucket. Behind a reverse proxy set TRUST_PROXY=1 (one hop),
+// or a value Express accepts (`loopback`, a CIDR list). See resolveTrustProxy.
+app.set('trust proxy', resolveTrustProxy(process.env.TRUST_PROXY));
 
 // `/plex/api/...` → `/api/...` when BASE_PATH is a sub-path, so a proxy that
 // forwards only the base path still reaches the API. No-op at the root.
@@ -252,6 +257,11 @@ app.get('/health', (_req, res) => {
 // Kid accounts (PLX-291): drop titles above a capped person's age rating from
 // Drovie's browse surfaces. Mounted ahead of the routers it covers. Plex
 // library routes are left to Plex's own managed-user restrictions.
+// Browse routes require sign-in (PLX-398): unauthenticated, they disclosed the
+// Plex library and served as an open TMDB proxy. Public pages (login posters,
+// setup status, legal) live under other prefixes. `/api/tv` is matched exactly
+// so `/api/tv-requests` keeps its own per-route auth.
+app.use(['/api/movies', '/api/tv', '/api/discover', '/api/search', '/api/lists', '/api/taste'], requireSignedIn);
 app.use(['/api/movies', '/api/tv', '/api/discover', '/api/search', '/api/lists', '/api/taste'], kidContentFilter());
 app.use('/api/auth', authRouter);
 app.use('/api/movie-requests', requestRoutes);
@@ -333,6 +343,13 @@ if (process.env.NODE_ENV !== 'test') {
       const errorMessage = error instanceof Error ? error.message : 'Database initialization failed';
       logger.error('Failed to initialize database:', errorMessage);
       process.exit(1);
+    }
+
+    // Fresh install: print the one-time code that claims it (PLX-396).
+    try {
+      await announceSetupCode();
+    } catch (error) {
+      logger.warn('Could not prepare the setup code:', error instanceof Error ? error.message : error);
     }
 
     // Update Sentry configuration from database settings

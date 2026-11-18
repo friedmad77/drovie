@@ -133,6 +133,12 @@ owner check. All three login branches (`passwordAuth` credentials and
 Order: the `PLEX_SERVER_OWNER_EMAIL`/`_USERNAME` override, then the recorded
 `plex_owner_id` setting, then, on a fresh install only, a claim.
 
+- **The claim needs the one-time setup code (PLX-396).** `announceSetupCode`
+  prints it to the container log at boot (console, never Sentry) while the
+  install is unclaimed; the login routes pass `setupCode` from the body and
+  answer 403 `setup_code_required`/`setup_code_invalid` via `setupCodeRefusal`.
+  It is cleared on a successful claim. With `PLEX_SERVER_OWNER_*` set nobody
+  claims: only the named account is owner.
 - **The claim makes a stranger admin, so it is one guarded UPDATE.** It writes
   `plex_owner_id` only while it is empty, `setup_completed` is not `'true'`, and
   no admin user exists. Don't split that into read-then-write: two first sign-ins

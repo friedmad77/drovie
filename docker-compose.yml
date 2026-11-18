@@ -86,6 +86,10 @@ services:
       # Optional: only needed when another site's pages call this API from the
       # browser. The bundled web app is same-origin and does not need it.
       CORS_ORIGINS: ${CORS_ORIGINS:-}
+      # Optional: set to 1 when a reverse proxy (nginx, Caddy, Traefik, a
+      # Cloudflare Tunnel) sits in front, so rate limits see real client IPs.
+      # Leave unset when browsers reach this port directly.
+      TRUST_PROXY: ${TRUST_PROXY:-}
       # Optional API keys. Each can also be set later in Settings.
       OMDB_API_KEY: ${OMDB_API_KEY:-}
       TRAKT_CLIENT_ID: ${TRAKT_CLIENT_ID:-}
@@ -143,7 +147,9 @@ services:
     container_name: drovie-jackett
     restart: unless-stopped
     ports:
-      - "${JACKETT_PORT:-9117}:9117"
+      # This machine only, by default: Jackett has no password until you set
+      # one. JACKETT_BIND=0.0.0.0 in .env opens it to your network.
+      - "${JACKETT_BIND:-127.0.0.1}:${JACKETT_PORT:-9117}:9117"
     environment:
       PUID: ${PUID:-1000}
       PGID: ${PGID:-1000}

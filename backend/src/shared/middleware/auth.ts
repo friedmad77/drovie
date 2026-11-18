@@ -2,6 +2,8 @@ import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { pool } from '../database/db';
 import { createServiceLogger } from '../../utils/logger';
+import { isInternalRequest } from '../utils/internalRequestToken';
+import { isAccessTokenCurrent } from '../auth/accessTokenVersion';
 
 const logger = createServiceLogger('Auth');
 
@@ -26,7 +28,7 @@ export const authenticateToken = async (req: AuthenticatedRequest, res: Response
     }
 
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET!) as { userId: number };
+    const decoded = jwt.verify(token, process.env.JWT_SECRET!) as { userId: number; tv?: unknown };
     
     const userResult = await pool.query('SELECT * FROM users WHERE id = $1', [decoded.userId]);
     
@@ -35,6 +37,9 @@ export const authenticateToken = async (req: AuthenticatedRequest, res: Response
     }
 
     const user = userResult.rows[0];
+    if (!isAccessTokenCurrent(decoded, user)) {
+      return res.status(401).json({ error: 'Token revoked' });
+    }
     req.user = {
       id: user.id,
       plexId: user.plex_id,
@@ -67,6 +72,16 @@ export const requireAdmin = (req: AuthenticatedRequest, res: Response, next: Nex
     return res.status(403).json({ error: 'Admin access required' });
   }
   next();
+};
+
+/**
+ * Gate for the browse routers (PLX-398): a signed-in user, or this server
+ * calling itself over loopback via `internalGet`. A request with a bearer
+ * token always goes through `authenticateToken` so `req.user` is set.
+ */
+export const requireSignedIn = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  if (!req.headers.authorization && isInternalRequest(req)) return next();
+  return authenticateToken(req, res, next);
 };
 
 // Alias for authenticateToken (commonly used name)

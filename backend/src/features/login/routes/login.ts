@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { getLoginPosterService } from '../services/loginPosterService';
 import { createServiceLogger } from '../../../utils/logger';
+import { authenticateToken, requireAdmin } from '../../../shared/middleware/auth';
 
 const router = Router();
 const logger = createServiceLogger('LoginRoutes');
@@ -25,9 +26,8 @@ router.get('/posters', async (_req: Request, res: Response) => {
 /**
  * POST /api/login/posters/refresh
  * Admin endpoint - refresh the poster cache
- * Note: This would require auth middleware if used
  */
-router.post('/posters/refresh', async (_req: Request, res: Response) => {
+router.post('/posters/refresh', authenticateToken, requireAdmin, async (_req: Request, res: Response) => {
   try {
     const loginPosterService = getLoginPosterService();
     await loginPosterService.invalidateCache();

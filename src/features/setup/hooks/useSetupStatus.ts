@@ -5,6 +5,8 @@ export interface SetupStatus {
   claimed: boolean;
   /** The owner finished the first-run wizard. */
   completed: boolean;
+  /** Claiming needs the one-time code from the server log (PLX-396). */
+  setupCodeRequired: boolean;
 }
 
 /**
@@ -21,7 +23,7 @@ export function useSetupStatus() {
       const response = await fetch('/api/setup/status', { cache: 'no-store' });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json() as SetupStatus;
-      setStatus({ claimed: !!data.claimed, completed: !!data.completed });
+      setStatus({ claimed: !!data.claimed, completed: !!data.completed, setupCodeRequired: !!data.setupCodeRequired });
     } catch {
       setStatus(null);
     } finally {

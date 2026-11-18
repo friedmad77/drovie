@@ -10,13 +10,17 @@ right:
    connections that stay open for an hour or more. If live progress never
    updates, or drops every 60–100 seconds, this is why.
 2. **Forwarded headers.** Send `X-Forwarded-For` and `X-Forwarded-Proto`.
-   Drovie trusts exactly one proxy hop, so put only one proxy between clients
-   and Drovie, or the client IPs in the audit log and rate limits will be your
-   proxy's.
+   Then set `TRUST_PROXY=1` in `.env`, so Drovie reads the client address
+   from the header that one proxy hop sets. Drovie ignores `X-Forwarded-For`
+   until you do, because without a proxy in front any client could set it and
+   choose its own rate-limit bucket. With two proxies in a row (say a
+   Cloudflare Tunnel into nginx), use `TRUST_PROXY=2`.
 
-The SSE stream carries the login token in its URL (`?token=...`), because
-browsers cannot set headers on an EventSource. Turn off access logging for
-`/api/sse/events` so tokens don't end up in proxy logs. The examples below do.
+Browsers cannot set headers on an EventSource, so the web app opens the SSE
+stream with a one-time ticket that expires in a minute. Older Drovie for Plex
+builds still put the login token itself in the URL (`?token=...`), so turn off
+access logging for `/api/sse/events` to keep tokens out of proxy logs. The
+examples below do.
 
 After the proxy is up, set the public address (**Settings → Email notifications**, the app URL field) to the HTTPS URL,
 so links in emails and push notifications point at it.

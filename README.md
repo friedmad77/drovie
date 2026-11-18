@@ -24,7 +24,7 @@ You need a machine with Docker that can reach your Plex Media Server, and the Pl
 curl -fsSL https://raw.githubusercontent.com/friedmad77/drovie/main/install.sh | sh
 ```
 
-It makes a `drovie` folder, starts Drovie and Postgres, and prints the address to open. There is nothing to fill in first. Sign in with Plex: the first sign-in becomes the admin and opens a setup wizard, which asks for a free TMDB key and finds your Plex server.
+It makes a `drovie` folder, starts Drovie and Postgres, and prints the address to open. There is nothing to fill in first. Sign in with Plex and the setup code the installer prints: the first sign-in becomes the admin and opens a setup wizard, which asks for a free TMDB key and finds your Plex server.
 
 Prefer to see every step, or put it behind a reverse proxy? The [self-hosting guide](docs/self-hosting/README.md) covers the by-hand install, upgrades, backups and troubleshooting. To update later, run the same command again.
 

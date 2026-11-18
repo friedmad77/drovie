@@ -1,5 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import { randomUUID } from 'crypto';
+import { randomBytes, randomUUID } from 'crypto';
 import jwt from 'jsonwebtoken';
 import { pool } from '../../../shared/database/db';
 import { sseManager } from '../../../shared/services/sseManager';
@@ -7,6 +7,7 @@ import { transferStateTracker } from '../../external-services/services/transferS
 import { radarrQueueMonitor } from '../../acquisition/radarrQueueMonitor';
 import { sonarrQueueMonitor } from '../../acquisition/sonarrQueueMonitor';
 import { authenticateToken } from '../../../shared/middleware/auth';
+import { isAccessTokenCurrent } from '../../../shared/auth/accessTokenVersion';
 import { logStreamError } from '../../../shared/utils/clientDisconnect';
 import { createServiceLogger } from '../../../utils/logger';
 
@@ -21,34 +22,84 @@ interface AuthenticatedRequest extends Request {
   };
 }
 
-/**
- * SSE-specific auth middleware
- *
- * EventSource API cannot send custom headers, so we accept token via query parameter
- * Format: /api/sse/events?token=JWT_TOKEN
- */
+// ---------------------------------------------------------------------------
+// SSE auth (PLX-399)
+//
+// EventSource cannot set headers, so the stream has always taken the login
+// JWT as `?token=`, which puts a day-long credential in proxy and access logs.
+// The web app now trades its token for a ticket first: random, single use,
+// valid for a minute, and useless for anything but opening one stream. Native
+// clients that can set headers may send `Authorization: Bearer`. `?token=`
+// still works so shipped iOS builds keep their live updates.
+
+const TICKET_TTL_MS = 60_000;
+const MAX_TICKETS = 10_000;
+const tickets = new Map<string, { userId: number; expiresAt: number }>();
+
+function pruneTickets(now: number): void {
+  for (const [key, value] of tickets) {
+    if (value.expiresAt <= now) tickets.delete(key);
+  }
+}
+
+/** Mint a one-time stream ticket for this user. */
+export function issueSseTicket(userId: number, now: number = Date.now()): string {
+  pruneTickets(now);
+  if (tickets.size >= MAX_TICKETS) {
+    // Oldest first: Map iterates in insertion order.
+    const oldest = tickets.keys().next().value;
+    if (oldest) tickets.delete(oldest);
+  }
+  const ticket = randomBytes(32).toString('base64url');
+  tickets.set(ticket, { userId, expiresAt: now + TICKET_TTL_MS });
+  return ticket;
+}
+
+/** Spend a ticket. Returns its user id, or null if unknown, used or expired. */
+export function redeemSseTicket(ticket: string, now: number = Date.now()): number | null {
+  const entry = tickets.get(ticket);
+  if (!entry) return null;
+  tickets.delete(ticket);
+  return entry.expiresAt > now ? entry.userId : null;
+}
+
+async function loadSseUser(userId: number) {
+  const userResult = await pool.query('SELECT id, username, is_admin, token_version FROM users WHERE id = $1', [userId]);
+  return userResult.rows[0] ?? null;
+}
+
 const authenticateSSE = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   try {
-    // Try to get token from query parameter (for EventSource)
-    const token = req.query.token as string;
+    const ticket = typeof req.query.ticket === 'string' ? req.query.ticket : undefined;
+    const header = req.headers.authorization;
+    const bearer = header?.startsWith('Bearer ') ? header.slice(7) : undefined;
+    const queryToken = typeof req.query.token === 'string' ? req.query.token : undefined;
 
-    if (!token) {
-      logger.warn('SSE connection attempted without token');
-      return res.status(401).json({ error: 'Access token required in query parameter' });
+    let user;
+    if (ticket) {
+      const userId = redeemSseTicket(ticket);
+      if (userId == null) {
+        return res.status(401).json({ error: 'Invalid or expired ticket' });
+      }
+      user = await loadSseUser(userId);
+    } else {
+      const token = bearer ?? queryToken;
+      if (!token) {
+        logger.warn('SSE connection attempted without credentials');
+        return res.status(401).json({ error: 'Access token required' });
+      }
+      const decoded = jwt.verify(token, process.env.JWT_SECRET!) as { userId: number; tv?: unknown };
+      user = await loadSseUser(decoded.userId);
+      if (user && !isAccessTokenCurrent(decoded, user)) {
+        return res.status(401).json({ error: 'Token revoked' });
+      }
     }
 
-    // Verify JWT token
-    const decoded = jwt.verify(token, process.env.JWT_SECRET!) as { userId: number };
-
-    // Fetch user from database
-    const userResult = await pool.query('SELECT * FROM users WHERE id = $1', [decoded.userId]);
-
-    if (userResult.rows.length === 0) {
-      logger.warn(`SSE connection attempted with invalid user ID: ${decoded.userId}`);
+    if (!user) {
+      logger.warn('SSE connection attempted for a user that no longer exists');
       return res.status(401).json({ error: 'User not found' });
     }
 
-    const user = userResult.rows[0];
     req.user = {
       id: user.id,
       username: user.username,
@@ -59,7 +110,7 @@ const authenticateSSE = async (req: AuthenticatedRequest, res: Response, next: N
     next();
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : 'Authentication failed';
-    logger.error('SSE authentication error:', errorMessage);
+    logger.debug('SSE authentication error:', errorMessage);
 
     if (errorMessage.includes('jwt expired')) {
       return res.status(401).json({ error: 'Token expired' });
@@ -70,6 +121,15 @@ const authenticateSSE = async (req: AuthenticatedRequest, res: Response, next: N
     }
   }
 };
+
+/**
+ * POST /api/sse/ticket — trade the bearer token for a one-time stream ticket.
+ * Open `/api/sse/events?ticket=<ticket>` within a minute.
+ */
+router.post('/ticket', authenticateToken, (req: AuthenticatedRequest, res: Response) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ ticket: issueSseTicket(req.user!.id), expiresIn: TICKET_TTL_MS / 1000 });
+});
 
 /**
  * SSE endpoint for real-time request updates

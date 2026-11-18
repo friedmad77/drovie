@@ -6,6 +6,7 @@
  */
 
 import { pool } from '../../../shared/database/db';
+import { isSafePlexThumbPath } from '../../plex/services/plexProxySafety';
 import { tmdbGet } from '../../../shared/tmdb/tmdbClient';
 import settingsService from './settingsService';
 import newsletterRecipientService, { NewsletterRecipient } from './newsletterRecipientService';
@@ -376,7 +377,7 @@ function getProxiedPlexThumbUrl(thumbPath: string | null | undefined, baseUrl: s
   if (!thumbPath) return null;
 
   // Validate it looks like a Plex thumb path
-  if (!thumbPath.startsWith('/library/metadata/') || !thumbPath.includes('/thumb/')) {
+  if (!isSafePlexThumbPath(thumbPath)) {
     return null;
   }
 

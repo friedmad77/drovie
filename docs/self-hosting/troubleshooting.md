@@ -23,10 +23,12 @@ curl -s http://localhost:3001/health
 ## I can't sign in
 
 - **"This server is new and has no owner yet"**: expected on a fresh install.
-  Sign in with the Plex account that **owns** your Plex server. That account
-  becomes the admin.
-- **Someone else claimed the install first**: only the first sign-in on a
-  fresh install claims it. If the wrong account got there first, stop the app,
+  Enter the setup code from the server log
+  (`docker compose logs app | grep 'setup code'`) and sign in with the Plex
+  account that **owns** your Plex server. That account becomes the admin. The
+  code is printed again on every restart until the server has an owner.
+- **Someone else claimed the install first**: only the first sign-in with the
+  setup code claims a fresh install. If the wrong account got there first, stop the app,
   delete the database volume (`docker compose down -v`, which erases all data),
   and start again.
 - **A user is told they don't have access**: they must have access to the Plex

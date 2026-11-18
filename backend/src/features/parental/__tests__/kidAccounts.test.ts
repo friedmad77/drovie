@@ -163,8 +163,8 @@ describe('assertRequestAllowedForCap', () => {
     await expect(assertRequestAllowedForCap(1, { mediaType: 'tv', tmdbId: 5 })).resolves.toBeUndefined();
   });
 
-  it('lets the request through when the cap cannot be read', async () => {
+  it('refuses the request when the cap cannot be read (fails closed, PLX-399)', async () => {
     mockQuery.mockRejectedValue(new Error('db down'));
-    await expect(assertRequestAllowedForCap(1, { mediaType: 'movie', tmdbId: 2 })).resolves.toBeUndefined();
+    await expect(assertRequestAllowedForCap(1, { mediaType: 'movie', tmdbId: 2 })).rejects.toThrow('db down');
   });
 });

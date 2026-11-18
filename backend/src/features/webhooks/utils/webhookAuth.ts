@@ -6,6 +6,8 @@ import { createServiceLogger } from '../../../utils/logger';
 
 const logger = createServiceLogger('WebhookAuth');
 
+const LOGGED_WEBHOOK_HEADERS = ['user-agent', 'content-type', 'content-length'] as const;
+
 /**
  * Webhook authentication and validation utilities
  */
@@ -131,10 +133,13 @@ export class WebhookAuth {
     }
   ): Promise<void> {
     try {
-      // Remove sensitive headers before logging
-      const sanitizedHeaders = { ...data.headers };
-      delete sanitizedHeaders['x-webhook-key'];
-      delete sanitizedHeaders['authorization'];
+      // Keep only headers worth debugging with (PLX-394). Deleting the known
+      // secrets one by one kept cookies, forwarding headers and anything a
+      // proxy added.
+      const sanitizedHeaders: Record<string, unknown> = {};
+      for (const name of LOGGED_WEBHOOK_HEADERS) {
+        if (data.headers[name] !== undefined) sanitizedHeaders[name] = data.headers[name];
+      }
 
       await pool.query(
         `INSERT INTO webhook_logs

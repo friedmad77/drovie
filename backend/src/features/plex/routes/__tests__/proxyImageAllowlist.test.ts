@@ -8,10 +8,15 @@ describe('matchProxyImageSource (SSRF allowlist)', () => {
       ['fanart.tv', 'Fanart.tv'],
       ['assets.fanart.tv', 'Fanart.tv'],
       ['images.fanart.tv', 'Fanart.tv'],
-      ['1-2-3-4.abc123hash.plex.direct', 'Plex'],
       ['app.plex.tv', 'Plex'],
     ])('%s -> %s', (host, expected) => {
       expect(matchProxyImageSource(host, null)).toBe(expected);
+    });
+
+    it('allows plex.direct names for the configured server only (PLX-393)', () => {
+      const configured = '192-168-1-50.abc123hash.plex.direct';
+      expect(matchProxyImageSource('10-0-0-7.abc123hash.plex.direct', configured)).toBe('Plex');
+      expect(matchProxyImageSource('192-168-1-50.otherhash.plex.direct', '192.168.1.50')).toBe('Plex');
     });
 
     it('allows the operator-configured Plex host (even a LAN host/IP)', () => {
@@ -32,6 +37,12 @@ describe('matchProxyImageSource (SSRF allowlist)', () => {
       'tmdb.org.attacker.net',
     ])('rejects %s', (host) => {
       expect(matchProxyImageSource(host, null)).toBeNull();
+    });
+
+    it('rejects plex.direct names for other servers: they resolve to any IP they encode (PLX-393)', () => {
+      expect(matchProxyImageSource('127-0-0-1.attackerhash.plex.direct', null)).toBeNull();
+      expect(matchProxyImageSource('169-254-169-254.attackerhash.plex.direct', '192.168.1.50')).toBeNull();
+      expect(matchProxyImageSource('127-0-0-1.attackerhash.plex.direct', '192-168-1-50.abc123hash.plex.direct')).toBeNull();
     });
 
     it('rejects an arbitrary host even when a Plex host is configured', () => {

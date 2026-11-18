@@ -229,7 +229,10 @@ describe('ServerEventsContext', () => {
       expect(mockEventSourceInstances.length).toBe(0);
     });
 
-    it('should connect when user is authenticated and auth ready', async () => {
+    it('should connect with a one-time ticket, never the login token (PLX-399)', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        new Response(JSON.stringify({ ticket: 'one-time-ticket', expiresIn: 60 }), { status: 200 })
+      );
       render(
         <ServerEventsProvider>
           <TestComponent />
@@ -250,7 +253,13 @@ describe('ServerEventsContext', () => {
       const eventSource = mockEventSourceInstances[0];
       expect(eventSource).toBeDefined();
       expect(eventSource.url).toContain('/api/sse/events');
-      expect(eventSource.url).toContain('token=test-token');
+      expect(eventSource.url).toContain('ticket=one-time-ticket');
+      expect(eventSource.url).not.toContain('test-token');
+      expect(fetchSpy).toHaveBeenCalledWith('/api/sse/ticket', expect.objectContaining({
+        method: 'POST',
+        headers: { Authorization: 'Bearer test-token' },
+      }));
+      fetchSpy.mockRestore();
     });
 
     it('should not connect when no auth token', async () => {

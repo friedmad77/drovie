@@ -667,9 +667,14 @@ class PlexStreamingService {
       return { body: null, contentType: 'text/plain', status: 503 };
     }
 
+    // Never fall back to the owner's token here: the path comes from a client
+    // request, and the owner's token reads everything on the server (PLX-395).
+    if (!userToken) {
+      return { body: null, contentType: 'text/plain', status: 403 };
+    }
+
     try {
-      // Use user's server-scoped token if provided for proper attribution
-      const streamToken = userToken || this.token!;
+      const streamToken = userToken;
       // Ensure path starts with /
       const normalizedPath = path.startsWith('/') ? path : `/${path}`;
       const url = `${this.baseUrl}${normalizedPath}${normalizedPath.includes('?') ? '&' : '?'}X-Plex-Token=${streamToken}`;

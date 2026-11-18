@@ -160,8 +160,11 @@ const AppContent = () => {
         <IOSAppPromoBanner />
         <Login
           setupMessage={setupStatus && !setupStatus.claimed
-            ? 'This server is new and has no owner yet. Sign in with the Plex account that owns your Plex Media Server to set it up.'
+            ? setupStatus.setupCodeRequired
+              ? 'This server is new and has no owner yet. Enter the setup code from the server log, then sign in with the Plex account that owns your Plex Media Server.'
+              : 'This server is new and has no owner yet. Sign in with the Plex account that owns your Plex Media Server to set it up.'
             : undefined}
+          setupCodeRequired={!!setupStatus?.setupCodeRequired}
           onLogin={login}
           onPlexOAuthLogin={plexOAuthLogin}
           onCompleteAutoLogin={completeAutoLogin}

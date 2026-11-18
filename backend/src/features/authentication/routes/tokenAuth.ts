@@ -5,6 +5,7 @@ import { refreshTokenService } from '../services/refreshTokenService';
 import { authService } from '../services/authService';
 import { getDeviceInfo } from './helpers';
 import { createServiceLogger } from '../../../utils/logger';
+import { tokenVersionOf } from '../../../shared/auth/accessTokenVersion';
 
 const logger = createServiceLogger('TokenAuth');
 
@@ -142,7 +143,8 @@ router.post('/complete-auto-login', async (req, res) => {
         userId: dbUser.id,
         plexId: dbUser.plex_id,
         username: dbUser.username,
-        isAdmin: dbUser.is_admin
+        isAdmin: dbUser.is_admin,
+        tv: tokenVersionOf(dbUser)
       },
       process.env.JWT_SECRET!,
       { expiresIn: '1d' }

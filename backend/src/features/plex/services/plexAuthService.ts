@@ -113,6 +113,27 @@ export function parsePlexUsersXml(xml: string): PlexTvUser[] {
   return users;
 }
 
+/**
+ * Pure membership test behind `isUserAuthorizedOnServer` (PLX-392): plex.tv
+ * account id, else email. Ids 0 and 1 are PMS-local ids (1 is the owner on
+ * every server's /accounts list), never a plex.tv account, so they never match.
+ */
+export function isAccountInServerUsers(
+  account: { plexId?: number | string | null; email?: string | null },
+  serverUsers: unknown[]
+): boolean {
+  const plexId = account.plexId === undefined || account.plexId === null ? '' : String(account.plexId).trim();
+  const email = account.email?.trim().toLowerCase() || '';
+  const usableId = plexId !== '' && plexId !== '0' && plexId !== '1';
+
+  return serverUsers.some((user) => {
+    const u = user as { id?: string | number; email?: string };
+    const serverId = u.id === undefined || u.id === null ? '' : String(u.id).trim();
+    if (usableId && serverId === plexId) return true;
+    return email !== '' && typeof u.email === 'string' && u.email.trim().toLowerCase() === email;
+  });
+}
+
 class PlexAuthService {
   private baseUrl: string | null = null;
   private token: string | null = null;
@@ -444,59 +465,31 @@ class PlexAuthService {
     return null;
   }
 
+  /**
+   * Does this plex.tv account have access to the server?
+   *
+   * SECURITY (PLX-392): matches on the plex.tv account id, and on email as
+   * the only fallback (the env-configured owner entry has no id). It used to
+   * compare every name field against every other, so an outsider whose Plex
+   * username matched a managed user's free-form name ("Kids", "Guest") or a
+   * local account's display name was let in. Titles and names are display
+   * text and never grant access.
+   */
   async isUserAuthorizedOnServer(userInfo: {
-    username: string;
-    email: string;
-    title: string;
-    loginUsername: string;
+    plexId?: number | string | null;
+    email?: string | null;
+    username?: string;
+    title?: string;
+    loginUsername?: string;
   }): Promise<boolean> {
     try {
-      this.logger.serviceDebug('plex', `Checking authorization for user:`, JSON.stringify(userInfo, null, 2));
-
-      // Get the list of users authorized on this Plex server
       const serverUsers = await this.getServerUsers();
-      this.logger.serviceDebug('plex', `Found ${serverUsers.length} server users for authorization check`);
-
       if (serverUsers.length === 0) {
-        this.logger.serviceDebug('plex', 'No server users found - this will cause authorization to fail');
+        this.logger.serviceDebug('plex', 'No server users found - authorization denied');
         return false;
       }
-
-      // Check if any of the user's identifiers match the authorized users list
-      const isAuthorized = serverUsers.some((user: unknown) => {
-        const u = user as { email?: string; username?: string; title?: string; name?: string };
-
-        // Check against all possible user identifiers
-        const userIdentifiers = [
-          userInfo.email?.toLowerCase(),
-          userInfo.username?.toLowerCase(),
-          userInfo.title?.toLowerCase(),
-          userInfo.loginUsername?.toLowerCase()
-        ].filter(Boolean);
-
-        const serverIdentifiers = [
-          u.email?.toLowerCase(),
-          u.username?.toLowerCase(),
-          u.title?.toLowerCase(),
-          u.name?.toLowerCase()
-        ].filter(Boolean);
-
-        this.logger.serviceDebug('plex', `Comparing user identifiers ${JSON.stringify(userIdentifiers)} against server identifiers ${JSON.stringify(serverIdentifiers)}`);
-
-        // Return true if any user identifier matches any server identifier
-        const matches = userIdentifiers.some(userIdent =>
-          serverIdentifiers.some(serverIdent => userIdent === serverIdent)
-        );
-
-        if (matches) {
-          this.logger.serviceDebug('plex', `Found matching user:`, JSON.stringify(u, null, 2));
-        }
-
-        return matches;
-      });
-
-      this.logger.serviceDebug('plex', `Authorization ${isAuthorized ? 'GRANTED' : 'DENIED'} for ${userInfo.loginUsername}`);
-
+      const isAuthorized = isAccountInServerUsers(userInfo, serverUsers);
+      this.logger.serviceDebug('plex', `Authorization ${isAuthorized ? 'GRANTED' : 'DENIED'} for plex account ${userInfo.plexId ?? 'unknown'}`);
       return isAuthorized;
     } catch (error) {
       this.logger.error('Error checking user authorization on server:', error);

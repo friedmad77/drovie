@@ -261,6 +261,8 @@ class RefreshTokenService {
       SET revoked = TRUE, revoked_at = NOW(), revoked_reason = $1
       WHERE user_id = $2 AND revoked = FALSE
     `, [reason, userId]);
+    // Access tokens already issued stop working too (PLX-399).
+    await pool.query('UPDATE users SET token_version = token_version + 1 WHERE id = $1', [userId]);
   }
 
   /**

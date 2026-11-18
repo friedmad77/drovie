@@ -178,11 +178,11 @@ describe('/api/setup', () => {
   });
 
   describe('GET /status', () => {
-    it('is public and reveals only whether the install is claimed and complete', async () => {
+    it('is public and reveals only whether the install is claimed, complete and needs a setup code', async () => {
       const res = await request(app()).get('/api/setup/status');
 
       expect(res.status).toBe(200);
-      expect(res.body).toEqual({ claimed: true, completed: false });
+      expect(res.body).toEqual({ claimed: true, completed: false, setupCodeRequired: false });
       expect(res.headers['cache-control']).toBe('no-store');
     });
   });

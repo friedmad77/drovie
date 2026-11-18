@@ -1,4 +1,4 @@
-export { getContentRating, getContentRatings, type MediaRef } from './contentRatingService';
+export { getContentRating, getContentRatings, refKey, type MediaRef } from './contentRatingService';
 export {
   assertRequestAllowedForCap,
   ContentRestrictedError,
