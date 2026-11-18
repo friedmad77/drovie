@@ -211,6 +211,7 @@ router.post('/plex/oauth-login', async (req, res) => {
     // server, and before the wizard picks one there is nothing to check.
     if (!isServerOwner) try {
       const isAuthorized = await plexAuthService.isUserAuthorizedOnServer({
+        plexId: plexUser.id,
         username: plexUser.username,
         email: plexUser.email,
         title: plexUser.title,

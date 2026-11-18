@@ -293,12 +293,7 @@ class PlexService {
   }
 
   /** @deprecated Use plexAuthService.isUserAuthorizedOnServer() directly */
-  async isUserAuthorizedOnServer(userInfo: {
-    username: string;
-    email: string;
-    title: string;
-    loginUsername: string;
-  }): Promise<boolean> {
+  async isUserAuthorizedOnServer(userInfo: Parameters<typeof plexAuthService.isUserAuthorizedOnServer>[0]): Promise<boolean> {
     return plexAuthService.isUserAuthorizedOnServer(userInfo);
   }
 

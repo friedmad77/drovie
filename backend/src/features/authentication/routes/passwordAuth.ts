@@ -42,6 +42,7 @@ router.post('/login', async (req, res) => {
       if (!isServerOwner) {
         try {
           const isAuthorized = await plexAuthService.isUserAuthorizedOnServer({
+            plexId: plexUser.id,
             username: plexUser.username,
             email: plexUser.email,
             title: plexUser.title,
@@ -116,6 +117,7 @@ router.post('/login', async (req, res) => {
     // Check if user is authorized on the Plex server. The owner always is.
     if (!isServerOwner) try {
       const isAuthorized = await plexAuthService.isUserAuthorizedOnServer({
+        plexId: user.id,
         username: user.username,
         email: user.email,
         title: user.title,
