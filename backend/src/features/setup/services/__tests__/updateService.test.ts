@@ -122,7 +122,8 @@ describe('checkForUpdates', () => {
     mockGitHub({
       '/repos/friedmad77/drovie/releases': { body: releases },
       '/repos/friedmad77/drovie/commits/nightly': { body: commit('1111111aaaa', 'nightly tip', '2026-11-18T08:20:00Z') },
-      '/repos/friedmad77/drovie/commits/main': { body: commit('2222222bbbb', 'main tip', '2026-11-18T15:00:00Z') },
+      '/repos/friedmad77/drovie/commits/edge': { body: commit('2222222bbbb', 'edge tip', '2026-11-18T15:00:00Z') },
+      '/repos/friedmad77/drovie/commits/main': { body: commit('3333333cccc', 'main tip, not published yet', '2026-11-18T16:00:00Z') },
     });
     const r = await checkForUpdates('stable', { version: '0.7.3', commit: null }, {});
     expect(r.channels).toEqual({
@@ -131,6 +132,15 @@ describe('checkForUpdates', () => {
       nightly: { version: 'nightly', commit: '1111111', publishedAt: '2026-11-18T08:20:00Z' },
       edge: { version: 'edge', commit: '2222222', publishedAt: '2026-11-18T15:00:00Z' },
     });
+  });
+
+  it('edge reads main for its label until the edge tag exists', async () => {
+    mockGitHub({
+      '/repos/friedmad77/drovie/releases': { body: releases },
+      '/repos/friedmad77/drovie/commits/main': { body: commit('3333333cccc', 'main tip', '2026-11-18T16:00:00Z') },
+    });
+    const r = await checkForUpdates('stable', { version: '0.7.3', commit: null }, {});
+    expect(r.channels.edge).toEqual({ version: 'edge', commit: '3333333', publishedAt: '2026-11-18T16:00:00Z' });
   });
 
   it('a commit lookup that fails leaves that channel empty and the check intact', async () => {
@@ -159,7 +169,28 @@ describe('checkForUpdates', () => {
     expect(r.updateAvailable).toBe(false);
   });
 
-  it('edge compares the build commit with main', async () => {
+  it('edge compares with the edge tag, so merges with no image yet are not "available" (PLX-390)', async () => {
+    const fetchMock = mockGitHub({
+      '/repos/friedmad77/drovie/releases': { body: [] },
+      '/repos/friedmad77/drovie/compare/abc1234...edge': {
+        body: {
+          status: 'ahead', ahead_by: 1, html_url: 'https://github.com/friedmad77/drovie/compare/abc1234...edge',
+          base_commit: commit('abc1234ffff', 'feat: old', '2026-11-09T00:00:00Z'),
+          commits: [commit('ddd4444ffff', 'fix: published (#42)', '2026-11-14T00:00:00Z')],
+        },
+      },
+      // main is further ahead, but those commits have no edge image yet.
+      '/repos/friedmad77/drovie/compare/abc1234...main': {
+        body: { status: 'ahead', ahead_by: 3, html_url: '', base_commit: commit('abc1234ffff', 'x', '2026-11-09T00:00:00Z'), commits: [] },
+      },
+    });
+    const r = await checkForUpdates('edge', { version: 'edge', commit: 'abc1234' }, {});
+    expect(r.behindBy).toBe(1);
+    expect(r.latest).toMatchObject({ version: 'edge', commit: 'ddd4444' });
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('compare/abc1234...main'))).toBe(false);
+  });
+
+  it('edge falls back to main until the first publish has moved the edge tag', async () => {
     mockGitHub({
       '/repos/friedmad77/drovie/releases': { body: releases },
       '/repos/friedmad77/drovie/compare/abc1234...main': {

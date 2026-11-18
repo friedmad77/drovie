@@ -4,10 +4,11 @@
 //
 // 1. "Is there a newer Drovie on my channel?" The server asks GitHub about the
 //    drovie repository at most every six hours (an admin can ask sooner) and
-//    keeps the answer in memory. Stable and beta compare release tags. Edge
-//    compares this build's commit with drovie's main branch; nightly with the
-//    `nightly` git tag, which the daily publish moves to the commit it built
-//    (PLX-382), so a nightly install isn't told about merges no image has yet.
+//    keeps the answer in memory. Stable and beta compare release tags. Nightly
+//    and edge compare this build's commit with the `nightly` and `edge` git
+//    tags, which each publish moves to the commit it built (PLX-382, PLX-390),
+//    so an install isn't told about merges no image has yet. Until the first
+//    edge publish moves its tag, edge compares with main.
 // 2. "Which channel or version should this server run?" The admin's choice is
 //    stored as two settings, `update_channel` and `update_pin`. Nothing in this
 //    process acts on it. Production's deploy job reads it
@@ -47,8 +48,11 @@ const SEMVER = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
 const SHA_PIN = /^(sha|nightly)-[0-9a-f]{7,40}$/;
 /** Channels whose builds are commits of main rather than tagged releases. */
 export const COMMIT_CHANNELS: readonly Channel[] = ['nightly', 'edge'];
-/** The git ref each commit channel is compared against. */
-const COMMIT_CHANNEL_REF: Record<string, string> = { nightly: 'nightly', edge: 'main' };
+/** The git ref each commit channel is compared against: the tag its publish moves. */
+const COMMIT_CHANNEL_REF: Record<string, string> = { nightly: 'nightly', edge: 'edge' };
+/** Edge before its tag exists (published before PLX-390): main, as it used to be. */
+const EDGE_FALLBACK_REF = 'main';
+const isNotFound = (err: unknown) => err instanceof GitHubError && err.status === 404;
 /** Tags that move: pinning one would not pin anything. */
 const MOVING_TAGS = new Set(['stable', 'beta', 'nightly', 'latest', 'edge']);
 
@@ -340,7 +344,12 @@ export async function checkForUpdates(
   let compare: GhCompare | null = null;
   if (build.commit && /^[0-9a-f]{7,40}$/.test(build.commit)) {
     try {
-      compare = await github<GhCompare>(`/repos/${repo}/compare/${build.commit}...${head}`, env);
+      try {
+        compare = await github<GhCompare>(`/repos/${repo}/compare/${build.commit}...${head}`, env);
+      } catch (err) {
+        if (channel !== 'edge' || !isNotFound(err)) throw err;
+        compare = await github<GhCompare>(`/repos/${repo}/compare/${build.commit}...${EDGE_FALLBACK_REF}`, env);
+      }
     } catch (err) {
       if (err instanceof GitHubError && err.status === 404 && channel === 'nightly') {
         // Either GitHub doesn't know this commit, or no nightly has been published yet.
@@ -418,8 +427,9 @@ export async function checkForUpdates(
 
 /**
  * The newest build on each channel (PLX-390). Stable and beta come from the
- * release list already fetched; nightly is the commit the `nightly` tag points
- * at (the daily publish moves it to what it built), edge the tip of main. A
+ * release list already fetched; nightly and edge are the commits their git
+ * tags point at, which each publish moves to what it built (edge falls back to
+ * main until its first publish has moved the tag). A
  * commit lookup that fails leaves that channel null rather than failing the
  * check: this is a label on the channel list, not the update answer.
  */
@@ -430,8 +440,15 @@ async function latestPerChannel(raw: GhRelease[], repo: string, env: NodeJS.Proc
   const asLatest = (r: GhRelease | undefined): ChannelLatest | null =>
     r ? { version: r.tag_name.replace(/^v/, ''), commit: null, publishedAt: r.published_at } : null;
   const tip = async (ch: 'nightly' | 'edge'): Promise<ChannelLatest | null> => {
+    const lookup = (ref: string) => github<GhCommit>(`/repos/${repo}/commits/${ref}`, env);
     try {
-      const c = await github<GhCommit>(`/repos/${repo}/commits/${COMMIT_CHANNEL_REF[ch]}`, env);
+      let c: GhCommit;
+      try {
+        c = await lookup(COMMIT_CHANNEL_REF[ch]);
+      } catch (err) {
+        if (ch !== 'edge' || !isNotFound(err)) throw err;
+        c = await lookup(EDGE_FALLBACK_REF);
+      }
       return { version: ch, commit: c.sha.slice(0, 7), publishedAt: commitDate(c) };
     } catch {
       return null;

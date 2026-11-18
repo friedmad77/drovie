@@ -25,7 +25,10 @@ name: Publish image
 # gives self-hosters who want early changes one image a day instead of one per
 # merge. After each nightly the merge job moves the `nightly` git tag to the
 # commit it built: the gate skips a day when that tag is already the newest
-# green commit, and the in-app update check compares against it.
+# green commit, and the in-app update check compares against it. Each edge
+# build likewise moves the `edge` git tag (PLX-390), so the update check sees
+# what was actually published rather than main's tip, which runs ahead of it
+# while an image builds and stays ahead after a red CI.
 # A stable release moves beta too, so beta is never behind stable. The image
 # carries its channel and version as DROVIE_CHANNEL / APP_VERSION, reported by
 # GET /api/version.
@@ -235,7 +238,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
-      # write: a nightly moves the `nightly` git tag to the commit it built.
+      # write: a nightly or edge build moves its git tag to the commit it built.
       contents: write
       packages: write
 
@@ -310,6 +313,18 @@ jobs:
         run: |
           git tag -f nightly "$SHA"
           git push -f origin refs/tags/nightly
+
+      # The `edge` git tag marks what the newest edge image was built from (PLX-390), for the in-app
+      # update check on the edge channel, the same way `nightly` does above. Never fails the
+      # publish; the app compares with main until the tag first exists.
+      - name: Move the edge tag
+        if: steps.channel.outputs.channel == 'edge'
+        continue-on-error: true
+        env:
+          SHA: ${{ needs.gate.outputs.sha }}
+        run: |
+          git tag -f edge "$SHA"
+          git push -f origin refs/tags/edge
 
       # Optional: tell a deployment that a new image is out, so it can pull it
       # now instead of waiting for its own poll (PLX-372). Set the secret
