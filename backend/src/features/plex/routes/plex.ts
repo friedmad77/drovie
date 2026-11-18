@@ -12,6 +12,13 @@ import { pool } from '../../../shared/database/db';
 import { createAvailabilityCheckService } from '../../requests/services/availabilityCheckService';
 import { createServiceLogger } from '../../../utils/logger';
 import { corsOriginForResponse } from '../../../shared/utils/corsOrigin';
+import {
+  isImageContentType,
+  isSafePlexThumbPath,
+  matchProxyImageSource,
+  MAX_PROXY_IMAGE_BYTES,
+  resolvesToAllowedAddress,
+} from '../services/plexProxySafety';
 
 const logger = createServiceLogger('Plex');
 
@@ -263,9 +270,12 @@ router.get('/proxy-thumb', async (req, res) => {
       return res.status(400).json({ error: 'Plex thumb path is required' });
     }
 
-    // Validate the path starts with /library/metadata/ for security
-    if (!thumbPath.startsWith('/library/metadata/') || !thumbPath.includes('/thumb/')) {
-      logger.warn(`Rejected invalid Plex thumb path: ${thumbPath.substring(0, 50)}...`);
+    // SECURITY (PLX-391): this route is public (email clients load it) and
+    // appends the owner's Plex token, so the path must be exactly a thumb
+    // path. A prefix check let `/library/metadata/1/thumb/../../../../accounts`
+    // through, which URL parsing resolves to `/accounts`.
+    if (!isSafePlexThumbPath(thumbPath)) {
+      logger.warn(`Rejected invalid Plex thumb path: ${String(thumbPath).substring(0, 50)}...`);
       return res.status(400).json({ error: 'Invalid Plex thumb path' });
     }
 
@@ -291,9 +301,13 @@ router.get('/proxy-thumb', async (req, res) => {
       })
     });
 
-    // Set headers for the response
+    // Relay images only: whatever Plex answers here, it is served under our origin.
     const rawContentType = response.headers['content-type'];
-    const contentType = typeof rawContentType === 'string' ? rawContentType : 'image/jpeg';
+    if (!isImageContentType(rawContentType)) {
+      response.data.destroy();
+      return res.status(502).json({ error: 'Plex did not return an image' });
+    }
+    const contentType = rawContentType;
 
     res.writeHead(200, {
       'Access-Control-Allow-Origin': '*',
@@ -305,18 +319,16 @@ router.get('/proxy-thumb', async (req, res) => {
 
     // Stream the image to the client
     response.data.on('error', (streamError: Error) => {
-      if (!res.headersSent) {
-        res.status(500).json({ error: 'Stream error', details: streamError.message });
-      }
+      logger.warn('Stream error during Plex thumb proxy:', streamError.message);
+      res.destroy();
     });
 
     response.data.pipe(res);
   } catch (error) {
     logger.error('Error proxying Plex thumb:', error);
-    res.status(500).json({
-      error: 'Failed to proxy Plex thumbnail',
-      details: error instanceof Error ? error.message : 'Unknown error'
-    });
+    if (!res.headersSent) {
+      res.status(500).json({ error: 'Failed to proxy Plex thumbnail' });
+    }
   }
 });
 
@@ -336,25 +348,9 @@ router.options('/proxy-image', (req, res) => {
   res.sendStatus(204);
 });
 
-// SECURITY (SSRF): match a request hostname against the proxy-image allowlist.
-// Matches on the *parsed* hostname (exact host or proper subdomain suffix), never a
-// substring of the raw URL. Returns the source name, or null if not allowed.
-//   - TMDB / Fanart.tv: fixed public image CDNs
-//   - *.plex.direct / *.plex.tv: Plex remote-access domains (valid certs over LAN IPs)
-//   - plexHost: the operator-configured Plex server host (may be a LAN host/IP)
-export function matchProxyImageSource(
-  hostname: string,
-  plexHost: string | null
-): 'Plex' | 'Fanart.tv' | 'TMDB' | null {
-  const h = hostname.toLowerCase();
-  const isSuffix = (suffix: string) => h === suffix || h.endsWith(`.${suffix}`);
-
-  if (isSuffix('tmdb.org') || isSuffix('themoviedb.org')) return 'TMDB';
-  if (isSuffix('fanart.tv')) return 'Fanart.tv';
-  if (isSuffix('plex.direct') || isSuffix('plex.tv')) return 'Plex';
-  if (plexHost && h === plexHost) return 'Plex';
-  return null;
-}
+// The proxy-image allowlist lives in plexProxySafety (PLX-393); re-exported
+// for the existing tests and callers.
+export { matchProxyImageSource };
 
 // Proxy endpoint for images to avoid SSL certificate errors and hotlink blocking
 // This endpoint fetches images from allowed sources and streams them to the frontend/emails
@@ -394,6 +390,14 @@ router.get('/proxy-image', async (req, res) => {
     const matchedSource = matchProxyImageSource(parsedUrl.hostname, plexHost);
     if (!matchedSource) {
       logger.warn(`Rejected non-allowed host in proxy request: ${parsedUrl.hostname}`);
+      return res.status(400).json({ error: 'Only Plex, Fanart.tv, and TMDB URLs are allowed' });
+    }
+
+    // SECURITY (PLX-393): the hostname alone doesn't say where the request
+    // goes. Refuse anything that resolves to a loopback, private or link-local
+    // address, unless it is where the configured Plex server itself lives.
+    if (!(await resolvesToAllowedAddress(parsedUrl.hostname, plexHost))) {
+      logger.warn(`Rejected proxy request resolving to a non-public address: ${parsedUrl.hostname}`);
       return res.status(400).json({ error: 'Only Plex, Fanart.tv, and TMDB URLs are allowed' });
     }
 
@@ -459,9 +463,25 @@ router.get('/proxy-image', async (req, res) => {
 
     // Set all headers together using writeHead to ensure they're sent correctly
     // This ensures headers are written atomically before streaming
+    // SECURITY (PLX-393): relay images only, and only up to a sane size.
     const rawContentType = response.headers['content-type'];
-    const contentType = typeof rawContentType === 'string' ? rawContentType : 'image/jpeg';
-    
+    const declaredLength = Number(response.headers['content-length']);
+    if (!isImageContentType(rawContentType) || (Number.isFinite(declaredLength) && declaredLength > MAX_PROXY_IMAGE_BYTES)) {
+      response.data.destroy();
+      logger.warn(`Rejected non-image or oversized proxy response from ${parsedUrl.hostname}`);
+      return res.status(502).json({ error: 'Upstream did not return an image' });
+    }
+    const contentType = rawContentType;
+    let relayedBytes = 0;
+    response.data.on('data', (chunk: Buffer) => {
+      relayedBytes += chunk.length;
+      if (relayedBytes > MAX_PROXY_IMAGE_BYTES) {
+        logger.warn(`Proxy image from ${parsedUrl.hostname} exceeded ${MAX_PROXY_IMAGE_BYTES} bytes; aborting`);
+        response.data.destroy();
+        res.destroy();
+      }
+    });
+
     // CRITICAL: Remove any credentials header that might have been set by CORS middleware
     // Images loaded via <img> tags don't send credentials, and this header causes CORS failures
     // Check if credentials header exists before removing

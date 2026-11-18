@@ -5,6 +5,7 @@ import settingsService from '../../admin/services/settingsService';
 import auditLogService from '../../admin/services/auditLogService';
 import { authenticateToken, AuthenticatedRequest } from '../../../shared/middleware/auth';
 import { createServiceLogger } from '../../../utils/logger';
+import { isSafeStreamProxyPath } from '../services/plexProxySafety';
 
 const logger = createServiceLogger('Streaming');
 const router = express.Router();
@@ -22,6 +23,19 @@ const activeSessions = new Map<string, {
   partId: string | null;
   hasPreviewThumbnails: boolean;
 }>();
+
+type ActiveSession = typeof activeSessions extends Map<string, infer S> ? S : never;
+
+/**
+ * The caller's own session, or null. Sessions hold the user's Plex token, so
+ * one user must never drive another's (PLX-395).
+ */
+function getOwnedSession(sessionId: unknown, req: AuthenticatedRequest): ActiveSession | null {
+  if (typeof sessionId !== 'string') return null;
+  const session = activeSessions.get(sessionId);
+  if (!session || session.userId !== req.user?.id) return null;
+  return session;
+}
 
 // Session cleanup interval (clean up sessions older than 1 hour)
 setInterval(() => {
@@ -95,6 +109,12 @@ router.post('/session', authenticateToken, async (req: AuthenticatedRequest, res
     const defaultQuality = qualitySetting?.value || 'auto';
     const bitrateSetting = await settingsService.getSetting('streaming_max_bitrate');
     const maxBitrate = parseInt(bitrateSetting?.value || '20000', 10);
+
+    // Streams run on the user's own server-scoped Plex token. Without one the
+    // service would fall back to the owner's token (PLX-395), so refuse.
+    if (!req.user!.plexToken) {
+      return res.status(403).json({ error: 'Sign out and sign back in with Plex to stream in the app.' });
+    }
 
     // Clean up any existing sessions for this user before creating a new one
     // This prevents a user from having multiple concurrent streams
@@ -227,14 +247,18 @@ router.get('/proxy/:sessionId/*', authenticateToken, async (req: AuthenticatedRe
     const { sessionId } = req.params;
     const path = req.params[0]; // Everything after sessionId
 
-    // Verify session exists and belongs to this user
-    const session = activeSessions.get(sessionId);
+    // The session must exist and belong to the caller
+    const session = getOwnedSession(sessionId, req);
     if (!session) {
       return res.status(404).json({ error: 'Session not found or expired' });
     }
 
-    // Only allow session owner to access (or any authenticated user for now)
-    // In future, could add stricter user validation
+    // SECURITY (PLX-395): Express decodes the wildcard, so `..%2F` would climb
+    // out of the transcode path to any Plex endpoint. Pin it to HLS segment shapes.
+    if (!isSafeStreamProxyPath(path)) {
+      logger.warn(`Rejected stream proxy path for session ${sessionId}`);
+      return res.status(400).json({ error: 'Invalid stream path' });
+    }
 
     // Build the Plex path
     // For the initial manifest, we need to call the transcode endpoint
@@ -300,7 +324,7 @@ router.get('/thumbnail/:sessionId/:timeSeconds', authenticateToken, async (req: 
     const { sessionId, timeSeconds } = req.params;
 
     // Verify session exists
-    const session = activeSessions.get(sessionId);
+    const session = getOwnedSession(sessionId, req);
     if (!session) {
       return res.status(404).json({ error: 'Session not found or expired' });
     }
@@ -341,7 +365,7 @@ router.put('/progress', authenticateToken, async (req: AuthenticatedRequest, res
       return res.status(400).json({ error: 'sessionId, timeMs, and state are required' });
     }
 
-    const session = activeSessions.get(sessionId);
+    const session = getOwnedSession(sessionId, req);
     if (!session) {
       return res.status(404).json({ error: 'Session not found' });
     }
@@ -387,7 +411,7 @@ router.post('/timeline', authenticateToken, async (req: AuthenticatedRequest, re
       return res.status(400).json({ error: 'sessionId, timeMs, and state are required' });
     }
 
-    const session = activeSessions.get(sessionId);
+    const session = getOwnedSession(sessionId, req);
     if (!session) {
       return res.status(404).json({ error: 'Session not found' });
     }
@@ -420,7 +444,7 @@ router.delete('/session/:sessionId', authenticateToken, async (req: Authenticate
   try {
     const { sessionId } = req.params;
 
-    const session = activeSessions.get(sessionId);
+    const session = getOwnedSession(sessionId, req);
     if (!session) {
       // Session already gone, that's fine
       return res.json({ success: true });
