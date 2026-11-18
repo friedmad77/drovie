@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ShelfHeader } from '../../../shared/components/ui/ShelfHeader';
-import { ThumbUp, ThumbDown, Check, X } from '../../../shared/components/ui/icons';
+import { ThumbUp, ThumbUpFilled, ThumbDown, ThumbDownFilled, Check, X } from '../../../shared/components/ui/icons';
 import { getPosterUrl, handlePosterError } from '../../../shared/utils/posterUtils';
 import { useAuth } from '../../authentication/AuthContext';
 import { useExplicitMark } from '../hooks/useExplicitMark';
+import { useWiggle } from '../hooks/useWiggle';
 import { getRateQueue } from '../services/tasteApi';
 import type { ExplicitMark, RateQueueItem } from '../types';
 import { MIN_QUEUE_TO_SHOW, endRest, isResting, readSchedule, startRest } from '../utils/rateQueueSchedule';
@@ -48,25 +49,81 @@ interface RateCardProps {
   onUnskip: (key: string) => void;
 }
 
+// The card thumbs animate like the poster cards and detail pages do
+// (CardThumbs, DetailTasteButtons): a press wiggles the thumb, and picking one
+// merges the pair. The other thumb slides under the pick and fades, Skip folds
+// away, and the cluster narrows to one slot so the pick sits centred under the
+// poster. Hovering the card (or tabbing into it) spreads the pair again so the
+// mark can be swapped. Touch screens have no hover to re-spread with, so there
+// the pair stays apart, as it does on cards.
+//
+// Every modifier class is a full literal string for Tailwind's scanner (see
+// the note in CardThumbs). The step between slots is a 40px thumb plus 8px.
+const FINE = {
+  spread: 'w-[88px]',
+  collapsed:
+    'w-[88px] [@media(hover:hover)_and_(pointer:fine)]:w-10 [@media(hover:hover)_and_(pointer:fine)]:group-hover/rate:w-[88px] [@media(hover:hover)_and_(pointer:fine)]:group-has-[:focus-visible]/rate:w-[88px]',
+  secondSlot: 'translate-x-12',
+  secondSlotCollapsed:
+    'translate-x-12 [@media(hover:hover)_and_(pointer:fine)]:translate-x-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover/rate:translate-x-12 [@media(hover:hover)_and_(pointer:fine)]:group-has-[:focus-visible]/rate:translate-x-12',
+  swapTarget:
+    '[@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:pointer-events-none [@media(hover:hover)_and_(pointer:fine)]:group-hover/rate:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-hover/rate:pointer-events-auto [@media(hover:hover)_and_(pointer:fine)]:group-has-[:focus-visible]/rate:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-has-[:focus-visible]/rate:pointer-events-auto',
+  // Right after a click the pointer is still over the card, so hover would
+  // keep the pair spread and the merge would never show. Until the pointer
+  // leaves the card it merges regardless of hover; keyboard focus still spreads it.
+  collapsedJustPicked:
+    'w-[88px] [@media(hover:hover)_and_(pointer:fine)]:w-10 [@media(hover:hover)_and_(pointer:fine)]:group-has-[:focus-visible]/rate:w-[88px]',
+  secondSlotJustPicked:
+    'translate-x-12 [@media(hover:hover)_and_(pointer:fine)]:translate-x-0 [@media(hover:hover)_and_(pointer:fine)]:group-has-[:focus-visible]/rate:translate-x-12',
+  swapTargetJustPicked:
+    '[@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:pointer-events-none [@media(hover:hover)_and_(pointer:fine)]:group-has-[:focus-visible]/rate:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-has-[:focus-visible]/rate:pointer-events-auto',
+};
+
+type ThumbKind = 'like' | 'dislike';
+
 const RateCard: React.FC<RateCardProps> = ({ item, skipped, onMark, onSkip, onUnskip }) => {
   const key = keyOf(item);
   const { mark, isPending, toggleLike, toggleDislike } = useExplicitMark(item.tmdbId, item.mediaType);
+  const { active: wiggling, fire: fireWiggle } = useWiggle<ThumbKind>();
+  const [justPicked, setJustPicked] = useState(false);
 
   useEffect(() => {
     onMark(key, mark);
   }, [key, mark, onMark]);
 
   const decided = skipped || mark !== 'none';
+  const hasMark = mark !== 'none';
   const thumbBase =
     'flex h-10 w-10 items-center justify-center rounded-full border transition-colors disabled:opacity-60';
   const idle = 'border-white/20 bg-black/70 text-white hover:border-plex-orange hover:text-plex-orange';
   const active = 'border-plex-orange bg-plex-orange text-black';
 
+  const thumbs = [
+    {
+      kind: 'dislike' as const,
+      selected: mark === 'disliked',
+      Icon: mark === 'disliked' ? ThumbDownFilled : ThumbDown,
+      label: `Didn't like ${item.title}`,
+      toggle: toggleDislike,
+    },
+    {
+      kind: 'like' as const,
+      selected: mark === 'liked',
+      Icon: mark === 'liked' ? ThumbUpFilled : ThumbUp,
+      label: `Liked ${item.title}`,
+      toggle: toggleLike,
+    },
+  ];
+
   return (
-    <div className="w-36 flex-shrink-0 sm:w-44" data-testid="rate-card">
+    <div
+      className="group/rate w-36 flex-shrink-0 sm:w-44"
+      data-testid="rate-card"
+      onMouseLeave={() => setJustPicked(false)}
+    >
       <div
         className={`relative overflow-hidden rounded-lg border border-plex-gray bg-plex-dark shadow-lg transition-opacity ${
-          decided ? 'opacity-60 hover:opacity-100' : ''
+          decided ? 'opacity-60 hover:opacity-100 has-[:focus-visible]:opacity-100' : ''
         }`}
       >
         <Link to={item.mediaType === 'movie' ? `/movie/${item.tmdbId}` : `/tv/${item.tmdbId}`} className="block">
@@ -82,7 +139,7 @@ const RateCard: React.FC<RateCardProps> = ({ item, skipped, onMark, onSkip, onUn
           {item.mediaType === 'tv' ? 'TV · Watched' : 'Watched'}
         </span>
 
-        <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 bg-gradient-to-t from-black/90 via-black/60 to-transparent px-2 pb-3 pt-10">
+        <div className="absolute inset-x-0 bottom-0 flex items-center justify-center bg-gradient-to-t from-black/90 via-black/60 to-transparent px-2 pb-3 pt-10">
           {skipped ? (
             <button
               type="button"
@@ -93,35 +150,62 @@ const RateCard: React.FC<RateCardProps> = ({ item, skipped, onMark, onSkip, onUn
             </button>
           ) : (
             <>
-              <button
-                type="button"
-                aria-label={`Didn't like ${item.title}`}
-                aria-pressed={mark === 'disliked'}
-                disabled={isPending}
-                onClick={() => void toggleDislike()}
-                className={`${thumbBase} ${mark === 'disliked' ? active : idle}`}
+              <div
+                className={`relative h-10 shrink-0 transition-[width] duration-300 ease-out motion-reduce:transition-none ${
+                  hasMark ? (justPicked ? FINE.collapsedJustPicked : FINE.collapsed) : FINE.spread
+                }`}
+                data-testid="rate-thumbs"
               >
-                <ThumbDown className="h-5 w-5" />
-              </button>
-              <button
-                type="button"
-                aria-label={`Liked ${item.title}`}
-                aria-pressed={mark === 'liked'}
-                disabled={isPending}
-                onClick={() => void toggleLike()}
-                className={`${thumbBase} ${mark === 'liked' ? active : idle}`}
+                {thumbs.map((t, i) => {
+                  const position =
+                    i === 0
+                      ? 'translate-x-0'
+                      : hasMark
+                        ? justPicked
+                          ? FINE.secondSlotJustPicked
+                          : FINE.secondSlotCollapsed
+                        : FINE.secondSlot;
+                  const swap = hasMark && !t.selected ? (justPicked ? FINE.swapTargetJustPicked : FINE.swapTarget) : '';
+                  // The pick sits on top, so the thumb merging into it slides behind.
+                  const layer = t.selected ? 'z-10' : 'z-0';
+                  return (
+                    <button
+                      key={t.kind}
+                      type="button"
+                      aria-label={t.label}
+                      aria-pressed={t.selected}
+                      disabled={isPending}
+                      onClick={() => {
+                        fireWiggle(t.kind);
+                        setJustPicked(true);
+                        void t.toggle();
+                      }}
+                      className={`${thumbBase} ${t.selected ? active : idle} absolute left-0 top-0 transition-[transform,opacity,color,background-color,border-color] duration-300 ease-out motion-reduce:transition-none ${position} ${swap} ${layer}`}
+                    >
+                      <span className={`inline-flex ${wiggling === t.kind ? 'motion-safe:animate-thumb-wiggle' : ''}`}>
+                        <t.Icon className="h-5 w-5" />
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              {/* Skip folds away once a thumb is picked, so the pick can centre. */}
+              <div
+                className={`overflow-hidden transition-[max-width,opacity,margin] duration-300 ease-out motion-reduce:transition-none ${
+                  hasMark ? 'ml-0 max-w-0 opacity-0' : 'ml-2 max-w-[5rem] opacity-100'
+                }`}
+                aria-hidden={hasMark || undefined}
               >
-                <ThumbUp className="h-5 w-5" />
-              </button>
-              {mark === 'none' && (
                 <button
                   type="button"
                   onClick={() => onSkip(key)}
-                  className="h-10 rounded-full border border-white/20 bg-black/70 px-3 text-xs font-semibold text-gray-300 hover:border-white/40 hover:text-white"
+                  tabIndex={hasMark ? -1 : undefined}
+                  disabled={hasMark}
+                  className="h-10 whitespace-nowrap rounded-full border border-white/20 bg-black/70 px-3 text-xs font-semibold text-gray-300 hover:border-white/40 hover:text-white"
                 >
                   Skip
                 </button>
-              )}
+              </div>
             </>
           )}
         </div>
