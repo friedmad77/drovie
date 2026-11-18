@@ -22,7 +22,8 @@ interface ChannelSelectProps {
  * opens to the full list. Each option's notes link sits beside its choice
  * button, never inside it, so reading a channel's notes doesn't pick it.
  * That is also why this is a radio group behind a disclosure rather than a
- * listbox: listbox options can't hold a link.
+ * listbox: listbox options can't hold a link. The radios are ARIA only: the
+ * followed channel shows as the tinted row in the open list, with no dot.
  */
 export const ChannelSelect: React.FC<ChannelSelectProps> = ({ selected, running, latest, disabled, onChoose }) => {
   const [open, setOpen] = useState(false);
@@ -99,7 +100,7 @@ export const ChannelSelect: React.FC<ChannelSelectProps> = ({ selected, running,
           className="col-start-1 col-end-3 sm:col-end-2 row-start-1 min-w-0 text-left pl-4 pr-10 sm:pr-4 py-3 focus:outline-none focus-visible:bg-white/10 rounded-l-md"
         >
           {current ? (
-            <ChannelSummary channel={current} selected running={running} latest={latest?.[current.id]} />
+            <ChannelSummary channel={current} running={running} latest={latest?.[current.id]} />
           ) : (
             <span className="text-sm text-gray-300">Choose a channel</span>
           )}
@@ -140,7 +141,7 @@ export const ChannelSelect: React.FC<ChannelSelectProps> = ({ selected, running,
                   onClick={() => choose(c)}
                   className="col-start-1 row-start-1 min-w-0 text-left px-4 py-3 hover:bg-white/5 focus:outline-none focus-visible:bg-white/10 transition-colors"
                 >
-                  <ChannelSummary channel={c} selected={isSelected} running={running} latest={info} testId={`channel-latest-${c.id}`} />
+                  <ChannelSummary channel={c} running={running} latest={info} testId={`channel-latest-${c.id}`} />
                 </button>
                 {info?.url && (
                   <NotesLink url={info.url} version={info.version} channelName={c.name} className={`${LINK_PLACEMENT} sm:px-4`} />
@@ -157,35 +158,33 @@ export const ChannelSelect: React.FC<ChannelSelectProps> = ({ selected, running,
 ChannelSelect.displayName = 'ChannelSelect';
 
 /**
- * Phones: under the summary, lined up with its text (px-4 + the ml-5 indent).
+ * Phones: under the summary, lined up with its text (the button's px-4).
  * Wider: its own column beside the summary, vertically centred.
  */
 const LINK_PLACEMENT =
-  'col-start-1 row-start-2 justify-self-start ml-9 -mt-2 mb-3 sm:col-start-2 sm:row-start-1 sm:self-center sm:justify-self-auto sm:ml-0 sm:mt-0 sm:mb-0';
+  'col-start-1 row-start-2 justify-self-start ml-4 -mt-2 mb-3 sm:col-start-2 sm:row-start-1 sm:self-center sm:justify-self-auto sm:ml-0 sm:mt-0 sm:mb-0';
 
 /** One channel's text, shared by the closed row and the open list so they match. */
 const ChannelSummary: React.FC<{
   channel: Channel;
-  selected: boolean;
   running: string;
   latest?: ChannelLatest | null;
   testId?: string;
-}> = ({ channel: c, selected, running, latest, testId }) => {
+}> = ({ channel: c, running, latest, testId }) => {
   const newest = describeChannelLatest(latest);
   return (
     <>
       <span className="flex items-center gap-2 text-sm font-medium text-white">
-        <span aria-hidden="true" className={`h-3 w-3 rounded-full border flex-shrink-0 ${selected ? 'border-plex-orange bg-plex-orange' : 'border-gray-500'}`} />
         {c.name}
         {running === c.id && <span className="text-xs font-normal text-gray-500">running now</span>}
       </span>
-      <span className="block text-xs text-gray-400 mt-1 ml-5">{c.detail}</span>
+      <span className="block text-xs text-gray-400 mt-1">{c.detail}</span>
       {newest && (
-        <span className="block text-xs text-gray-500 mt-1 ml-5" data-testid={testId}>
+        <span className="block text-xs text-gray-500 mt-1" data-testid={testId}>
           Newest: <span className="font-mono text-gray-300 whitespace-nowrap">{newest}</span>
         </span>
       )}
-      {c.warning && <span className="block text-xs text-yellow-300 mt-1 ml-5">{c.warning}</span>}
+      {c.warning && <span className="block text-xs text-yellow-300 mt-1">{c.warning}</span>}
     </>
   );
 };
