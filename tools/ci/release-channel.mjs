@@ -3,8 +3,10 @@
 // and the tags the multi-arch manifest gets (PLX-365).
 //
 //   IMAGE=ghcr.io/owner/drovie node tools/ci/release-channel.mjs
-//     reads GITHUB_REF and GITHUB_SHA, writes channel, version and tags (newline-separated) to
-//     GITHUB_OUTPUT
+//     reads RELEASE_REF and RELEASE_SHA (falling back to GITHUB_REF and GITHUB_SHA), writes channel,
+//     version and tags (newline-separated) to GITHUB_OUTPUT. publish-image.yml sets the RELEASE_*
+//     pair from tools/ci/publish-gate.mjs, because under workflow_run GITHUB_SHA is not the commit
+//     CI tested (PLX-373) and Actions does not let a step override GITHUB_* variables.
 //
 // | Git ref                        | channel | version         | tags                                      |
 // |--------------------------------|---------|-----------------|-------------------------------------------|
@@ -50,7 +52,10 @@ export function releaseChannel({ ref, sha }) {
 function main() {
   const image = process.env.IMAGE;
   if (!image) throw new Error('IMAGE is not set');
-  const result = releaseChannel({ ref: process.env.GITHUB_REF ?? '', sha: process.env.GITHUB_SHA ?? '' });
+  const result = releaseChannel({
+    ref: process.env.RELEASE_REF || process.env.GITHUB_REF || '',
+    sha: process.env.RELEASE_SHA || process.env.GITHUB_SHA || '',
+  });
   const tags = result.tags.map((t) => `${image}:${t}`);
   console.log(`Channel ${result.channel}, version ${result.version}`);
   for (const t of tags) console.log(`  ${t}`);

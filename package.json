@@ -26,7 +26,6 @@
     "test:prod": "npm run test:circular && npm run test && npm run test:build",
     "setup:env": "./tools/development/setup-env.sh",
     "tools:backup": "./tools/maintenance/backup-db.sh",
-    "tools:health": "./tools/maintenance/prod-status.sh",
     "tools:validate": "./tools/ci/validate-migrations.sh",
     "codegen": "graphql-codegen --config configs/build/codegen.ts",
     "codegen:watch": "graphql-codegen --config configs/build/codegen.ts --watch"

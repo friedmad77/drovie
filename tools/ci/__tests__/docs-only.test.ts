@@ -104,10 +104,19 @@ describe('workflow push filters match DEPLOY_FILTER', () => {
     expect(DEPLOY_FILTER.slice(0, DOCS_FILTER.length)).toEqual(DOCS_FILTER);
   });
 
-  it.each(['ci.yml', 'publish-image.yml'])('%s on.push.paths', (name) => {
-    const push = workflow(name).on.push;
-    expect(push['paths-ignore'], `${name} must not also set paths-ignore`).toBeUndefined();
+  it('ci.yml on.push.paths', () => {
+    const push = workflow('ci.yml').on.push;
+    expect(push['paths-ignore'], 'ci.yml must not also set paths-ignore').toBeUndefined();
     expect(push.paths).toEqual(DEPLOY_FILTER);
+  });
+
+  // publish-image.yml inherits that filter instead of repeating it: a nightly is published only when
+  // ci.yml completes on main (PLX-373), and ci.yml never starts for a push the filter drops.
+  it('publish-image.yml publishes nightlies from CI completing on main, not from a push', () => {
+    const on = workflow('publish-image.yml').on;
+    expect(on.workflow_run).toEqual({ workflows: [workflow('ci.yml').name], types: ['completed'], branches: ['main'] });
+    expect(on.push.branches, 'a push to main must not publish before CI passes').toBeUndefined();
+    expect(on.push.tags).toEqual(['v*.*.*']);
   });
 
   it('ci.yml skips the Docker build on site-only PRs', () => {

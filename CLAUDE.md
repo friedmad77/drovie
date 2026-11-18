@@ -6,6 +6,14 @@ Guidance for Claude Code (claude.ai/code) and other coding agents working in thi
 
 This is a React-based Plex movie request application that allows users to search for movies and submit requests to be added to a Plex server. Administrators can view and manage these requests through an admin panel.
 
+## Where work happens, and what a merge does
+
+**This repository is the only place Drovie's code is written.** Web app, backend, migrations, tests, CI and dev tooling all live here; there is no other copy to sync from or to (until late 2026 a private repo was the source and pushed snapshots here — that flow is retired). Open every product PR against `main` here.
+
+- **A merge to `main` is a release to the nightly channel.** When CI ("CI/CD Pipeline") passes on `main`, `publish-image.yml` publishes `ghcr.io/<owner>/drovie:nightly` (plus `edge` and `sha-<short>`). It is started by CI completing, not by the push, so a red `main` publishes nothing (`tools/ci/publish-gate.mjs`). The maintainer's own production server follows `nightly` and picks up a new image within minutes, so **treat merging a PR as deploying it**: maintainers decide when to merge, and agents never merge without being told to. A docs-only or drovie.app-site-only push starts no CI and so publishes nothing (`DEPLOY_FILTER` in `tools/ci/docs-only.mjs`).
+- **Beta and stable come from tags** (`vX.Y.Z-beta.N`, `vX.Y.Z`), which the maintainer pushes; see the header of `.github/workflows/publish-image.yml`.
+- **No private identifiers.** This repo is headed public. `tools/ci/check-identifiers.sh` runs on every PR (the "Private Identifier Check" job, docs-only PRs included) and fails on the maintainer's hostnames, home paths, LAN addresses or private tracker links. Write `<production-server>`, `/path/to/...`, or a bare ticket id instead. Production deployment config (compose file, edge proxy, runbooks) lives in a separate private ops repo and must not be copied in.
+
 ## Architecture Documentation Links
 
 This comprehensive guide includes links to specialized documentation for different parts of the system:

@@ -17,7 +17,7 @@ name: Publish image
 #
 # Release channels (PLX-365). tools/ci/release-channel.mjs is the one
 # definition, unit-tested in tools/ci/__tests__/release-channel.test.ts:
-#   push to main          → nightly: edge, nightly, sha-<short>
+#   CI green on main      → nightly: edge, nightly, sha-<short>   (PLX-373: never a red main)
 #   tag vX.Y.Z-beta.N     → beta:    X.Y.Z-beta.N, beta   (any prerelease tag)
 #   tag vX.Y.Z            → stable:  X.Y.Z, X.Y, latest, stable, beta
 # A stable release moves beta too, so beta is never behind stable. The image
@@ -29,24 +29,18 @@ name: Publish image
 # rate than x64.
 
 on:
-  push:
+  # Nightly: published only after CI passes on main (PLX-373). A push to main does not start this
+  # workflow; ci.yml completing on main does, and tools/ci/publish-gate.mjs lets through only a
+  # successful run for a push in this repository. CI's own push filter (DEPLOY_FILTER) therefore
+  # decides which pushes can publish: a docs-only or drovie.app site-only push starts no CI, so no
+  # new `edge`. Prod follows nightly, so a red main must never get here.
+  workflow_run:
+    workflows: ['CI/CD Pipeline']
+    types: [completed]
     branches: [main]
+  # Releases: a tag builds straight away. Tags are cut from a main that already passed CI.
+  push:
     tags: ['v*.*.*']
-    # A docs-only or drovie.app site-only push to main publishes no new `edge`. Same list as
-    # ci.yml's push filter and DEPLOY_FILTER in tools/ci/docs-only.mjs (a unit test checks). GitHub does not evaluate path
-    # filters for tag pushes, so a release tag always builds.
-    paths:
-      - '**'
-      - '!**/*.md'
-      - '!docs/**'
-      - '!.codex/**'
-      - '!.claude/**'
-      - '!LICENSE'
-      - 'docs/legal/**'
-      - '!site/**'
-      - '!public/app/**'
-      - '!docs/legal/privacy.md'
-      - '!docs/legal/terms.md'
   pull_request:
     paths:
       - Dockerfile
@@ -55,19 +49,42 @@ on:
       - tools/ci/release-channel.mjs
   workflow_dispatch:
 
+# Under workflow_run github.ref is always the default branch, so nightlies share one group and a
+# newer completion cancels an older publish still in flight. publish-gate.mjs also skips an older
+# completion that lands after main moved on.
 concurrency:
-  group: publish-image-${{ github.ref }}
+  group: publish-image-${{ github.event_name == 'workflow_run' && 'nightly' || github.ref }}
   cancel-in-progress: true
 
 env:
   PUBLISH: ${{ github.event.repository.name == 'drovie' && github.event_name != 'pull_request' }}
 
 jobs:
+  # Decides whether to build at all and which commit: under workflow_run, GITHUB_SHA is the tip of
+  # main when the event fired, not the commit CI tested. Every later job takes ref/sha from here.
+  gate:
+    name: Publish gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+      ref: ${{ steps.gate.outputs.ref }}
+      sha: ${{ steps.gate.outputs.sha }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+        with:
+          # Full history of main: the gate diffs the tested commit against main's tip.
+          fetch-depth: 0
+          sparse-checkout: tools/ci
+      - name: Should this run publish?
+        id: gate
+        run: node tools/ci/publish-gate.mjs
+
   build:
     name: Image (${{ matrix.arch }})
-    # Outside the public repo, pushes to main skip this: PR runs already cover
-    # the build.
-    if: github.event.repository.name == 'drovie' || github.event_name != 'push'
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
     strategy:
       fail-fast: true
       matrix:
@@ -85,6 +102,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -107,6 +126,8 @@ jobs:
         id: channel
         env:
           IMAGE: ${{ steps.name.outputs.image }}
+          RELEASE_REF: ${{ needs.gate.outputs.ref }}
+          RELEASE_SHA: ${{ needs.gate.outputs.sha }}
         run: node tools/ci/release-channel.mjs
 
       - name: Labels
@@ -134,7 +155,7 @@ jobs:
           build-args: |
             APP_VERSION=${{ steps.channel.outputs.version }}
             DROVIE_CHANNEL=${{ steps.channel.outputs.channel }}
-            GIT_SHA=${{ github.sha }}
+            GIT_SHA=${{ needs.gate.outputs.sha }}
           cache-from: type=gha,scope=image-${{ matrix.arch }}
           cache-to: type=gha,scope=image-${{ matrix.arch }},mode=max
 
@@ -153,7 +174,7 @@ jobs:
           build-args: |
             APP_VERSION=${{ steps.channel.outputs.version }}
             DROVIE_CHANNEL=${{ steps.channel.outputs.channel }}
-            GIT_SHA=${{ github.sha }}
+            GIT_SHA=${{ needs.gate.outputs.sha }}
           cache-from: type=gha,scope=image-${{ matrix.arch }}
           cache-to: type=gha,scope=image-${{ matrix.arch }},mode=max
 
@@ -177,7 +198,7 @@ jobs:
 
   merge:
     name: Multi-arch manifest
-    needs: build
+    needs: [gate, build]
     if: github.event.repository.name == 'drovie' && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -189,6 +210,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v5
         with:
+          ref: ${{ needs.gate.outputs.sha }}
           sparse-checkout: tools/ci
 
       - name: Download digests
@@ -216,6 +238,8 @@ jobs:
         id: channel
         env:
           IMAGE: ${{ steps.name.outputs.image }}
+          RELEASE_REF: ${{ needs.gate.outputs.ref }}
+          RELEASE_SHA: ${{ needs.gate.outputs.sha }}
         run: node "$GITHUB_WORKSPACE/tools/ci/release-channel.mjs"
 
       - name: Create and push manifest
@@ -227,7 +251,7 @@ jobs:
           count=$(find . -maxdepth 1 -type f | wc -l)
           test "$count" -eq 2 || { echo "::error::Expected 2 platform digests, found $count"; exit 1; }
           # A manual run from a branch other than main has no channel, so no tags.
-          test -n "$TAGS" || { echo "::error::No release channel for $GITHUB_REF: run from main or a vX.Y.Z tag"; exit 1; }
+          test -n "$TAGS" || { echo "::error::No release channel for ${{ needs.gate.outputs.ref }}: run from main or a vX.Y.Z tag"; exit 1; }
           tag_args=()
           while IFS= read -r t; do [ -n "$t" ] && tag_args+=(-t "$t"); done <<< "$TAGS"
           digests=()
@@ -254,12 +278,13 @@ jobs:
           CHANNEL: ${{ steps.channel.outputs.channel }}
           VERSION: ${{ steps.channel.outputs.version }}
           TAGS: ${{ steps.channel.outputs.tags }}
+          SHA: ${{ needs.gate.outputs.sha }}
         run: |
           if [ -z "$TOKEN" ] || [ -z "$TARGET" ]; then
             echo "No DEPLOY_DISPATCH_TOKEN/DEPLOY_DISPATCH_REPO; nothing to notify"; exit 0
           fi
           payload=$(jq -n --arg channel "$CHANNEL" --arg version "$VERSION" \
-            --arg image "$(head -n1 <<< "$TAGS")" --arg sha "$GITHUB_SHA" \
+            --arg image "$(head -n1 <<< "$TAGS")" --arg sha "$SHA" \
             '{event_type: "drovie-published", client_payload: {channel: $channel, version: $version, image: $image, sha: $sha}}')
           code=$(curl -sS -o /tmp/dispatch.out -w '%{http_code}' -X POST \
             -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
