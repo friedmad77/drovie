@@ -1,7 +1,7 @@
 import { Router, Response, NextFunction } from 'express';
 import { authenticateToken, requireAdmin, AuthenticatedRequest } from '../../../shared/middleware/auth';
 import { setupService, SetupError } from '../services/setupService';
-import { isSetupCompleted } from '../services/ownerService';
+import { isSetupCompleted, isSetupCodeRequired } from '../services/ownerService';
 import { addReminder, isSkippableStep } from '../services/setupReminderService';
 import { detectBundledJackett } from '../services/bundledJackettService';
 import { storageSetupService } from '../services/storageSetupService';
@@ -45,7 +45,7 @@ router.get('/status', async (_req, res) => {
   try {
     const status = await setupService.getStatus();
     res.set('Cache-Control', 'no-store');
-    res.json({ claimed: status.claimed, completed: status.completed });
+    res.json({ claimed: status.claimed, completed: status.completed, setupCodeRequired: await isSetupCodeRequired() });
   } catch (error) {
     sendError(res, error, 'Failed to read setup state');
   }

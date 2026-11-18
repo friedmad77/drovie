@@ -74,7 +74,20 @@ fi
 
 say ""
 say "Drovie is running: http://$host:$PORT"
+# A fresh install prints a one-time setup code once its database is ready;
+# the first sign-in needs it to become the owner (PLX-396).
+code=""
+j=0
+while [ -z "$code" ] && [ "$j" -lt 15 ]; do
+  code=$(docker compose logs app 2>/dev/null | sed -n 's/.*Drovie setup code: \([A-Z0-9-]*\).*/\1/p' | tail -n 1) || code=""
+  [ -n "$code" ] || { j=$((j + 1)); sleep 2; }
+done
 say "Sign in with the Plex account that owns your server. The first sign-in"
 say "becomes the admin and opens the setup wizard."
+if [ -n "$code" ]; then
+  say "It asks for this setup code: $code"
+else
+  say "It asks for the setup code in the log: docker compose logs app | grep 'setup code'"
+fi
 say ""
 say "Update later with: cd $(pwd) && docker compose pull && docker compose up -d"

@@ -53,7 +53,10 @@ Or by hand, which is all the script does:
 
 3. Open `http://<this-machine>:3001` and **sign in with the Plex account that
    owns your server.** On a fresh install the first sign-in becomes the admin
-   and opens the setup wizard:
+   and opens the setup wizard. It asks for a one-time **setup code**, which
+   the installer prints and the app writes to its log at startup
+   (`docker compose logs app | grep 'setup code'`), so nobody who reaches the
+   page before you can claim the server:
 
    - **Plex server**: pick your server from the list. Drovie checks it can
      reach it from the container.

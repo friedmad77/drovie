@@ -22,7 +22,7 @@ jest.mock('../../../../shared/database/db', () => ({
 }));
 
 import { pool } from '../../../../shared/database/db';
-import { claimOwnership, matchesOwnerEnv, resolveServerOwner } from '../ownerService';
+import { claimOwnership, ensureSetupCode, matchesOwnerEnv, resolveServerOwner } from '../ownerService';
 
 const query = pool.query as unknown as jest.Mock;
 
@@ -33,7 +33,12 @@ function fakeDb(settings: Record<string, string>, claimWins = true) {
       const key = params[0] as string;
       return { rows: key in settings ? [{ value: settings[key] }] : [] };
     }
-    if (sql.includes('INSERT INTO settings')) return { rows: [], rowCount: 0 };
+    if (sql.startsWith('SELECT 1 FROM users')) return { rows: [], rowCount: 0 };
+    if (sql.includes('INSERT INTO settings')) {
+      if (params[0] === 'setup_claim_code' && !settings.setup_claim_code) settings.setup_claim_code = params[1] as string;
+      return { rows: [], rowCount: 0 };
+    }
+    if (sql.includes("SET value = ''")) { settings.setup_claim_code = ''; return { rows: [], rowCount: 1 }; }
     if (sql.includes('UPDATE settings')) return { rows: claimWins ? [{ key: 'plex_owner_id' }] : [], rowCount: claimWins ? 1 : 0 };
     throw new Error(`unexpected query: ${sql}`);
   });
@@ -97,16 +102,42 @@ describe('ownerService', () => {
       expect(query.mock.calls.some(([sql]) => String(sql).includes('UPDATE'))).toBe(false);
     });
 
-    it('lets the first sign-in on a fresh install claim ownership', async () => {
-      fakeDb({ plex_owner_id: '', setup_completed: 'false' });
+    it('lets the first sign-in on a fresh install claim ownership with the setup code, then clears it', async () => {
+      const settings: Record<string, string> = { plex_owner_id: '', setup_completed: 'false', setup_claim_code: 'ABCD-EFGH' };
+      fakeDb(settings);
 
-      await expect(resolveServerOwner(account)).resolves.toEqual({ isOwner: true, claimed: true });
+      await expect(resolveServerOwner(account, { setupCode: 'abcd efgh' })).resolves.toEqual({ isOwner: true, claimed: true });
+      expect(settings.setup_claim_code).toBe('');
+    });
+
+    it('refuses a claim with no setup code or the wrong one (PLX-396)', async () => {
+      fakeDb({ plex_owner_id: '', setup_completed: 'false', setup_claim_code: 'ABCD-EFGH' });
+
+      await expect(resolveServerOwner(account)).resolves.toEqual({ isOwner: false, claimed: false, setupCodeProblem: 'setup_code_required' });
+      await expect(resolveServerOwner(account, { setupCode: 'ABCD-EFGX' })).resolves.toEqual({ isOwner: false, claimed: false, setupCodeProblem: 'setup_code_invalid' });
+      expect(query.mock.calls.some(([sql]) => String(sql).includes('plex_owner_id') && String(sql).includes('UPDATE'))).toBe(false);
+    });
+
+    it('creates a setup code on first need', async () => {
+      const settings: Record<string, string> = { plex_owner_id: '', setup_completed: 'false' };
+      fakeDb(settings);
+
+      await expect(ensureSetupCode()).resolves.toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+      expect(settings.setup_claim_code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+    });
+
+    it('lets nobody claim when the env override names the owner', async () => {
+      process.env.PLEX_SERVER_OWNER_EMAIL = 'owner@example.com';
+      fakeDb({ plex_owner_id: '', setup_completed: 'false', setup_claim_code: 'ABCD-EFGH' });
+
+      await expect(resolveServerOwner(account, { setupCode: 'ABCD-EFGH' })).resolves.toEqual({ isOwner: false, claimed: false });
+      await expect(ensureSetupCode()).resolves.toBeNull();
     });
 
     it('reports a lost claim race as not the owner', async () => {
-      fakeDb({ plex_owner_id: '', setup_completed: 'false' }, false);
+      fakeDb({ plex_owner_id: '', setup_completed: 'false', setup_claim_code: 'ABCD-EFGH' }, false);
 
-      await expect(resolveServerOwner(account)).resolves.toEqual({ isOwner: false, claimed: false });
+      await expect(resolveServerOwner(account, { setupCode: 'ABCD-EFGH' })).resolves.toEqual({ isOwner: false, claimed: false });
     });
   });
 

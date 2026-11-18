@@ -1,7 +1,7 @@
 import express from 'express';
 import plexAuthService from '../../plex/services/plexAuthService';
 import { authService } from '../services/authService';
-import { resolveServerOwner, ensureAdmin } from '../../setup/services/ownerService';
+import { resolveServerOwner, ensureAdmin, setupCodeRefusal } from '../../setup/services/ownerService';
 
 import { createServiceLogger } from '../../../utils/logger';
 
@@ -151,7 +151,7 @@ router.get('/plex/pin/:pinId', async (req, res) => {
  */
 router.post('/plex/oauth-login', async (req, res) => {
   try {
-    const { authToken, rememberMe } = req.body;
+    const { authToken, rememberMe, setupCode } = req.body;
 
     if (!authToken) {
       logger.error('OAuth login failed: No auth token provided');
@@ -202,7 +202,10 @@ router.post('/plex/oauth-login', async (req, res) => {
 
     // Owner: PLEX_SERVER_OWNER_* override, the recorded owner, or the first
     // sign-in on a fresh install (the setup-wizard claim).
-    const { isOwner: isServerOwner, claimed } = await resolveServerOwner(plexUser);
+    const { isOwner: isServerOwner, claimed, setupCodeProblem } = await resolveServerOwner(plexUser, { setupCode });
+    if (setupCodeProblem) {
+      return res.status(403).json(setupCodeRefusal(setupCodeProblem));
+    }
     if (claimed) {
       logger.info(`${plexUser.username} claimed this install as its owner`);
     }

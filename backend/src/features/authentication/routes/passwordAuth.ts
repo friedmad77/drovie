@@ -1,7 +1,7 @@
 import express from 'express';
 import plexAuthService from '../../plex/services/plexAuthService';
 import { authService } from '../services/authService';
-import { resolveServerOwner, ensureAdmin } from '../../setup/services/ownerService';
+import { resolveServerOwner, ensureAdmin, setupCodeRefusal } from '../../setup/services/ownerService';
 
 import { createServiceLogger } from '../../../utils/logger';
 
@@ -14,7 +14,7 @@ const router = express.Router();
  */
 router.post('/login', async (req, res) => {
   try {
-    const { username, password, plexToken, rememberMe } = req.body;
+    const { username, password, plexToken, rememberMe, setupCode } = req.body;
 
     // Plex token authentication. Identity comes ONLY from plex.tv's answer for
     // the token — never from the request body — and the account must pass the
@@ -35,7 +35,10 @@ router.post('/login', async (req, res) => {
         thumb: account.thumb
       };
 
-      const { isOwner: isServerOwner } = await resolveServerOwner(plexUser);
+      const { isOwner: isServerOwner, setupCodeProblem } = await resolveServerOwner(plexUser, { setupCode });
+      if (setupCodeProblem) {
+        return res.status(403).json(setupCodeRefusal(setupCodeProblem));
+      }
 
       // The owner always has access to their own server (and before the setup
       // wizard picks a server there is nothing to check membership against).
@@ -112,7 +115,10 @@ router.post('/login', async (req, res) => {
 
     // Owner: PLEX_SERVER_OWNER_* override, the recorded owner, or the first
     // sign-in on a fresh install (the setup-wizard claim).
-    const { isOwner: isServerOwner } = await resolveServerOwner(user, { loginUsername: username });
+    const { isOwner: isServerOwner, setupCodeProblem } = await resolveServerOwner(user, { loginUsername: username, setupCode });
+    if (setupCodeProblem) {
+      return res.status(403).json(setupCodeRefusal(setupCodeProblem));
+    }
 
     // Check if user is authorized on the Plex server. The owner always is.
     if (!isServerOwner) try {

@@ -308,6 +308,22 @@ describe('Plex OAuth routes', () => {
       expect(res.body.user.isAdmin).toBe(true);
     });
 
+    it('passes the setup code through and refuses a claim without it (PLX-396)', async () => {
+      delete process.env.PLEX_SERVER_OWNER_EMAIL;
+      fetchMock.mockResolvedValue(jsonResponse(plexAccount));
+      (ownerService.resolveServerOwner as jest.Mock).mockResolvedValue({
+        isOwner: false, claimed: false, setupCodeProblem: 'setup_code_required',
+      });
+
+      const res = await oauthLogin({ authToken: 't', setupCode: 'ABCD-EFGH' });
+
+      expect(ownerService.resolveServerOwner).toHaveBeenCalledWith(expect.anything(), { setupCode: 'ABCD-EFGH' });
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe('setup_code_required');
+      expect(plex.isUserAuthorizedOnServer).not.toHaveBeenCalled();
+      expect(auth.upsertUserWithToken).not.toHaveBeenCalled();
+    });
+
     it('promotes an existing non-admin row when that account is the owner', async () => {
       fetchMock.mockResolvedValue(jsonResponse(plexAccount));
       (ownerService.resolveServerOwner as jest.Mock).mockResolvedValue({ isOwner: true, claimed: false });

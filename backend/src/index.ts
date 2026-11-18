@@ -79,6 +79,7 @@ import { authRouter } from './features/authentication/routes/auth';
 import { usersRouter } from './features/authentication/routes/users';
 import { requireSignedIn } from './shared/middleware/auth';
 import { resolveTrustProxy } from './shared/utils/trustProxy';
+import { announceSetupCode } from './features/setup/services/ownerService';
 import { kidContentFilter } from './features/parental';
 import { pool, initializeDatabase } from './shared/database/db';
 import { SchedulerService } from './features/admin/services/schedulerService';
@@ -342,6 +343,13 @@ if (process.env.NODE_ENV !== 'test') {
       const errorMessage = error instanceof Error ? error.message : 'Database initialization failed';
       logger.error('Failed to initialize database:', errorMessage);
       process.exit(1);
+    }
+
+    // Fresh install: print the one-time code that claims it (PLX-396).
+    try {
+      await announceSetupCode();
+    } catch (error) {
+      logger.warn('Could not prepare the setup code:', error instanceof Error ? error.message : error);
     }
 
     // Update Sentry configuration from database settings

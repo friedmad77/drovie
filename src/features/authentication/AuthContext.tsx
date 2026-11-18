@@ -4,6 +4,7 @@ import { apiClient } from '../../shared/utils/apiClient';
 import { useUI } from '../../shared/contexts/UIContext';
 import { reset as resetExplicitMarks } from '../personalization/services/explicitMarksStore';
 import { isLegalPath } from '../legal/legalPaths';
+import { readSetupCode, clearSetupCode } from '../setup/setupCode';
 
 export interface User {
   id: number;
@@ -229,12 +230,13 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ username, password, rememberMe }),
+        body: JSON.stringify({ username, password, rememberMe, setupCode: readSetupCode() }),
       });
 
       const data = await response.json();
 
       if (response.ok) {
+        clearSetupCode();
         setUser(data.user);
         setToken(data.token);
         localStorage.setItem('authToken', data.token);
@@ -265,12 +267,13 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ authToken, rememberMe }),
+        body: JSON.stringify({ authToken, rememberMe, setupCode: readSetupCode() }),
       });
 
       const data = await response.json();
 
       if (response.ok) {
+        clearSetupCode();
         setUser(data.user);
         setToken(data.token);
         localStorage.setItem('authToken', data.token);

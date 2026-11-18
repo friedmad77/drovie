@@ -5,6 +5,7 @@ import { useOAuthCallback } from '../hooks/useOAuthCallback';
 import LoginPosters from './LoginPosters';
 import { appUrl } from '../../../shared/utils/basePath';
 import { LegalLinks } from '../../legal/components/LegalLinks';
+import { readSetupCode, storeSetupCode } from '../../setup/setupCode';
 
 // REMOVED: AutoLoginUser interface (security vulnerability)
 
@@ -26,9 +27,12 @@ interface LoginProps {
   error?: string;
   /** Shown above the Plex button, e.g. the first-run owner claim prompt. */
   setupMessage?: string;
+  /** Show the one-time setup code field (fresh install, PLX-396). */
+  setupCodeRequired?: boolean;
 }
 
-export const Login: React.FC<LoginProps> = ({ onLogin, onPlexOAuthLogin, onCompleteAutoLogin, autoLoginUser, loading = false, error, setupMessage }) => {
+export const Login: React.FC<LoginProps> = ({ onLogin, onPlexOAuthLogin, onCompleteAutoLogin, autoLoginUser, loading = false, error, setupMessage, setupCodeRequired = false }) => {
+  const [setupCode, setSetupCode] = useState(() => readSetupCode() ?? '');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(false);
@@ -247,6 +251,31 @@ export const Login: React.FC<LoginProps> = ({ onLogin, onPlexOAuthLogin, onCompl
           {setupMessage && (
             <div role="status" className="bg-plex-orange/10 border border-plex-orange/60 rounded-lg p-3">
               <p className="text-sm text-gray-100">{setupMessage}</p>
+            </div>
+          )}
+          {setupCodeRequired && (
+            <div>
+              <label htmlFor="setup-code" className="block text-sm font-medium text-gray-300 mb-1">
+                Setup code
+              </label>
+              <input
+                id="setup-code"
+                name="setup-code"
+                type="text"
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                placeholder="ABCD-EFGH"
+                value={setupCode}
+                onChange={(e) => {
+                  setSetupCode(e.target.value);
+                  storeSetupCode(e.target.value);
+                }}
+                className="w-full px-3 py-2 rounded-lg bg-plex-gray border border-gray-600 text-white tracking-widest uppercase focus:outline-none focus:ring-2 focus:ring-plex-orange"
+              />
+              <p className="mt-1 text-xs text-gray-400">
+                Printed in the server log when Drovie first starts: run <code>docker logs drovie</code> to see it.
+              </p>
             </div>
           )}
           <Button
