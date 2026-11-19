@@ -96,6 +96,9 @@ export async function getActiveReminders(): Promise<ReminderItem[]> {
     return !anyIntegration;
   });
   // Jackett: torrent search needs its address, its key, and the switch on.
-  if (standing.includes('jackett') && !caps.torrentSearch) active.push('jackett');
+  // Not needed at all when Radarr and Sonarr download both media types: they
+  // search their own indexers.
+  const arrHandlesEverything = caps.downloadWith.movies === 'radarr' && caps.downloadWith.tv === 'sonarr';
+  if (standing.includes('jackett') && !caps.torrentSearch && !arrHandlesEverything) active.push('jackett');
   return active;
 }

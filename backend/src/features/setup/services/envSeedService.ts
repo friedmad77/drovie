@@ -18,7 +18,6 @@ export const ENV_SEEDED_SETTINGS: ReadonlyArray<{ env: string; key: string }> = 
   { env: 'OMDB_API_KEY', key: 'omdb_api_key' },
   { env: 'FANART_API_KEY', key: 'fanart_api_key' },
   { env: 'TRAKT_CLIENT_ID', key: 'trakt_client_id' },
-  { env: 'TRAKT_CLIENT_SECRET', key: 'trakt_client_secret' },
   { env: 'PLEX_SERVER_URL', key: 'plex_server_url' },
   { env: 'PLEX_TOKEN', key: 'plex_token' },
   { env: 'JACKETT_URL', key: 'jackett_url' },

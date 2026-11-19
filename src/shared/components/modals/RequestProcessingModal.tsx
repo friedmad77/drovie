@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { CheckCircle, Loader2, Clock, Zap } from '../ui/icons';
+import { CheckCircle, Loader2, Clock, Zap, Info } from '../ui/icons';
 import { SignalStrength } from '../ui/SignalStrength';
 import { FadeInPoster } from '../ui/FadeInPoster';
 import { BottomDrawer } from '../ui/BottomDrawer';
@@ -7,6 +7,7 @@ import { useViewportDetection } from '../../hooks/useViewportDetection';
 import { useCapabilities } from '../../hooks/useCapabilities';
 import { SetupPrompt } from '../ui/SetupPrompt';
 import { SETUP_PATHS } from '../../utils/setupPaths';
+import { arrHandling, type RequestMediaType } from '../../types/capabilities';
 
 export interface ProcessingStep {
   id: string;
@@ -27,16 +28,21 @@ interface RequestProcessingModalProps {
   isOpen: boolean;
   movieTitle: string;
   moviePoster?: string;
+  /** Which "Download with" choice applies. Defaults to movie. */
+  mediaType?: RequestMediaType;
   steps: ProcessingStep[];
   torrentAvailability?: TorrentAvailabilityResult | null;
   isComplete: boolean;
   onClose: () => void;
 }
 
+const ARR_NAME = { radarr: 'Radarr', sonarr: 'Sonarr' } as const;
+
 export const RequestProcessingModal: React.FC<RequestProcessingModalProps> = ({
   isOpen,
   movieTitle,
   moviePoster,
+  mediaType = 'movie',
   steps,
   torrentAvailability,
   isComplete,
@@ -44,9 +50,14 @@ export const RequestProcessingModal: React.FC<RequestProcessingModalProps> = ({
 }) => {
   const { isMobile, isTablet } = useViewportDetection();
   const isSmallOrMedium = isMobile || isTablet;
+  const capabilities = useCapabilities();
+  // Radarr and Sonarr search their own indexers, so when one downloads this
+  // media type a Jackett count says nothing about whether it will be found.
+  const arr = arrHandling(capabilities, mediaType);
   // Without Jackett nothing is searched, so there's no availability to show.
   // Only an explicit false hides it: unknown keeps the normal flow.
-  const torrentSearchOff = useCapabilities()?.torrentSearch === false;
+  const torrentSearchOff = capabilities?.torrentSearch === false;
+  const hideTorrentAvailability = torrentSearchOff || !!arr;
 
   // Handle escape key and body scroll lock (desktop only)
   useEffect(() => {
@@ -141,8 +152,9 @@ export const RequestProcessingModal: React.FC<RequestProcessingModalProps> = ({
 
   const availabilityInfo = getAvailabilityMessage();
 
-  // The availability step is dropped entirely when torrent search isn't set up.
-  const visibleSteps = torrentSearchOff ? steps.filter(step => step.id !== 'availability') : steps;
+  // The availability step is dropped entirely when torrent search isn't set up,
+  // or when Radarr or Sonarr does the searching.
+  const visibleSteps = hideTorrentAvailability ? steps.filter(step => step.id !== 'availability') : steps;
   const availabilityStep = visibleSteps.find(step => step.id === 'availability');
   const isCheckingAvailability = availabilityStep?.status === 'processing';
 
@@ -255,7 +267,7 @@ export const RequestProcessingModal: React.FC<RequestProcessingModalProps> = ({
         <AvailabilitySkeleton />
       )}
 
-      {!torrentSearchOff && !shouldShowSkeleton && torrentAvailability && availabilityInfo && (
+      {!hideTorrentAvailability && !shouldShowSkeleton && torrentAvailability && availabilityInfo && (
         <div className="bg-white/10 border border-white/20 rounded-xl p-4 mb-6 backdrop-blur-sm shadow-xl animate-in fade-in-0 duration-500">
           <div className="flex items-start space-x-3 mb-3">
             {availabilityInfo.icon}
@@ -286,7 +298,21 @@ export const RequestProcessingModal: React.FC<RequestProcessingModalProps> = ({
         </div>
       )}
 
-      {torrentSearchOff && isComplete && (
+      {arr && isComplete && (
+        <div className="bg-white/10 border border-white/20 rounded-xl p-4 mb-6 backdrop-blur-sm shadow-xl" data-testid="arr-handles-request">
+          <div className="flex items-start space-x-3">
+            <Info className="h-5 w-5 text-blue-400 flex-shrink-0" />
+            <div className="flex-1">
+              <h3 className="font-medium text-blue-400 mb-1">{ARR_NAME[arr]} handles this</h3>
+              <p className="text-gray-300 text-sm">
+                Your request is saved. {ARR_NAME[arr]} searches its own indexers and downloads it, once approved if your requests need approval.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!arr && torrentSearchOff && isComplete && (
         <SetupPrompt
           className="mb-6"
           title="No availability check"

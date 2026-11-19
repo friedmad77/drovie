@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useReducer, ReactNode, useMemo } from 'react';
 import type { AvailableTitle } from '../types';
+import type { RequestMediaType } from '../types/capabilities';
 
 // UI State Types
 interface ModalState {
@@ -12,6 +13,8 @@ interface ModalState {
     isOpen: boolean;
     movieTitle?: string;
     moviePoster?: string;
+    /** Which "Download with" choice applies. Defaults to movie. */
+    mediaType?: RequestMediaType;
     steps?: ProcessingStep[];
     torrentAvailability?: TorrentAvailabilityResult;
     isComplete?: boolean;
@@ -79,6 +82,7 @@ type UIAction =
       payload: { 
         movieTitle: string; 
         moviePoster?: string;
+        mediaType?: RequestMediaType;
         steps?: ProcessingStep[];
         torrentAvailability?: TorrentAvailabilityResult;
         isComplete?: boolean;
@@ -430,7 +434,7 @@ interface UIContextType {
   modals: {
     openTrailerModal: (movieId: string, trailerKey: string) => void;
     closeTrailerModal: () => void;
-    openProcessingModal: (movieTitle: string, moviePoster?: string) => void;
+    openProcessingModal: (movieTitle: string, moviePoster?: string, mediaType?: RequestMediaType) => void;
     updateProcessingModal: (updates: Partial<ModalState['processingModal']>) => void;
     closeProcessingModal: () => void;
     openTorrentSearchModal: (movieTitle: string, searchQuery?: string) => void;
@@ -492,8 +496,8 @@ export const UIProvider: React.FC<UIProviderProps> = ({ children }) => {
         dispatch({ type: 'OPEN_TRAILER_MODAL', payload: { movieId, trailerKey } }),
       closeTrailerModal: () => dispatch({ type: 'CLOSE_TRAILER_MODAL' }),
       
-      openProcessingModal: (movieTitle: string, moviePoster?: string) => 
-        dispatch({ type: 'OPEN_PROCESSING_MODAL', payload: { movieTitle, moviePoster } }),
+      openProcessingModal: (movieTitle: string, moviePoster?: string, mediaType?: RequestMediaType) =>
+        dispatch({ type: 'OPEN_PROCESSING_MODAL', payload: { movieTitle, moviePoster, mediaType } }),
       updateProcessingModal: (updates) => 
         dispatch({ type: 'UPDATE_PROCESSING_MODAL', payload: updates }),
       closeProcessingModal: () => dispatch({ type: 'CLOSE_PROCESSING_MODAL' }),

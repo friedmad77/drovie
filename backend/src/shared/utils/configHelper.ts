@@ -117,11 +117,6 @@ class ConfigHelper {
     return setting || process.env.TRAKT_CLIENT_ID || null;
   }
 
-  async getTraktClientSecret(): Promise<string | null> {
-    const setting = await this.getCachedSetting('trakt_client_secret');
-    return setting || process.env.TRAKT_CLIENT_SECRET || null;
-  }
-
   /**
    * Minimum TMDB vote_count a non-English film must have to appear in movie
    * search results. Used by the search notability gate (see

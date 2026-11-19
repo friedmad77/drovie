@@ -117,7 +117,7 @@ export const ExternalServiceSettings: React.FC<ExternalServiceSettingsProps> = (
   const getFilteredSettings = () => {
     if (serviceType !== 'email_config') {
       // Required key first, then the optional ones in rough order of value.
-      const order = ['tmdb_api_key', 'omdb_api_key', 'fanart_api_key', 'trakt_client_id', 'trakt_client_secret', 'anthropic_api_key'];
+      const order = ['tmdb_api_key', 'omdb_api_key', 'fanart_api_key', 'trakt_client_id', 'anthropic_api_key'];
       const rank = (key: string) => (order.indexOf(key) === -1 ? order.length : order.indexOf(key));
       return [...settings].sort((a, b) => rank(a.key) - rank(b.key));
     }

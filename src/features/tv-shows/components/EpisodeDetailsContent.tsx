@@ -644,7 +644,7 @@ export const EpisodeDetailsContent: React.FC<EpisodeDetailsContentProps> = ({
 
     const title = `${tvShow.name} - ${formatEpisodeLabel(seasonNumber, episodeNumber)}`;
 
-    openProcessingModal(title, tvShow.poster_path || undefined);
+    openProcessingModal(title, tvShow.poster_path || undefined, 'tv');
     updateProcessingModal({
       steps: [
         { id: 'create', label: 'Creating episode request...', status: 'pending' },

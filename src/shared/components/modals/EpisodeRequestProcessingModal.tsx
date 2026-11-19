@@ -34,6 +34,7 @@ export const EpisodeRequestProcessingModal: React.FC<EpisodeRequestProcessingMod
       isOpen={isOpen}
       movieTitle={title}
       moviePoster={tvShow.poster_path || undefined}
+      mediaType="tv"
       steps={steps}
       torrentAvailability={torrentAvailability}
       isComplete={isComplete}
