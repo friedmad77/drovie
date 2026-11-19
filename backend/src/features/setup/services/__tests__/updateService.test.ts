@@ -129,8 +129,8 @@ describe('checkForUpdates', () => {
     expect(r.channels).toEqual({
       stable: { version: '0.8.0', commit: null, publishedAt: '2026-11-05T00:00:00Z', url: 'https://github.com/friedmad77/drovie/releases/tag/v0.8.0' },
       beta: { version: '0.9.0-beta.1', commit: null, publishedAt: '2026-11-10T00:00:00Z', url: 'https://github.com/friedmad77/drovie/releases/tag/v0.9.0-beta.1' },
-      nightly: { version: 'nightly', commit: '1111111', publishedAt: '2026-11-18T08:20:00Z', url: 'https://github.com/friedmad77/drovie/commits/1111111aaaa' },
-      edge: { version: 'edge', commit: '2222222', publishedAt: '2026-11-18T15:00:00Z', url: 'https://github.com/friedmad77/drovie/commits/2222222bbbb' },
+      nightly: { version: 'nightly', commit: '1111111', publishedAt: '2026-11-18T08:20:00Z', url: 'https://github.com/friedmad77/drovie/compare/v0.8.0...1111111aaaa' },
+      edge: { version: 'edge', commit: '2222222', publishedAt: '2026-11-18T15:00:00Z', url: 'https://github.com/friedmad77/drovie/compare/v0.8.0...2222222bbbb' },
     });
   });
 
@@ -147,15 +147,31 @@ describe('checkForUpdates', () => {
     expect(r.channels.stable?.url).toBe('https://github.com/friedmad77/drovie/releases/tag/v0.8.0');
   });
 
-  it('a server already on the channel tip gets the commit history, not an empty compare', async () => {
+  it('a server already on the channel tip compares from the newest stable release, not an empty compare', async () => {
     mockGitHub({
       '/repos/friedmad77/drovie/releases': { body: releases },
       '/repos/friedmad77/drovie/commits/nightly': { body: commit('1111111aaaa', 'nightly tip', '2026-11-18T08:20:00Z') },
       '/repos/friedmad77/drovie/commits/edge': { body: commit('2222222bbbb', 'edge tip', '2026-11-18T15:00:00Z') },
     });
     const r = await checkForUpdates('stable', { version: 'edge', commit: '2222222' }, {});
-    expect(r.channels.edge?.url).toBe('https://github.com/friedmad77/drovie/commits/2222222bbbb');
+    expect(r.channels.edge?.url).toBe('https://github.com/friedmad77/drovie/compare/v0.8.0...2222222bbbb');
     expect(r.channels.nightly?.url).toBe('https://github.com/friedmad77/drovie/compare/2222222...1111111aaaa');
+  });
+
+  it('a build with no recorded commit also compares from stable; no stable release falls back to the history', async () => {
+    mockGitHub({
+      '/repos/friedmad77/drovie/releases': { body: releases },
+      '/repos/friedmad77/drovie/commits/edge': { body: commit('2222222bbbb', 'edge tip', '2026-11-18T15:00:00Z') },
+    });
+    const r = await checkForUpdates('stable', { version: 'dev', commit: null }, {});
+    expect(r.channels.edge?.url).toBe('https://github.com/friedmad77/drovie/compare/v0.8.0...2222222bbbb');
+
+    mockGitHub({
+      '/repos/friedmad77/drovie/releases': { body: [release('v0.9.0-beta.1', { prerelease: true })] },
+      '/repos/friedmad77/drovie/commits/edge': { body: commit('2222222bbbb', 'edge tip', '2026-11-18T15:00:00Z') },
+    });
+    const r2 = await checkForUpdates('stable', { version: 'dev', commit: null }, {});
+    expect(r2.channels.edge?.url).toBe('https://github.com/friedmad77/drovie/commits/2222222bbbb');
   });
 
   it('edge reads main for its label until the edge tag exists', async () => {
@@ -165,7 +181,7 @@ describe('checkForUpdates', () => {
     });
     const r = await checkForUpdates('stable', { version: '0.7.3', commit: null }, {});
     expect(r.channels.edge).toEqual({
-      version: 'edge', commit: '3333333', publishedAt: '2026-11-18T16:00:00Z', url: 'https://github.com/friedmad77/drovie/commits/3333333cccc',
+      version: 'edge', commit: '3333333', publishedAt: '2026-11-18T16:00:00Z', url: 'https://github.com/friedmad77/drovie/compare/v0.8.0...3333333cccc',
     });
   });
 

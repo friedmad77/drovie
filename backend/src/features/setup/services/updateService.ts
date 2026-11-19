@@ -440,9 +440,11 @@ export async function checkForUpdates(
  *
  * A nightly or edge "Changes" link compares the running build with the
  * channel's newest commit, so it lists only what this server doesn't have
- * yet. Without a recorded commit (a dev build), or when the server already
- * runs that commit, there is nothing to compare and it falls back to the
- * commit history ending at the channel's newest build.
+ * yet. When the server already runs that commit (prod on edge, almost
+ * always), or has no recorded commit (a dev build), that compare would be
+ * empty or impossible, so it compares from the newest stable release
+ * instead: everything the channel has beyond stable. Only with no stable
+ * release at all does it fall back to the plain commit history.
  */
 async function latestPerChannel(
   raw: GhRelease[],
@@ -450,14 +452,16 @@ async function latestPerChannel(
   build: BuildInfo,
   env: NodeJS.ProcessEnv
 ): Promise<Record<Channel, ChannelLatest | null>> {
-  const running = build.commit && /^[0-9a-f]{7,40}$/.test(build.commit) ? build.commit : null;
-  const changesUrl = (sha: string) =>
-    running && !sha.startsWith(running) && !running.startsWith(sha)
-      ? `https://github.com/${repo}/compare/${running}...${sha}`
-      : `https://github.com/${repo}/commits/${sha}`;
   const tagged = raw
     .filter((r) => !r.draft && parseSemver(r.tag_name))
     .sort((a, b) => compareVersions(b.tag_name, a.tag_name) ?? 0);
+  const stableTag = tagged.find((r) => !r.prerelease)?.tag_name ?? null;
+  const running = build.commit && /^[0-9a-f]{7,40}$/.test(build.commit) ? build.commit : null;
+  const changesUrl = (sha: string) => {
+    const onIt = running !== null && (sha.startsWith(running) || running.startsWith(sha));
+    const base = running && !onIt ? running : stableTag;
+    return base ? `https://github.com/${repo}/compare/${base}...${sha}` : `https://github.com/${repo}/commits/${sha}`;
+  };
   const asLatest = (r: GhRelease | undefined): ChannelLatest | null =>
     r ? { version: r.tag_name.replace(/^v/, ''), commit: null, publishedAt: r.published_at, url: r.html_url } : null;
   const tip = async (ch: 'nightly' | 'edge'): Promise<ChannelLatest | null> => {
