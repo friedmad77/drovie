@@ -37,12 +37,16 @@ const steps = [
   { id: 'availability', label: 'Checking torrent availability...', status: 'completed' as const },
 ];
 
-function renderModal(torrentAvailability: { count: number; healthScore: number; bestQuality: string | null; bestSeeders: number } | null) {
+function renderModal(
+  torrentAvailability: { count: number; healthScore: number; bestQuality: string | null; bestSeeders: number } | null,
+  mediaType?: 'movie' | 'tv',
+) {
   return render(
     <MemoryRouter>
       <RequestProcessingModal
         isOpen
         movieTitle="Fight Club"
+        mediaType={mediaType}
         steps={steps}
         torrentAvailability={torrentAvailability}
         isComplete
@@ -105,5 +109,34 @@ describe('RequestProcessingModal without torrent search', () => {
     expect(screen.getByText('Checking torrent availability...')).toBeInTheDocument();
     expect(screen.queryByText('Checking Torrent Availability...')).toBeNull();
     expect(screen.queryByText('No availability check')).toBeNull();
+  });
+});
+
+describe('RequestProcessingModal when Radarr or Sonarr downloads', () => {
+  beforeEach(() => {
+    auth.user = { isAdmin: true };
+  });
+
+  it('says Sonarr handles a TV request instead of "No availability check"', () => {
+    capabilities = { ...allOn, torrentSearch: false, downloadWith: { movies: 'none', tv: 'sonarr' } };
+    renderModal(null, 'tv');
+    expect(screen.getByText('Sonarr handles this')).toBeInTheDocument();
+    expect(screen.queryByText('No availability check')).toBeNull();
+    expect(screen.queryByText('Checking torrent availability...')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Set up Jackett' })).toBeNull();
+  });
+
+  it('hides a Jackett count for a movie Radarr downloads, even with Jackett set up', () => {
+    capabilities = { ...allOn, downloadWith: { movies: 'radarr', tv: 'putio' } };
+    renderModal({ count: 0, healthScore: 0, bestQuality: null, bestSeeders: 0 }, 'movie');
+    expect(screen.getByText('Radarr handles this')).toBeInTheDocument();
+    expect(screen.queryByText('Limited Availability')).toBeNull();
+  });
+
+  it('keeps the put.io flow for the other media type', () => {
+    capabilities = { ...allOn, torrentSearch: false, downloadWith: { movies: 'putio', tv: 'sonarr' } };
+    renderModal(null, 'movie');
+    expect(screen.getByText('No availability check')).toBeInTheDocument();
+    expect(screen.queryByText(/handles this/)).toBeNull();
   });
 });

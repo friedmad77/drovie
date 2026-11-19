@@ -334,6 +334,7 @@ const AppContent = () => {
         isOpen={state.modals.processingModal.isOpen}
         movieTitle={state.modals.processingModal.movieTitle || ''}
         moviePoster={state.modals.processingModal.moviePoster}
+        mediaType={state.modals.processingModal.mediaType}
         steps={state.modals.processingModal.steps || []}
         torrentAvailability={state.modals.processingModal.torrentAvailability}
         isComplete={state.modals.processingModal.isComplete || false}

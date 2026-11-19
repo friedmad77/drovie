@@ -44,7 +44,7 @@ jest.mock('../../../../shared/utils/configHelper', () => ({
 
 jest.mock('../../../admin/services/settingsService', () => ({
   __esModule: true,
-  default: { isJackettConfigured: jest.fn(), isPutioConfigured: jest.fn(), getSetting: jest.fn() },
+  default: { isJackettConfigured: jest.fn(), isPutioConfigured: jest.fn(), getSetting: jest.fn(), getDownloadProvider: jest.fn() },
 }));
 
 jest.mock('../../../admin/services/emailService', () => ({
@@ -81,6 +81,7 @@ beforeEach(() => {
     key in settings ? { key, value: settings[key] } : null);
   settingsMock.isJackettConfigured.mockResolvedValue(false);
   settingsMock.isPutioConfigured.mockResolvedValue(false);
+  settingsMock.getDownloadProvider.mockResolvedValue('none');
   config.getOmdbApiKey.mockResolvedValue(null);
   config.getTraktClientId.mockResolvedValue(null);
   email.isConfigured.mockResolvedValue(false);
@@ -113,6 +114,7 @@ describe('GET /api/capabilities', () => {
     expect(res.body).toEqual({
       torrentSearch: false, downloads: false, ratings: false, artwork: false,
       trakt: false, aiSummaries: false, plexSync: false, email: false,
+      downloadWith: { movies: 'none', tv: 'none' },
     });
   });
 
@@ -128,6 +130,7 @@ describe('GET /api/capabilities', () => {
     expect(res.body).toEqual({
       torrentSearch: true, downloads: true, ratings: true, artwork: true,
       trakt: true, aiSummaries: true, plexSync: true, email: true,
+      downloadWith: { movies: 'none', tv: 'none' },
     });
     expect(JSON.stringify(res.body)).not.toMatch(/secret/);
   });
@@ -144,6 +147,25 @@ describe('GET /api/capabilities', () => {
     const res = await get();
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ email: false, torrentSearch: true });
+  });
+});
+
+describe('GET /api/capabilities downloadWith', () => {
+  it('reports "Download with" per media type', async () => {
+    settingsMock.getDownloadProvider.mockImplementation(async (type: string) => (type === 'movie' ? 'radarr' : 'sonarr'));
+    expect((await get()).body.downloadWith).toEqual({ movies: 'radarr', tv: 'sonarr' });
+  });
+
+  it('never reports a provider that does not fit the media type', async () => {
+    settingsMock.getDownloadProvider.mockResolvedValue('sonarr');
+    expect((await get()).body.downloadWith).toEqual({ movies: 'none', tv: 'sonarr' });
+  });
+
+  it('reads a provider lookup that throws as off and still answers', async () => {
+    settingsMock.getDownloadProvider.mockRejectedValue(new Error('db down'));
+    const res = await get();
+    expect(res.status).toBe(200);
+    expect(res.body.downloadWith).toEqual({ movies: 'none', tv: 'none' });
   });
 });
 
@@ -234,6 +256,16 @@ describe('Jackett needs-setup reminder', () => {
   it('drops it once Jackett is set up and switched on', async () => {
     settingsMock.isJackettConfigured.mockResolvedValue(true);
     expect((await list()).body).toEqual({ reminders: [] });
+  });
+
+  it('drops it when Radarr and Sonarr download both media types', async () => {
+    settingsMock.getDownloadProvider.mockImplementation(async (type: string) => (type === 'movie' ? 'radarr' : 'sonarr'));
+    expect((await list()).body).toEqual({ reminders: [] });
+  });
+
+  it('keeps it while either media type still downloads with put.io', async () => {
+    settingsMock.getDownloadProvider.mockImplementation(async (type: string) => (type === 'movie' ? 'radarr' : 'putio'));
+    expect((await list()).body).toEqual({ reminders: ['jackett'] });
   });
 
   it('stays dismissed, without touching the skipped steps', async () => {

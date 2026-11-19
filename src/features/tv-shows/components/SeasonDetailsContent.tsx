@@ -486,7 +486,7 @@ export const SeasonDetailsContent: React.FC<SeasonDetailsContentProps> = ({
       ? `${tvShow.name} - S${seasonNum.toString().padStart(2, '0')}E${selectedEpisodes[0].toString().padStart(2, '0')}`
       : `${tvShow.name} - Season ${seasonNum} (${episodeCount} episodes)`;
 
-    openProcessingModal(title, tvShow.poster_path || undefined);
+    openProcessingModal(title, tvShow.poster_path || undefined, 'tv');
     updateProcessingModal({
       steps: [
         { id: 'create', label: 'Creating episode requests...', status: 'pending' },
