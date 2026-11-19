@@ -30,7 +30,6 @@ const LABEL_OVERRIDES: Record<string, string> = {
   fanart_api_key: 'Fanart.tv API key',
   anthropic_api_key: 'Anthropic API key (taste summaries)',
   trakt_client_id: 'Trakt client ID',
-  trakt_client_secret: 'Trakt client secret',
   // Indexer
   jackett_url: 'Jackett address',
   jackett_api_key: 'Jackett API key',

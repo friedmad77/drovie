@@ -164,25 +164,15 @@ if [ "$NEEDS_SETUP" = true ]; then
         read -p "Enter your Trakt.tv Client ID or press Enter to skip: " TRAKT_CLIENT_ID
         
         if [ -n "$TRAKT_CLIENT_ID" ]; then
-            read -p "Enter your Trakt.tv Client Secret: " TRAKT_CLIENT_SECRET
-            
-            if [ -n "$TRAKT_CLIENT_SECRET" ]; then
-                # Update the .env file
-                if [[ "$OSTYPE" == "darwin"* ]]; then
-                    # macOS
-                    sed -i '' "s/TRAKT_CLIENT_ID=.*/TRAKT_CLIENT_ID=$TRAKT_CLIENT_ID/" .env
-                    sed -i '' "s/TRAKT_CLIENT_SECRET=.*/TRAKT_CLIENT_SECRET=$TRAKT_CLIENT_SECRET/" .env
-                else
-                    # Linux
-                    sed -i "s/TRAKT_CLIENT_ID=.*/TRAKT_CLIENT_ID=$TRAKT_CLIENT_ID/" .env
-                    sed -i "s/TRAKT_CLIENT_SECRET=.*/TRAKT_CLIENT_SECRET=$TRAKT_CLIENT_SECRET/" .env
-                fi
-                echo "✅ Trakt.tv API configured successfully"
-                echo "   Your app will now use Trakt for better movie recommendations!"
+            # Only the Client ID is needed: Drovie reads public lists, no OAuth.
+            if [[ "$OSTYPE" == "darwin"* ]]; then
+                # macOS
+                sed -i '' "s/TRAKT_CLIENT_ID=.*/TRAKT_CLIENT_ID=$TRAKT_CLIENT_ID/" .env
             else
-                echo "❌ Client Secret required when providing Client ID"
-                echo "   Skipping Trakt configuration - you can set it up later in .env"
+                # Linux
+                sed -i "s/TRAKT_CLIENT_ID=.*/TRAKT_CLIENT_ID=$TRAKT_CLIENT_ID/" .env
             fi
+            echo "✅ Trakt.tv API configured successfully"
         else
             echo "⏭️  Skipping Trakt.tv API setup - will use TMDB recommendations"
         fi

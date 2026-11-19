@@ -114,7 +114,6 @@ export interface IntegrationInput {
   omdbApiKey?: unknown;
   fanartApiKey?: unknown;
   traktClientId?: unknown;
-  traktClientSecret?: unknown;
   anthropicApiKey?: unknown;
   putioEnabled?: unknown;
   putioOauthToken?: unknown;
@@ -130,7 +129,6 @@ const SECRET_FIELDS: Array<[keyof IntegrationInput, string, string, string]> = [
   ['omdbApiKey', 'omdb_api_key', 'Open Movie Database API key for Rotten Tomatoes ratings', 'api_keys'],
   ['fanartApiKey', 'fanart_api_key', 'Fanart.tv API key for logos and background artwork', 'external_apis'],
   ['traktClientId', 'trakt_client_id', 'Trakt.tv client ID for streaming service integration', 'external_apis'],
-  ['traktClientSecret', 'trakt_client_secret', 'Trakt.tv client secret for API access', 'external_apis'],
   ['anthropicApiKey', 'anthropic_api_key', 'Anthropic API key for taste profile summaries', 'external_apis'],
   ['putioOauthToken', 'putio_oauth_token', 'Put.io OAuth token for download integration', 'putio_config'],
   ['jackettApiKey', 'jackett_api_key', 'Jackett API key for torrent indexer access', 'torrent_config'],

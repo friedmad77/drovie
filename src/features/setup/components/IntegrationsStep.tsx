@@ -79,11 +79,8 @@ const INTEGRATIONS: Integration[] = [
     id: 'trakt',
     title: 'Trakt',
     provides: 'Curated lists from Trakt (for example "IMDb Top 250") on the home page, plus streaming-service details.',
-    getKey: <>Create an app at {link('https://trakt.tv/oauth/applications', 'trakt.tv/oauth/applications')} (any redirect URI works) and copy its Client ID and Secret.</>,
-    fields: [
-      { name: 'traktClientId', label: 'Trakt Client ID', secret: true },
-      { name: 'traktClientSecret', label: 'Trakt Client Secret', secret: true },
-    ],
+    getKey: <>Create an app at {link('https://trakt.tv/oauth/applications', 'trakt.tv/oauth/applications')} (any redirect URI works) and copy its Client ID. Drovie only reads public lists, so the client secret isn't needed.</>,
+    fields: [{ name: 'traktClientId', label: 'Trakt Client ID', secret: true }],
   },
   {
     id: 'anthropic',
@@ -104,8 +101,7 @@ function storedFields(status: IntegrationStatus): Set<string> {
   const stored = new Set<string>();
   if (status.omdb) stored.add('omdbApiKey');
   if (status.fanart) stored.add('fanartApiKey');
-  // Status reports Trakt as one flag; a stored client ID implies its secret was saved with it.
-  if (status.trakt) { stored.add('traktClientId'); stored.add('traktClientSecret'); }
+  if (status.trakt) stored.add('traktClientId');
   if (status.anthropic) stored.add('anthropicApiKey');
   return stored;
 }

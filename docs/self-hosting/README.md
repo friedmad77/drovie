@@ -182,7 +182,7 @@ and saved in the database. An optional `.env` next to `docker-compose.yml`
 holds container settings such as the port, plus a few optional API keys. See the comments in
 [`.env.example`](../../.env.example) for each one.
 
-An API key in `.env` (`OMDB_API_KEY`, `TRAKT_CLIENT_ID`, `TRAKT_CLIENT_SECRET`)
+An API key in `.env` (`OMDB_API_KEY`, `TRAKT_CLIENT_ID`)
 is copied into Settings on first boot, before the wizard is finished. After
 that, a value saved in Settings wins: editing `.env` won't change it, so change it
 in Settings instead.
@@ -197,7 +197,7 @@ in Settings instead.
 | `BASE_PATH` | no | Serve the web app under a sub-path such as `/drovie`. Default `/`. See [Running under a sub-path](#running-under-a-sub-path). |
 | `CORS_ORIGINS` | no | Only for other sites calling the API from a browser. The bundled web app does not need it. |
 | `OMDB_API_KEY` | no | Rotten Tomatoes ratings. |
-| `TRAKT_CLIENT_ID`, `TRAKT_CLIENT_SECRET` | no | Trakt lists. |
+| `TRAKT_CLIENT_ID` | no | Trakt lists. Only the client ID is needed. |
 | `COMPOSE_PROFILES` | no | `jackett` runs the bundled Jackett. |
 | `JACKETT_PORT` | no | Host port for Jackett's page. Default `9117`. |
 | `PUID`, `PGID` | no | User and group the bundled Jackett runs as. Default `1000`. |
