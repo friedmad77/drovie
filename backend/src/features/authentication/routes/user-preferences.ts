@@ -22,6 +22,7 @@ interface UserNotificationPreferences {
   notify_on_new_requests: boolean;
   notify_on_torrent_available: boolean;
   notify_on_taste_profile_updated?: boolean;
+  notify_on_admin_health?: boolean;    // Admin-only: health check broke/recovered
   // Email notification preferences
   email_on_my_requests: boolean;
   email_on_movie_available: boolean;   // Legacy - kept for backward compatibility
@@ -48,6 +49,7 @@ router.get('/notification-preferences', requireAuth, async (req: AuthenticatedRe
         notify_on_new_requests,
         notify_on_torrent_available,
         COALESCE(notify_on_taste_profile_updated, true) as notify_on_taste_profile_updated,
+        COALESCE(notify_on_admin_health, true) as notify_on_admin_health,
         email_on_my_requests,
         email_on_movie_available,
         COALESCE(email_on_media_available, email_on_movie_available, true) as email_on_media_available,
@@ -64,11 +66,11 @@ router.get('/notification-preferences', requireAuth, async (req: AuthenticatedRe
         INSERT INTO user_notification_preferences (
           user_id, username,
           notify_on_my_requests, notify_on_movie_available, notify_on_media_available, notify_on_new_requests, notify_on_torrent_available,
-          notify_on_taste_profile_updated,
+          notify_on_taste_profile_updated, notify_on_admin_health,
           email_on_my_requests, email_on_movie_available, email_on_media_available, email_on_new_requests, email_on_torrent_available,
           email_newsletter
         )
-        VALUES ($1, $2, true, true, true, false, true, true, true, true, true, false, true, true)
+        VALUES ($1, $2, true, true, true, false, true, true, true, true, true, true, false, true, true)
         ON CONFLICT (user_id, username) DO NOTHING
       `, [user.id, user.username]);
 
@@ -80,6 +82,7 @@ router.get('/notification-preferences', requireAuth, async (req: AuthenticatedRe
         notify_on_new_requests: false,
         notify_on_torrent_available: true,
         notify_on_taste_profile_updated: true,
+        notify_on_admin_health: true,
         email_on_my_requests: true,
         email_on_movie_available: true,
         email_on_media_available: true,
@@ -121,6 +124,7 @@ router.put('/notification-preferences', requireAuth, async (req: AuthenticatedRe
     const allBooleanFields: (keyof UserNotificationPreferences)[] = [
       'notify_on_my_requests', 'notify_on_movie_available', 'notify_on_media_available',
       'notify_on_new_requests', 'notify_on_torrent_available', 'notify_on_taste_profile_updated',
+      'notify_on_admin_health',
       'email_on_my_requests', 'email_on_movie_available', 'email_on_media_available',
       'email_on_new_requests', 'email_on_torrent_available', 'email_newsletter',
     ];
@@ -176,6 +180,7 @@ router.put('/notification-preferences', requireAuth, async (req: AuthenticatedRe
           notify_on_new_requests,
           notify_on_torrent_available,
           COALESCE(notify_on_taste_profile_updated, true) AS notify_on_taste_profile_updated,
+          COALESCE(notify_on_admin_health, true) AS notify_on_admin_health,
           email_on_my_requests,
           email_on_movie_available,
           COALESCE(email_on_media_available, email_on_movie_available, true) AS email_on_media_available,
@@ -195,9 +200,10 @@ router.put('/notification-preferences', requireAuth, async (req: AuthenticatedRe
           notify_on_taste_profile_updated,
           email_on_my_requests, email_on_movie_available, email_on_media_available, email_on_new_requests, email_on_torrent_available,
           email_newsletter,
+          notify_on_admin_health,
           updated_at
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, CURRENT_TIMESTAMP)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, CURRENT_TIMESTAMP)
         ON CONFLICT (user_id, username)
         DO UPDATE SET
           notify_on_my_requests        = COALESCE($3,  user_notification_preferences.notify_on_my_requests),
@@ -212,6 +218,7 @@ router.put('/notification-preferences', requireAuth, async (req: AuthenticatedRe
           email_on_new_requests        = COALESCE($12, user_notification_preferences.email_on_new_requests),
           email_on_torrent_available   = COALESCE($13, user_notification_preferences.email_on_torrent_available),
           email_newsletter             = COALESCE($14, user_notification_preferences.email_newsletter),
+          notify_on_admin_health       = COALESCE($15, user_notification_preferences.notify_on_admin_health),
           updated_at = CURRENT_TIMESTAMP
       `, [
         user.id,
@@ -228,6 +235,7 @@ router.put('/notification-preferences', requireAuth, async (req: AuthenticatedRe
         insertDefault('email_on_new_requests',          v('email_on_new_requests')),
         insertDefault('email_on_torrent_available',     v('email_on_torrent_available')),
         insertDefault('email_newsletter',               v('email_newsletter')),
+        insertDefault('notify_on_admin_health',         v('notify_on_admin_health')),
       ]);
 
       await client.query('COMMIT');

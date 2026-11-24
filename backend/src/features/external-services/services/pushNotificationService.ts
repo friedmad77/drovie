@@ -79,7 +79,8 @@ export type NotificationType =
   | 'notify_on_media_available'
   | 'notify_on_new_requests'
   | 'notify_on_torrent_available'
-  | 'notify_on_taste_profile_updated';
+  | 'notify_on_taste_profile_updated'
+  | 'notify_on_admin_health';
 
 class PushNotificationService {
   private vapidKeys: { publicKey: string; privateKey: string } | null = null;
@@ -1428,7 +1429,7 @@ class PushNotificationService {
         tag,
         type: 'admin_health',
         url,
-      }, 'notify_on_new_requests', { adminOnly: true });
+      }, 'notify_on_admin_health', { adminOnly: true });
       logger.info(`Health alert "${title}": ${result.sent} sent, ${result.failed} failed`);
     } catch (error) {
       logger.error('Failed to send admin health notification:', error);

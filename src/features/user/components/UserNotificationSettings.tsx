@@ -46,6 +46,7 @@ interface UserNotificationPreferences {
   notify_on_new_requests: boolean;
   notify_on_torrent_available: boolean;
   notify_on_taste_profile_updated: boolean;
+  notify_on_admin_health: boolean;
   // Email notification preferences
   email_on_my_requests: boolean;
   email_on_movie_available: boolean;   // Legacy - kept for backward compatibility
@@ -82,6 +83,7 @@ export function UserNotificationSettings() {
     notify_on_new_requests: true,
     notify_on_torrent_available: true,
     notify_on_taste_profile_updated: true,
+    notify_on_admin_health: true,
     // Email notification preferences
     email_on_my_requests: true,
     email_on_movie_available: true,
@@ -502,6 +504,23 @@ export function UserNotificationSettings() {
                 description="Get notified when torrents become available for requested movies (admin-only)"
                 pushDisabled={!adminEnabled || !subscribed || preferencesLoading || preferencesSaving}
                 emailDisabled={!emailEnabled || emailUnconfigured || preferencesLoading || preferencesSaving}
+                adminOnly
+              />
+            )}
+
+            {/* Admin-only server health alerts — push only; a push alert is
+                also emailed when push itself breaks (healthCheckService). */}
+            {user?.isAdmin && (
+              <NotificationTypeToggle
+                pushEnabled={preferences.notify_on_admin_health}
+                emailEnabled={false}
+                onPushChange={(enabled) => handlePreferenceChange('notify_on_admin_health', enabled)}
+                onEmailChange={() => {}}
+                label="Server Health"
+                description="Get notified when a server health check has a problem, and when it's fixed (admin-only)"
+                pushDisabled={!adminEnabled || !subscribed || preferencesLoading || preferencesSaving}
+                emailDisabled={true}
+                showEmail={false}
                 adminOnly
               />
             )}
