@@ -1111,6 +1111,7 @@ router.get('/user/:username', authenticateToken, async (req: AuthenticatedReques
         r.status,
         r.notes,
         r.rejection_reason,
+        r.acquisition_provider,
         r.putio_transfer_id,
         r.putio_transfer_status,
         r.putio_transfer_progress,
@@ -1161,6 +1162,9 @@ router.get('/user/:username', authenticateToken, async (req: AuthenticatedReques
       status: row.status,
       notes: row.notes,
       rejectionReason: row.rejection_reason,
+      // Who downloads it, so My requests can say "Searching in Radarr" for a
+      // wanted request Radarr owns.
+      acquisitionProvider: row.acquisition_provider ?? null,
       // Put.io transfer tracking
       putioTransferId: row.putio_transfer_id,
       putioTransferStatus: row.putio_transfer_status,
