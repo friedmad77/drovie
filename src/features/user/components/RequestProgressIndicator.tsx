@@ -72,7 +72,8 @@ export const RequestProgressIndicator: React.FC<{
 
   return (
     <div data-testid="request-progress" className="flex items-center gap-1.5">
-      {ring(28, 3)}
+      {/* 40px is the smallest ring whose fixed text-xs percentage fits inside it. */}
+      {ring(40, 3)}
       {(progress.caption || count) && (
         <div className="flex flex-col text-[10px] sm:text-xs leading-tight text-gray-400 min-w-0">
           {progress.caption && <span className="whitespace-nowrap">{progress.caption}</span>}
