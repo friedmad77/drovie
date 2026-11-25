@@ -175,6 +175,8 @@ export interface MovieRequest {
   requestedAt: Date;
   status: 'wanted' | 'acquiring' | 'available' | 'downloaded' | 'rejected';
   notes?: string;
+  /** Who downloads it; 'radarr' once approved to Radarr. Absent on older backends. */
+  acquisitionProvider?: 'putio' | 'radarr' | null;
   // Put.io transfer tracking
   putioTransferId?: number | null;
   putioTransferStatus?: string | null;

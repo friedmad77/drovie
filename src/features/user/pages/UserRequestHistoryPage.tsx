@@ -17,6 +17,10 @@ import { EmptyState } from '../../../shared/components/ui/EmptyState';
 import { ReadyBadge } from '../../../shared/components/ui/ReadyBadge';
 import { useEpisodeRequests } from '../../tv-shows/hooks/useEpisodeRequests';
 import { movieReadySources, showReadySources, type ReadySources } from '../../../shared/utils/readySources';
+import { useDownloadingMovies } from '../../movies/contexts/DownloadingMoviesContext';
+import { useDownloadingEpisodes } from '../../tv-shows/contexts/DownloadingEpisodesContext';
+import { movieRequestProgress, showRequestProgress, type RequestProgress } from '../utils/requestProgress';
+import { RequestProgressIndicator } from '../components/RequestProgressIndicator';
 
 // Status badge helper functions
 const getStatusIcon = (status: string) => {
@@ -122,6 +126,8 @@ type UnifiedRequest = {
   availableAt?: Date | null;
   /** Set when wanted and a source is found: the card shows the Ready pill (PLX-345). */
   readySources?: ReadySources | null;
+  /** Live download, or Radarr/Sonarr still searching; null shows the status alone. */
+  progress?: RequestProgress | null;
   // TV show specific fields
   requestedSeasons?: number[] | 'all';
   requestedEpisodes?: { [seasonNumber: number]: number[] };
@@ -210,6 +216,8 @@ export const UserRequestHistoryContent: React.FC<{ inDrawer?: boolean }> = ({ in
   const { requests: tvShowRequests, loading: tvShowsLoading } = useUserTVShowRequests();
   // Show-level rows carry no source count; their episodes do.
   const { episodeRequests } = useEpisodeRequests();
+  const { downloadingMovies } = useDownloadingMovies();
+  const { downloadingEpisodes } = useDownloadingEpisodes();
   const { navigateToMovie, navigateToTVShow } = useDetailsNavigation();
   const { isMobile, isTablet } = useViewportDetection();
   const { modals: { closeRequestHistoryDrawer }, state: { modals } } = useUI();
@@ -273,6 +281,10 @@ export const UserRequestHistoryContent: React.FC<{ inDrawer?: boolean }> = ({ in
       archivedAt: req.archivedAt,
       availableAt: req.availableAt,
       readySources: movieReadySources(req),
+      progress: movieRequestProgress(
+        req,
+        downloadingMovies.find(dm => String(dm.id) === String(req.id)),
+      ),
       movie: req.movie,
     }));
 
@@ -294,11 +306,19 @@ export const UserRequestHistoryContent: React.FC<{ inDrawer?: boolean }> = ({ in
       requestedSeasons: req.requestedSeasons,
       requestedEpisodes: req.requestedEpisodes,
       readySources: showReadySources(req.status, req.tvshow.id, episodeRequests, user?.username),
+      // Only this user's episodes of the show: the row is their request.
+      progress: showRequestProgress(
+        downloadingEpisodes.filter(de => de.tmdbId === req.tvshow.id && de.requesterName === user?.username),
+        episodeRequests.filter(er =>
+          er.tvshow.id === req.tvshow.id &&
+          er.requestedBy === user?.username &&
+          er.status !== 'available' && er.status !== 'rejected'),
+      ),
       tvShow: req.tvshow,
     }));
 
     return [...movieUnified, ...tvShowUnified];
-  }, [movieRequests, tvShowRequests, episodeRequests, user?.username]);
+  }, [movieRequests, tvShowRequests, episodeRequests, downloadingMovies, downloadingEpisodes, user?.username]);
 
   // Filter and sort requests (default sort: newest first)
   const filteredAndSortedRequests = useMemo(() => {
@@ -775,6 +795,9 @@ export const UserRequestHistoryContent: React.FC<{ inDrawer?: boolean }> = ({ in
                   {/* Dark gradient for better overlay visibility */}
                   <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-200"></div>
 
+                  {/* Download progress, or Radarr/Sonarr still searching. Fades on hover for the request info. */}
+                  {request.progress && <RequestProgressIndicator progress={request.progress} variant="overlay" />}
+
                   {/* Status badge - Responsive sizing */}
                   <div className="absolute top-1 sm:top-2 right-1 sm:right-2 z-10">
                     {request.readySources ? (
@@ -1008,6 +1031,7 @@ export const UserRequestHistoryContent: React.FC<{ inDrawer?: boolean }> = ({ in
                             <span className="ml-0.5 sm:ml-1 whitespace-nowrap text-[10px] sm:text-xs">{getStatusText(request.status)}</span>
                           </div>
                         )}
+                        {request.progress && <RequestProgressIndicator progress={request.progress} variant="inline" />}
                         {request.archivedAt && (
                           <span className="text-[9px] sm:text-xs text-gray-500">(Archived)</span>
                         )}

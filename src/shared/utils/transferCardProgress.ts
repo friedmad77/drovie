@@ -193,3 +193,31 @@ export function deriveCardProgress({
     plexMissing: false,
   };
 }
+
+/**
+ * One reading for a group of episodes (a show's request), built from the
+ * per-episode values each episode card would draw, so the group cannot
+ * disagree with the cards inside it.
+ *
+ * - Anything unmeasured makes the group unmeasured. Averaging only the
+ *   measured episodes biases the reading toward whichever way the unmeasured
+ *   ones happened to fall: one episode waiting for Plex beside one still
+ *   importing would read a confident 100% for a group that has not landed.
+ * - Done only when every episode is done: an average of 100 across a
+ *   partly-complete group must not draw a checkmark.
+ * - One episode Plex never picked up is enough for the group to warn.
+ */
+export function aggregateCardProgress(perEpisode: CardProgress[]): CardProgress {
+  if (perEpisode.length === 0) {
+    return { displayProgress: 0, indeterminate: false, isDownloaded: false, plexMissing: false };
+  }
+  const measured = perEpisode.filter(p => !p.indeterminate);
+  return {
+    displayProgress: measured.length > 0
+      ? measured.reduce((sum, p) => sum + p.displayProgress, 0) / measured.length
+      : 0,
+    indeterminate: measured.length < perEpisode.length,
+    isDownloaded: perEpisode.every(p => p.isDownloaded),
+    plexMissing: perEpisode.some(p => p.plexMissing),
+  };
+}

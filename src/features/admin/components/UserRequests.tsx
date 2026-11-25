@@ -29,7 +29,7 @@ import { useUI } from '../../../shared/contexts/UIContext';
 import { apiClient } from '../../../shared/utils/apiClient';
 import { formatEpisodeLabel } from '../../../shared/utils/tvShowTransformers';
 import { transferBadgeClasses, transferBadgeText } from '../../../shared/utils/transferBadge';
-import { deriveCardProgress } from '../../../shared/utils/transferCardProgress';
+import { aggregateCardProgress, deriveCardProgress } from '../../../shared/utils/transferCardProgress';
 import { getTransferStageCaption } from '../../../shared/utils/transferStageCaptions';
 import { useFollows } from '../../../shared/contexts/FollowsContext';
 import { TrackedShowCard } from './TrackedShowCard';
@@ -815,8 +815,6 @@ const ConsolidatedEpisodeCard: React.FC<ConsolidatedEpisodeCardProps> = ({
       };
     }
 
-    // Average the same per-episode value each episode card would draw, so the
-    // group ring cannot disagree with the cards inside it once expanded.
     const perEpisode = downloadingInGroup.map(de => deriveCardProgress({
       status: de.putioTransfer.status,
       progress: de.putioTransfer.progress,
@@ -825,32 +823,19 @@ const ConsolidatedEpisodeCard: React.FC<ConsolidatedEpisodeCardProps> = ({
       localProgress: de.putioTransfer.localProgress,
       plexMissing: de.putioTransfer.plexMissing,
     }));
-    // Episodes in an unmeasured stage (the cron window, or the copy to the
-    // media share) contribute no number. Averaging only the rest does not
-    // rescue the reading, it biases it in whichever direction the unmeasured
-    // episodes happened to fall: one episode at plex_scan beside one still
-    // copying would average to a confident "100%" for a group that has not
-    // landed. A group containing anything unmeasured is therefore itself
-    // unmeasured, and spins instead of printing a number.
-    const measured = perEpisode.filter(p => !p.indeterminate);
-    const averageProgress = measured.length > 0
-      ? measured.reduce((sum, p) => sum + p.displayProgress, 0) / measured.length
-      : 0;
+    // Same rule as the requester's My requests page: see aggregateCardProgress.
+    const combined = aggregateCardProgress(perEpisode);
     // Show stalled state only when every currently-downloading episode in the
     // group is stalled — otherwise the average is still advancing.
     const isAllStalled = downloadingInGroup.every(de => de.putioTransfer.isStalled);
     return {
       isDownloading: true,
-      averageProgress,
+      averageProgress: combined.displayProgress,
       downloadingCount: downloadingInGroup.length,
       isAllStalled,
-      indeterminate: measured.length < perEpisode.length,
-      // The group is done only when every episode in it is done: an average of
-      // 100 across a partially-complete group must not draw a checkmark.
-      allComplete: perEpisode.every(p => p.isDownloaded),
-      // Same "any" semantics as `indeterminate`: one episode Plex never picked
-      // up is enough for the group to warn rather than look healthy.
-      plexMissing: perEpisode.some(p => p.plexMissing)
+      indeterminate: combined.indeterminate,
+      allComplete: combined.isDownloaded,
+      plexMissing: combined.plexMissing
     };
   }, [group.episodes, group.tvShow.id, downloadingEpisodes]);
 
