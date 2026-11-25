@@ -710,6 +710,7 @@ interface UserNotificationPreferences {
   notify_on_new_requests: boolean;           // admin-only effect
   notify_on_torrent_available: boolean;      // admin-only effect
   notify_on_taste_profile_updated: boolean;
+  notify_on_admin_health: boolean;           // admin-only effect: health alerts
   // Email
   email_on_my_requests: boolean;
   email_on_media_available: boolean;         // unified movies + TV
@@ -782,7 +783,7 @@ type InboxNotificationType =
   | 'admin_health';
 ```
 
-`admin_health` rows (PLX-295) go to every admin when a health check has been a problem for two runs in a row, and again when it has been fine for six runs in a row (see the health section for the flapping rule, PLX-387). `data` carries `{ url, tag, check_id, recovered }`. They are written even when push is disabled globally; the push itself goes to admins with `notify_on_new_requests` on.
+`admin_health` rows (PLX-295) go to every admin when a health check has been a problem for two runs in a row, and again when it has been fine for six runs in a row (see the health section for the flapping rule, PLX-387). `data` carries `{ url, tag, check_id, recovered }`. They are written even when push is disabled globally; the push itself goes to admins with `notify_on_admin_health` on (its own preference since 2026-11-24, default on; it used to follow `notify_on_new_requests`). On iOS a tap opens Server Status.
 
 Each row's `data` JSON carries `{ url, tag }` plus type-specific fields (`request_id`, `media_title`, etc.). `request_id` and `media_id` are always JSON integers when present; the server normalizes them on write (PLX-346), because the iOS client decodes them as `Int`.
 
@@ -847,6 +848,7 @@ Poster/backdrop URLs returned by the API may be:
 - **2026-11-12** — **Security: push maintenance endpoints are admin-only.** `GET /api/push/stats` and `POST /api/push/cleanup` now require an admin token (they had no auth at all). `cleanup`'s optional `daysOld` must be a whole number from 1 to 3650 (400 otherwise); omit it to use the `push_subscription_expiry_days` setting. Neither is used by PlexDrop.
 - **2026-11-12** — **Additive: Plex sync status.** `GET /api/plex-sync/status` also returns `intervalMinutes` (the interval the running timer uses, or null when stopped). Saving `plex_sync_enabled` or `plex_sync_interval_minutes` through `PUT /api/settings` or `PUT /api/settings/:key` now starts, stops or re-arms the sync immediately, as does `PUT /api/plex-sync/settings`. Fresh installs start with library sync on (migration 198). Both `GET /api/plex-sync/status` and `GET /api/settings/scheduler/status` also return `lastRunAt` and `nextRunAt` (ISO, or null), and the scheduler status adds `runningIntervalMinutes`. Saving `plex_auto_detection` or `plex_detection_interval_minutes` through either settings route now starts, stops or re-arms the background scheduler immediately, as does `PUT /api/settings/scheduler`.
 - **2026-11-11** — **Additive: NAS storage in setup.** `GET /api/setup/storage`, `POST /api/setup/storage/check`, `POST /api/setup/storage`. Fresh installs start with NAS storage monitoring off (migration 197). No existing route changed.
+- **2026-11-24** — **Additive: `notify_on_admin_health` preference.** `admin_health` pushes now follow this key (default `true`) instead of `notify_on_new_requests`, so muting new-request pushes no longer mutes outage alerts. Older clients that don't send the key keep it on via the PUT's `COALESCE`.
 - **2026-11-11** — **Additive: bundled Jackett.** `GET /api/setup/jackett/bundled`, and `useBundledJackett` on `POST /api/setup/integrations`. No existing route changed.
 - **2026-11-11** — **Additive: email in the setup wizard and skip reminders.** New `GET`/`POST /api/setup/email`, `POST /api/setup/email/test`, `POST /api/setup/skip`, `GET /api/capabilities/reminders` and `POST /api/capabilities/reminders/:item/dismiss`. Same email settings rows as the Settings page; no existing route changed.
 - **2026-11-11** — **Additive: `GET /api/capabilities`; behavioural: no fake torrent checks without Jackett.** When Jackett isn't set up, the background availability sweep no longer runs, so requests keep `torrent_last_checked = null` ("not checked") instead of being stamped with zero sources. `POST /api/movie-requests` returns `torrentAvailability: null` in that case, and `POST /api/movie-requests/:id/check-availability` (and `/api/availability/check/:requestId`) answer **409** with `code: "torrent_search_not_configured"` instead of reporting zero. Servers with Jackett configured are unaffected.
