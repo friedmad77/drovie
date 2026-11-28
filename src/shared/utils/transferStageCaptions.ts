@@ -17,6 +17,8 @@
  * on any `transfer:progress` event from an emitter that doesn't derive a stage.
  * Null means "render exactly what we rendered before this feature existed".
  */
+import type { PlexMismatch } from './apiTypes';
+
 export const FINAL_MILE_CARD_CAPTIONS = {
   library_download: 'Downloading to library',
   library_copy: 'Copying to media share',
@@ -42,6 +44,33 @@ export const LIBRARY_QUEUED_CAPTION = 'Queued for library';
 export const PLEX_MISSING_CAPTION = 'Not found on Plex';
 
 /**
+ * Shown when Plex indexed the download as a different movie (the backend's
+ * `plexMismatch`). Outranks `PLEX_MISSING_CAPTION`: it says what went wrong.
+ */
+export const PLEX_MISMATCH_CAPTION = 'Plex matched a different movie';
+
+/** Full sentence for a wide panel: "Plex matched this as The Runner (2026). Fix the match in Plex." */
+export function plexMismatchSentence(m: PlexMismatch): string {
+  const matched = m.year != null ? `${m.title} (${m.year})` : m.title;
+  return `Plex matched this as ${matched}. Fix the match in Plex.`;
+}
+
+/**
+ * The two Plex warning flags as the cards consume them, from a REST transfer.
+ *
+ * A mismatch is a kind of "not on Plex", so it also raises `plexMissing`: every
+ * surface that already draws the amber warning (rings, badges, admin shelves)
+ * lights up with no change of its own, and only the copy needs to know which.
+ * Absent fields are an older server and read as no warning.
+ */
+export function plexWarningFlags(
+  t: { plexMissing?: boolean; plexMismatch?: PlexMismatch | null } | undefined,
+): { plexMissing: boolean; plexMismatch: PlexMismatch | null } {
+  const plexMismatch = t?.plexMismatch ?? null;
+  return { plexMissing: (t?.plexMissing ?? false) || plexMismatch != null, plexMismatch };
+}
+
+/**
  * Captions for the Radarr/Sonarr stages (see `arrStageFromQueueState`).
  * Plain downloading keeps no caption, like a put.io download.
  */
@@ -63,8 +92,9 @@ export type FinalMileStage = keyof typeof FINAL_MILE_CARD_CAPTIONS;
  */
 export function getTransferStageCaption(
   stage: string | null | undefined,
-  opts: { started?: boolean; plexMissing?: boolean } = {},
+  opts: { started?: boolean; plexMissing?: boolean; plexMismatch?: boolean } = {},
 ): string | null {
+  if (opts.plexMismatch) return PLEX_MISMATCH_CAPTION;
   if (opts.plexMissing) return PLEX_MISSING_CAPTION;
   if (!stage) return null;
   // Only `library_download` has a "next step, not current step" window worth

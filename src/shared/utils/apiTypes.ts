@@ -352,6 +352,9 @@ export interface DownloadingMovieResponse {
     // put.io finished >= 2h ago but Plex never indexed it. REST-only; absent
     // on older backends (read as false).
     plexMissing?: boolean;
+    // Plex indexed the download as a different movie: what it matched.
+    // REST-only; absent on older backends (read as null).
+    plexMismatch?: PlexMismatch | null;
     // Final-mile stage fields.
     //
     // ⚠️ `GET /api/movie-requests/downloading` NEVER populates these. The stage
@@ -774,4 +777,11 @@ export interface UpdatesOverview {
   checkEnabled: boolean;
   repo: string;
   check: UpdateCheck | null;
+}
+
+/** The movie Plex indexed a download as, when it isn't the requested one. */
+export interface PlexMismatch {
+  title: string;
+  year: number | null;
+  tmdbId: number | null;
 }

@@ -3,7 +3,9 @@ import {
   FINAL_MILE_CARD_CAPTIONS,
   LIBRARY_QUEUED_CAPTION,
   PLEX_MISSING_CAPTION,
+  PLEX_MISMATCH_CAPTION,
   getTransferStageCaption,
+  plexWarningFlags,
 } from '../../../src/shared/utils/transferStageCaptions';
 
 describe('getTransferStageCaption', () => {
@@ -99,5 +101,36 @@ describe('getTransferStageCaption — Radarr/Sonarr stages', () => {
 
   it('leaves a plain download uncaptioned, like put.io', () => {
     expect(getTransferStageCaption('arr_downloading')).toBeNull();
+  });
+});
+
+describe('getTransferStageCaption — plexMismatch', () => {
+  it('names a wrong Plex match, ahead of plexMissing and every stage', () => {
+    expect(PLEX_MISMATCH_CAPTION).toBe('Plex matched a different movie');
+    for (const stage of ['library_download', 'library_copy', 'plex_scan', undefined]) {
+      expect(getTransferStageCaption(stage, { plexMismatch: true, plexMissing: true })).toBe('Plex matched a different movie');
+    }
+  });
+
+  it('is unchanged when plexMismatch is false', () => {
+    expect(getTransferStageCaption('plex_scan', { plexMismatch: false })).toBe('Waiting for Plex');
+  });
+});
+
+describe('plexWarningFlags', () => {
+  const runner = { title: 'The Runner', year: 2026, tmdbId: 1386315 };
+
+  it('turns a mismatch into the plexMissing warning too, keeping what Plex matched', () => {
+    expect(plexWarningFlags({ plexMissing: false, plexMismatch: runner }))
+      .toEqual({ plexMissing: true, plexMismatch: runner });
+  });
+
+  it('reads absent fields (older servers) as no warning', () => {
+    expect(plexWarningFlags(undefined)).toEqual({ plexMissing: false, plexMismatch: null });
+    expect(plexWarningFlags({})).toEqual({ plexMissing: false, plexMismatch: null });
+  });
+
+  it('keeps a plain plexMissing', () => {
+    expect(plexWarningFlags({ plexMissing: true })).toEqual({ plexMissing: true, plexMismatch: null });
   });
 });

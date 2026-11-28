@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { apiClient } from '../../../shared/utils/apiClient';
-import type { DownloadingMovieResponse } from '../../../shared/utils/apiTypes';
+import type { DownloadingMovieResponse, PlexMismatch } from '../../../shared/utils/apiTypes';
+import { plexWarningFlags } from '../../../shared/utils/transferStageCaptions';
 import { useAuth } from '../../authentication/AuthContext';
 import { useServerEvents, type TransferProgressEvent } from '../../../shared/contexts/ServerEventsContext';
 import { arrStageFromQueueState, type ArrStage } from '../../../shared/utils/transferCardProgress';
@@ -47,6 +48,9 @@ interface DownloadingMovie {
     // REST value survives progress/stalled/resumed ticks. Older backends omit
     // it, which reads as false.
     plexMissing: boolean;
+    // Plex indexed the download as a different movie (REST-only, like
+    // plexMissing, which it also raises; see plexWarningFlags).
+    plexMismatch: PlexMismatch | null;
     // Final-mile fields. These arrive ONLY over SSE — `GET /api/movie-requests/
     // downloading` derives no stage (it isn't persisted), so they are undefined
     // on first paint and stay undefined against a backend with no processor.
@@ -205,7 +209,9 @@ export const DownloadingMoviesProvider: React.FC<{ children: React.ReactNode }> 
             // DB rows so a page refresh preserves the amber stalled state.
             isStalled: request.putioTransfer?.isStalled ?? false,
             stalledSince: request.putioTransfer?.stalledSince ?? null,
-            plexMissing: request.putioTransfer?.plexMissing ?? false,
+            // A wrong Plex match also raises plexMissing, so every existing
+            // amber warning shows it; the copy reads plexMismatch.
+            ...plexWarningFlags(request.putioTransfer),
             // The REST endpoint never carries the final mile — see the
             // interface comment. Seeded empty and then filled in below from
             // whatever SSE has already told us.
