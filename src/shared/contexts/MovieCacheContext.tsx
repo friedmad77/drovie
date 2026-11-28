@@ -376,9 +376,9 @@ export const MovieCacheProvider: React.FC<MovieCacheProviderProps> = ({ children
     // Start new request using fast endpoint (no RT enrichment)
     const promise = api.getPersonMovieCreditsFast(actorId)
       .then(data => {
-        // Filter out movies without posters and sort by popularity/vote_average
+        // Filter out movies without posters (unrated new releases stay: see backend ratingGate.ts), sort by popularity/vote_average
         const filteredMovies = (data.results || [])
-          .filter((movie: Movie) => movie.poster_path && movie.vote_average > 0)
+          .filter((movie: Movie) => movie.poster_path)
           .sort((a: Movie, b: Movie) => {
             // Sort by popularity first, then by vote_average
             if ((a.popularity || 0) !== (b.popularity || 0)) {
@@ -434,9 +434,9 @@ export const MovieCacheProvider: React.FC<MovieCacheProviderProps> = ({ children
     // Start new request using fast endpoint (no RT enrichment)
     const promise = api.getPersonTVShowCreditsFast(actorId)
       .then(data => {
-        // Filter out TV shows without posters and sort by popularity/vote_average
+        // Filter out TV shows without posters (unrated new releases stay: see backend ratingGate.ts), sort by popularity/vote_average
         const filteredTVShows = (data.results || [])
-          .filter((tvShow: TVShow) => tvShow.poster_path && tvShow.vote_average > 0)
+          .filter((tvShow: TVShow) => tvShow.poster_path)
           .sort((a: TVShow, b: TVShow) => {
             // Sort by popularity first, then by vote_average
             if ((a.popularity || 0) !== (b.popularity || 0)) {

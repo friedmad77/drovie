@@ -14,6 +14,7 @@ import { handleExternalAPIError } from '../../../shared/utils/apiErrorHandler';
 import { filterBlockedMovies } from '../../../shared/utils/blockedContentFilter';
 import { TMDBMovie, TMDBSearchResponse } from '../types/tmdb';
 import { passesLanguageNotability } from '../../../shared/utils/notabilityFilter';
+import { passesRatingGate } from '../../../shared/utils/ratingGate';
 import movieCacheService from '../services/movieCacheService';
 import rottenTomatoesService from '../services/rottenTomatoesService';
 import movieEnrichmentService from '../services/movieEnrichmentService';
@@ -150,7 +151,7 @@ router.get('/search', async (req, res) => {
     let filteredMovies = response.data.results.filter((movie: TMDBMovie) =>
       movie.release_date &&
       movie.release_date.trim() !== '' &&
-      movie.vote_average > 0 &&
+      passesRatingGate(movie) &&
       passesLanguageNotability(movie, minForeignVoteCount) &&
       !movie.adult // Extra safety check for adult content
     );
@@ -457,7 +458,7 @@ router.get('/search/fast', async (req, res) => {
     let filteredMovies = response.results.filter((movie: TMDBMovie) =>
       movie.release_date &&
       movie.release_date.trim() !== '' &&
-      movie.vote_average > 0 &&
+      passesRatingGate(movie) &&
       passesLanguageNotability(movie, minForeignVoteCount) &&
       !movie.adult
     );
@@ -715,7 +716,7 @@ router.get('/person/:personId/credits/fast', async (req, res) => {
 
     // Add cast movies
     castMovies.forEach((movie: { id: number; title: string; overview: string; poster_path: string | null; release_date: string; vote_average: number; vote_count?: number; genre_ids: number[]; popularity: number; original_language?: string; character?: string }) => {
-      if (movie.release_date && movie.vote_average > 0) {
+      if (movie.release_date && passesRatingGate(movie)) {
         const jobName = movie.character ? 'Actor' : 'Cast';
 
         if (!movieMap.has(movie.id)) {
@@ -750,7 +751,7 @@ router.get('/person/:personId/credits/fast', async (req, res) => {
 
     // Add crew movies and their jobs
     crewMovies.forEach((movie: { id: number; title: string; overview: string; poster_path: string | null; release_date: string; vote_average: number; vote_count?: number; genre_ids: number[]; popularity: number; original_language?: string; job?: string }) => {
-      if (movie.release_date && movie.vote_average > 0) {
+      if (movie.release_date && passesRatingGate(movie)) {
         const jobName = movie.job || 'Crew';
 
         if (!movieMap.has(movie.id)) {
@@ -864,7 +865,7 @@ router.get('/person/:personId/tv-credits/fast', async (req, res) => {
 
     // Add cast TV shows
     castTVShows.forEach((tvShow: { id: number; name: string; overview: string; poster_path: string | null; first_air_date: string; vote_average: number; genre_ids: number[]; popularity: number; character?: string }) => {
-      if (tvShow.first_air_date && tvShow.vote_average > 0) {
+      if (tvShow.first_air_date && passesRatingGate(tvShow)) {
         if (!tvShowMap.has(tvShow.id)) {
           tvShowMap.set(tvShow.id, {
             id: tvShow.id,
@@ -889,7 +890,7 @@ router.get('/person/:personId/tv-credits/fast', async (req, res) => {
 
     // Add crew TV shows
     crewTVShows.forEach((tvShow: { id: number; name: string; overview: string; poster_path: string | null; first_air_date: string; vote_average: number; genre_ids: number[]; popularity: number; job?: string }) => {
-      if (tvShow.first_air_date && tvShow.vote_average > 0) {
+      if (tvShow.first_air_date && passesRatingGate(tvShow)) {
         if (!tvShowMap.has(tvShow.id)) {
           tvShowMap.set(tvShow.id, {
             id: tvShow.id,
@@ -964,7 +965,7 @@ router.get('/person/:personId/credits', async (req, res) => {
 
     // Add cast movies
     castMovies.forEach((movie: { id: number; title: string; overview: string; poster_path: string | null; release_date: string; vote_average: number; genre_ids: number[]; popularity: number; character?: string }) => {
-      if (movie.release_date && movie.vote_average > 0) {
+      if (movie.release_date && passesRatingGate(movie)) {
         const jobName = movie.character ? 'Actor' : 'Cast';
 
         if (!movieMap.has(movie.id)) {
@@ -990,7 +991,7 @@ router.get('/person/:personId/credits', async (req, res) => {
 
     // Add crew movies and their jobs
     crewMovies.forEach((movie: { id: number; title: string; overview: string; poster_path: string | null; release_date: string; vote_average: number; genre_ids: number[]; popularity: number; job?: string }) => {
-      if (movie.release_date && movie.vote_average > 0) {
+      if (movie.release_date && passesRatingGate(movie)) {
         const jobName = movie.job || 'Crew';
 
         if (!movieMap.has(movie.id)) {
@@ -1121,8 +1122,8 @@ router.get('/person/:personId/credits', async (req, res) => {
     res.json({
       results: moviesWithPlex,
       total_results: moviesWithPlex.length,
-      cast_count: castMovies.filter((m: { release_date: string; vote_average: number }) => m.release_date && m.vote_average > 0).length,
-      crew_count: crewMovies.filter((m: { release_date: string; vote_average: number }) => m.release_date && m.vote_average > 0).length,
+      cast_count: castMovies.filter((m: { release_date: string; vote_average: number; poster_path: string | null }) => m.release_date && passesRatingGate(m)).length,
+      crew_count: crewMovies.filter((m: { release_date: string; vote_average: number; poster_path: string | null }) => m.release_date && passesRatingGate(m)).length,
       job_counts: jobCountsResponse,
       job_movies: jobMoviesResponse
     });

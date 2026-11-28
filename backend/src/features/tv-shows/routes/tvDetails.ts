@@ -5,6 +5,7 @@ import { traktGet } from '../../../shared/trakt/traktClient';
 import { tmdbGet } from '../../../shared/tmdb/tmdbClient';
 import configHelper from '../../../shared/utils/configHelper';
 import { filterByNotability, passesLanguageNotability } from '../../../shared/utils/notabilityFilter';
+import { passesRatingGate } from '../../../shared/utils/ratingGate';
 import ApiResponseCacheService from '../../admin/services/apiResponseCacheService';
 import { pool } from '../../../shared/database/db';
 import plexSearchService from '../../plex/services/plexSearchService';
@@ -531,7 +532,7 @@ router.get('/search', async (req, res) => {
     const minForeignTvVoteCount = await configHelper.getMinForeignTvVoteCount();
     const filteredShows: TMDBTVHit[] = response.data.results.filter((show: TMDBTVHit) =>
       show.first_air_date && show.first_air_date.trim() !== '' &&
-      show.vote_average > 0 &&
+      passesRatingGate(show) &&
       passesLanguageNotability(show, minForeignTvVoteCount)
     );
 
