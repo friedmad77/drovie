@@ -18,7 +18,9 @@
  * including the "no collection" answer (`parts: []`), so the common case
  * costs one DB read. Plex availability is deliberately NOT part of the cached
  * payload: the routes refresh it at serve time, just like every other shelf
- * item.
+ * item. Parts are stored already windowed for that movie (see
+ * `orderCollectionParts`), so `COLLECTION_CACHE_VERSION` must be bumped when
+ * the selection rules change.
  */
 
 import { tmdbGet } from '../../../shared/tmdb/tmdbClient';
@@ -54,31 +56,66 @@ interface TMDBCollectionPart {
   adult?: boolean;
 }
 
+/**
+ * Version of the cached payload. Bump it whenever the cached `parts` would
+ * come out differently for the same collection (they are stored already
+ * windowed and sliced), so entries written under the old rules are refetched
+ * instead of served until their TTL runs out.
+ *
+ * 2: the window centres on the current film instead of taking the oldest parts.
+ */
+export const COLLECTION_CACHE_VERSION = 2;
+
 interface CachedCollection {
+  version: number;
   collectionId: number | null;
   parts: Movie[];
 }
 
+const byReleaseDate = (a: { release_date?: string }, b: { release_date?: string }) =>
+  (a.release_date || '').localeCompare(b.release_date || '');
+
 /**
- * Order franchise parts for display: release order, oldest first, with
- * undated (usually unannounced) parts last. Drops the movie being viewed.
+ * Pick and order franchise parts for display. Drops the movie being viewed.
  * Pure, so the ordering rules are testable without TMDB.
+ *
+ * Up to {@link MAX_COLLECTION_PARTS} parts are shown, oldest first, with
+ * undated (usually unannounced) parts after the dated ones, only if there is
+ * room. Which dated parts make the cut depends on the current film:
+ *
+ * - Current film dated and in the list: the window centred on it in release
+ *   order (about half before, half after). Near either end of the series the
+ *   window slides so the shelf still fills, e.g. the last Bond film gets the
+ *   ten before it rather than Dr. No onwards.
+ * - Otherwise (current film undated or not in the list): the oldest parts.
+ *
+ * A collection with no more than MAX_COLLECTION_PARTS other films shows all of
+ * them either way.
  */
 export function orderCollectionParts<T extends { id: number; release_date?: string }>(
   parts: T[],
   currentMovieId: number,
 ): T[] {
-  return parts
-    .filter(p => p.id !== currentMovieId)
-    .sort((a, b) => {
-      const ad = a.release_date || '';
-      const bd = b.release_date || '';
-      if (!ad && !bd) return 0;
-      if (!ad) return 1;
-      if (!bd) return -1;
-      return ad.localeCompare(bd);
-    })
-    .slice(0, MAX_COLLECTION_PARTS);
+  // Array.prototype.sort is stable, so same-day releases keep TMDB's order.
+  const dated = parts.filter(p => p.release_date).sort(byReleaseDate);
+  const undated = parts.filter(p => !p.release_date && p.id !== currentMovieId);
+
+  // Read the current film's position BEFORE filtering it out: its date is
+  // what places the window. -1 when it is undated or absent.
+  const currentIndex = dated.findIndex(p => p.id === currentMovieId);
+  const others = dated.filter(p => p.id !== currentMovieId);
+
+  let window = others;
+  if (others.length > MAX_COLLECTION_PARTS) {
+    // `currentIndex` is also the number of other dated films released before it.
+    const maxStart = others.length - MAX_COLLECTION_PARTS;
+    const start = currentIndex < 0
+      ? 0
+      : Math.min(Math.max(currentIndex - Math.floor(MAX_COLLECTION_PARTS / 2), 0), maxStart);
+    window = others.slice(start, start + MAX_COLLECTION_PARTS);
+  }
+
+  return [...window, ...undated].slice(0, MAX_COLLECTION_PARTS);
 }
 
 /**
@@ -105,7 +142,7 @@ async function fetchCollection(movieId: number, apiKey: string): Promise<CachedC
     params: { api_key: apiKey, language: 'en-US' },
   });
   const collectionId = detail.data.belongs_to_collection?.id ?? null;
-  if (!collectionId) return { collectionId: null, parts: [] };
+  if (!collectionId) return { version: COLLECTION_CACHE_VERSION, collectionId: null, parts: [] };
 
   const collection = await tmdbGet<{ parts?: TMDBCollectionPart[] }>(`/collection/${collectionId}`, {
     params: { api_key: apiKey, language: 'en-US' },
@@ -151,11 +188,12 @@ async function fetchCollection(movieId: number, apiKey: string): Promise<CachedC
     { concurrency: ENRICH_CONCURRENCY, retries: 0 },
   )).filter((m): m is Movie => m !== null);
 
-  return { collectionId, parts };
+  return { version: COLLECTION_CACHE_VERSION, collectionId, parts };
 }
 
 /**
- * The other films in this movie's TMDB collection, in release order, without
+ * Up to MAX_COLLECTION_PARTS other films in this movie's TMDB collection,
+ * nearest it in release order, shown oldest first, without
  * Plex availability (callers refresh that). Returns `[]` when the movie has no
  * collection, and also on any TMDB failure: franchise entries are an addition
  * to the shelf and must never take the rest of it down.
@@ -164,7 +202,11 @@ export async function getCollectionParts(movieId: number, apiKey: string): Promi
   if (!Number.isInteger(movieId) || movieId <= 0) return [];
   try {
     const cached = await apiCacheService.getCachedResponse(COLLECTION_CACHE_TYPE, movieId) as CachedCollection | null;
-    if (cached && Array.isArray(cached.parts)) return cached.parts;
+    // Older-version entries (including pre-version ones) fall through to a
+    // refetch, which overwrites them.
+    if (cached && cached.version === COLLECTION_CACHE_VERSION && Array.isArray(cached.parts)) {
+      return cached.parts;
+    }
 
     const result = await fetchCollection(movieId, apiKey);
     await apiCacheService.setCachedResponse(COLLECTION_CACHE_TYPE, result, movieId);
