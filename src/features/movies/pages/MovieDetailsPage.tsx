@@ -6,6 +6,7 @@ import { SkeletonLoader } from '../../../shared/components/ui/SkeletonLoader';
 import { TransferProgress } from '../../../shared/components/TransferProgress';
 import { shouldTrackTransferForRequest } from '../../../shared/utils/transferLifecycle';
 import { RelatedMovies } from '../components/RelatedMovies';
+import { UniverseShelf } from '../components/UniverseShelf';
 import { FeaturedInLists } from '../../../shared/components/FeaturedInLists';
 import { CastSection } from '../../../shared/components/layout/CastSection';
 import { ExtrasSection } from '../../../shared/components/layout/ExtrasSection';
@@ -871,6 +872,15 @@ export const MovieDetailsPage: React.FC = () => {
         <div className={`w-auto -mx-4 sm:-mx-6 lg:mx-auto lg:w-full lg:max-w-[1680px] pl-4 sm:pl-6 lg:pl-6 xl:pl-8 pr-0 relative z-10 ${cast.length > 0 ? 'pt-4 pb-4 [&>div]:mb-0' : 'pt-4 pb-4'}`}>
           <RelatedMovies movieId={movieId} />
         </div>
+      )}
+
+      {/* Universe / studio shelf ("Marvel Cinematic Universe", "More from Pixar").
+          Shares the Related Movies setting; renders nothing for most movies. */}
+      {movieId && isRelatedMoviesEnabled && (
+        <UniverseShelf
+          movieId={movieId}
+          className="w-auto -mx-4 sm:-mx-6 lg:mx-auto lg:w-full lg:max-w-[1680px] pl-4 sm:pl-6 lg:pl-6 xl:pl-8 pr-0 relative z-10 pt-4 pb-4 [&>div]:mb-0"
+        />
       )}
 
       {/* First Actor Movies Section */}

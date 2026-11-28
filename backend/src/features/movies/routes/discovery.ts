@@ -21,6 +21,7 @@ import { fetchMovieWithContentRating } from '../../../shared/tmdb/movieDetails';
 import { processWithConcurrencyLimit } from '../../../shared/utils/concurrency';
 import movieEnrichmentService from '../services/movieEnrichmentService';
 import { getCollectionParts, mergeCollectionFirst } from '../services/movieCollectionService';
+import { getUniverseShelf } from '../services/movieUniverseService';
 
 const router = Router();
 const logger = createServiceLogger('Movies-Discovery');
@@ -801,6 +802,59 @@ router.get('/:id/similar', async (req, res) => {
     return res.status(500).json({ error: 'Failed to fetch similar movies' });
   }
 });
+/**
+ * The movie's universe ("Marvel Cinematic Universe") or studio ("More from
+ * Pixar") shelf, or `{ shelf: null }` when it matches neither. See
+ * movieUniverseService for the hand-picked lists and why they exist.
+ *
+ * Plex availability comes from the synced library table plus manual
+ * overrides only, with no live Plex search: a universe shelf can hold 40+
+ * films. Deliberately not deduped against Related Movies.
+ */
+router.get('/:id/universe', async (req, res) => {
+  const movieId = Number(req.params.id);
+  if (!Number.isInteger(movieId) || movieId <= 0) {
+    return res.status(400).json({ error: 'Invalid movie id' });
+  }
+
+  const TMDB_API_KEY = await configHelper.getTmdbApiKey();
+  if (!TMDB_API_KEY) {
+    return res.status(503).json({
+      error: 'TMDB service unavailable',
+      details: 'TMDB API key not configured'
+    });
+  }
+
+  try {
+    const shelf = await getUniverseShelf(movieId, TMDB_API_KEY);
+    if (!shelf) return res.json({ shelf: null });
+
+    const others = shelf.movies.filter(m => m.id !== movieId);
+    const plexStatus = others.length > 0
+      ? await batchCheckPlexStatus(others.map(m => m.id))
+      : new Map<number, PlexStatus>();
+    const withPlex = others.map(m => {
+      const status = plexStatus.get(m.id);
+      return {
+        ...m,
+        // A manual override wins; otherwise "in the synced Plex library".
+        isAvailableOnPlex: status?.isManualOverride ? status.isAvailable : !!status?.ratingKey,
+        isManualOverride: status?.isManualOverride ?? false,
+        ...(status?.ratingKey && { ratingKey: status.ratingKey })
+      };
+    });
+    const notBlocked = await filterBlockedMovies(withPlex, 'universe');
+    const results = await filterByNotability(notBlocked, 'movie', 'universe');
+
+    if (results.length === 0) return res.json({ shelf: null });
+    return res.json({ shelf: { kind: shelf.kind, title: shelf.title, results } });
+  } catch (error) {
+    // Optional shelf: degrade to "no shelf" rather than an error on the page.
+    logger.warn(`Error building universe shelf for movie ${movieId}:`, error);
+    return res.json({ shelf: null });
+  }
+});
+
 router.get('/:id/recommendations', async (req, res) => {
   const { id } = req.params;
   const TRAKT_CLIENT_ID = await configHelper.getTraktClientId();

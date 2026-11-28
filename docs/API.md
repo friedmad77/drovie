@@ -273,8 +273,9 @@ Base path: **`/api/movies`**
 | GET | `/:id` | No | Movie by TMDB id. Basic details. | Web, TV |
 | GET | `/enrich/:movieId` | Bearer | Enriched movie (Plex availability, backdrop, clearLogo, cast, etc.). Used for detail screen. | Web, TV |
 | GET | `/:id/credits` | No | Cast and crew. | Web, TV |
-| GET | `/:id/similar` | No | Similar movies. | Web, TV |
-| GET | `/:id/recommendations` | No | Recommendations. | Web, TV |
+| GET | `/:id/similar` | No | Similar movies (TMDB). Returns `{ results }`. Films in the movie's own TMDB collection (prequels/sequels) come first, oldest first. | Web, TV |
+| GET | `/:id/recommendations` | No | Related movies (Trakt, falling back to `/similar` when Trakt isn't configured or has nothing). Returns `{ results }`. Films in the movie's own TMDB collection come first, oldest first. | Web, TV |
+| GET | `/:id/universe` | No | The movie's shared-universe or studio shelf, or none. Returns `{ shelf: null }` or `{ shelf: { kind: 'universe' \| 'studio', title, results } }`, e.g. `title: "Marvel Cinematic Universe"` (universe, release order) or `"More from Pixar"` (studio, most popular first). Most movies return `null`, and every failure also returns `null` with 200, so clients should simply hide the shelf. Matching uses a hand-picked list of TMDB keywords and production companies (`movieUniverseService`); a movie gets at most one shelf, universe before studio. The current movie is excluded; results are **not** deduped against `/recommendations`. Each result carries `isAvailableOnPlex` and `ratingKey?` from the synced Plex library (no live Plex search). 400 for a non-numeric id. | Web |
 
 **Enrich response** (key fields): TMDB fields plus `onPlex`, `plexRatingKey?`, `backdropPath`, `posterPath`, `backdropSquare?`, `clearLogo?`, `ultrablurColors?`, cast, crew, etc. Including `plexRatingKey` in list/detail responses avoids an extra lookup for playback.
 
