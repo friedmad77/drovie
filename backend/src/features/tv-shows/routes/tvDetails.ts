@@ -4,7 +4,7 @@ import axios from 'axios';
 import { traktGet } from '../../../shared/trakt/traktClient';
 import { tmdbGet } from '../../../shared/tmdb/tmdbClient';
 import configHelper from '../../../shared/utils/configHelper';
-import { passesLanguageNotability } from '../../../shared/utils/notabilityFilter';
+import { filterByNotability, passesLanguageNotability } from '../../../shared/utils/notabilityFilter';
 import ApiResponseCacheService from '../../admin/services/apiResponseCacheService';
 import { pool } from '../../../shared/database/db';
 import plexSearchService from '../../plex/services/plexSearchService';
@@ -12,6 +12,7 @@ import { authenticateToken, AuthenticatedRequest } from '../../../shared/middlew
 import { handleExternalAPIError } from '../../../shared/utils/apiErrorHandler';
 import { filterBlockedMedia } from '../../../shared/utils/blockedContentFilter';
 import tvShowEnrichmentService from '../services/tvShowEnrichmentService';
+import { getFranchiseShows, mergeFranchiseFirst } from '../services/tvFranchiseService';
 
 const logger = createServiceLogger('TVDetails');
 const router = Router();
@@ -188,107 +189,112 @@ router.get('/:id/extras', async (req, res) => {
   }
 });
 
-// Get TV show recommendations using Trakt.tv API (better than TMDB similar)
+/** A Related Shows entry: TMDB fields plus Plex availability and extras. */
+interface EnrichedTVShow {
+  id: number;
+  name?: string;
+  first_air_date?: string;
+  original_language?: string;
+  vote_count?: number;
+  isAvailableOnPlex?: boolean;
+  isManualOverride?: boolean;
+  [key: string]: unknown;
+}
+
+/** Plex availability for shelf items: manual override first, then live Plex search. */
+async function refreshPlexAvailability(shows: EnrichedTVShow[]): Promise<EnrichedTVShow[]> {
+  return Promise.all(shows.map(async (show) => {
+    try {
+      const plexCheck = await pool.query(
+        'SELECT is_available FROM plex_availability WHERE tmdb_id = $1',
+        [show.id]
+      );
+      if (plexCheck.rows.length > 0) {
+        return { ...show, isAvailableOnPlex: plexCheck.rows[0].is_available, isManualOverride: true };
+      }
+      const firstAirYear = show.first_air_date ? new Date(show.first_air_date).getFullYear() : undefined;
+      const isAvailable = await plexSearchService.isTVShowAvailable(show.name || '', firstAirYear, show.id);
+      return { ...show, isAvailableOnPlex: isAvailable, isManualOverride: false };
+    } catch {
+      return show;
+    }
+  }));
+}
+
+/** TMDB `/tv/:id/similar`, the fallback whenever Trakt can't answer. Throws on failure. */
+async function fetchTmdbSimilar(id: string, apiKey: string | null | undefined): Promise<EnrichedTVShow[]> {
+  const similarResponse = await tmdbGet(`/tv/${id}/similar`, {
+    params: { api_key: apiKey, language: 'en-US' },
+    timeout: 10000
+  });
+  const shows = (similarResponse.data.results || []).slice(0, 12).map((show: {
+    id: number;
+    name: string;
+    overview: string;
+    poster_path: string | null;
+    backdrop_path: string | null;
+    first_air_date: string;
+    vote_average: number;
+    vote_count?: number;
+    popularity: number;
+    original_language?: string;
+  }) => ({
+    id: show.id,
+    name: show.name,
+    overview: show.overview,
+    poster_path: show.poster_path,
+    backdrop_path: show.backdrop_path,
+    first_air_date: show.first_air_date,
+    vote_average: show.vote_average,
+    vote_count: show.vote_count,
+    popularity: show.popularity,
+    original_language: show.original_language,
+  }));
+  return refreshPlexAvailability(shows);
+}
+
+// Related TV shows: the show's own franchise first (tvFranchiseService), then
+// Trakt /related, falling back to TMDB /similar.
 router.get('/:id/recommendations', async (req, res) => {
   const { id } = req.params;
+  const showId = Number(id);
   const TRAKT_CLIENT_ID = await configHelper.getTraktClientId();
   const TMDB_API_KEY = await configHelper.getTmdbApiKey();
 
-  // Type for enriched TV show results
-  interface EnrichedTVShow {
-    id: number;
-    name?: string;
-    first_air_date?: string;
-    isAvailableOnPlex?: boolean;
-    isManualOverride?: boolean;
-    [key: string]: unknown; // Allow additional properties
-  }
+  // Every response goes through here, so the franchise entries, blocked list
+  // and notability filter apply to every source and to cache hits alike.
+  const serve = async (related: EnrichedTVShow[], source: 'trakt' | 'tmdb', extra: Record<string, unknown> = {}) => {
+    const franchise = await getFranchiseShows(showId, TMDB_API_KEY);
+    const franchiseWithPlex = franchise.length > 0 ? await refreshPlexAvailability(franchise) : [];
+    const merged = mergeFranchiseFirst<EnrichedTVShow>(franchiseWithPlex, related, showId);
+    const notBlocked = await filterBlockedMedia(merged, 'tv', 'recommendations');
+    const results = await filterByNotability(notBlocked, 'tv', 'TV recommendations');
+    return res.json({ results, source, total_results: results.length, ...extra });
+  };
 
-  // Helper function to refresh Plex availability for cached TV shows (fast DB lookups)
-  const refreshPlexAvailability = async (shows: EnrichedTVShow[]): Promise<EnrichedTVShow[]> => {
-    return Promise.all(shows.map(async (show) => {
-      try {
-        const plexCheck = await pool.query(
-          'SELECT is_available FROM plex_availability WHERE tmdb_id = $1',
-          [show.id]
-        );
-        if (plexCheck.rows.length > 0) {
-          return {
-            ...show,
-            isAvailableOnPlex: plexCheck.rows[0].is_available,
-            isManualOverride: true
-          };
-        }
-        // Fallback to PlexService if not in database
-        const firstAirYear = show.first_air_date ? new Date(show.first_air_date).getFullYear() : undefined;
-        const isAvailable = await plexSearchService.isTVShowAvailable(show.name || '', firstAirYear, show.id);
-        return {
-          ...show,
-          isAvailableOnPlex: isAvailable,
-          isManualOverride: false
-        };
-      } catch {
-        return show;
-      }
-    }));
+  const serveTmdbFallback = async (reason: string) => {
+    logger.info(`🔄 ${reason}, falling back to TMDB similar TV shows`);
+    let similar: EnrichedTVShow[];
+    try {
+      similar = await fetchTmdbSimilar(id, TMDB_API_KEY);
+    } catch (error) {
+      logger.error('Error fetching TMDB similar TV shows:', error);
+      // Franchise entries alone still make a useful shelf.
+      if ((await getFranchiseShows(showId, TMDB_API_KEY)).length > 0) return serve([], 'tmdb');
+      return res.status(500).json({ error: 'Failed to fetch TV show recommendations' });
+    }
+    return serve(similar, 'tmdb');
   };
 
   // Check for enriched cache first (fast path)
   const cachedEnriched = await apiCacheService.getCachedResponse('related_tv_shows_enriched', id) as EnrichedTVShow[] | null;
   if (cachedEnriched && Array.isArray(cachedEnriched) && cachedEnriched.length > 0) {
     logger.info(`📦 Serving enriched cached TV recommendations for ${id} - refreshing Plex availability`);
-    const withFreshPlex = await refreshPlexAvailability(cachedEnriched);
-    const filteredShows = await filterBlockedMedia(withFreshPlex, 'tv', 'recommendations');
-    return res.json({
-      results: filteredShows,
-      source: 'trakt',
-      total_results: filteredShows.length,
-      cached: true
-    });
+    return serve(await refreshPlexAvailability(cachedEnriched), 'trakt', { cached: true });
   }
 
   if (!TRAKT_CLIENT_ID) {
-    // Fallback to TMDB similar TV shows if Trakt not configured
-    logger.info('🔄 Trakt not configured, falling back to TMDB similar TV shows');
-    try {
-      const similarResponse = await tmdbGet(`/tv/${id}/similar`, {
-        params: {
-          api_key: TMDB_API_KEY,
-          language: 'en-US'
-        },
-        timeout: 10000
-      });
-
-      const tvShows = (similarResponse.data.results || []).slice(0, 12).map((show: {
-        id: number;
-        name: string;
-        overview: string;
-        poster_path: string | null;
-        backdrop_path: string | null;
-        first_air_date: string;
-        vote_average: number;
-        popularity: number;
-      }) => ({
-        id: show.id,
-        name: show.name,
-        overview: show.overview,
-        poster_path: show.poster_path,
-        backdrop_path: show.backdrop_path,
-        first_air_date: show.first_air_date,
-        vote_average: show.vote_average,
-        popularity: show.popularity,
-        isAvailableOnPlex: false
-      }));
-
-      return res.json({
-        results: tvShows,
-        source: 'tmdb',
-        total_results: tvShows.length
-      });
-    } catch (error) {
-      logger.error('Error fetching TMDB similar TV shows:', error);
-      return res.status(500).json({ error: 'Failed to fetch TV show recommendations' });
-    }
+    return serveTmdbFallback('Trakt not configured');
   }
 
   if (!TMDB_API_KEY) {
@@ -307,50 +313,9 @@ router.get('/:id/recommendations', async (req, res) => {
       timeout: 10000
     });
 
-    const externalIds = externalIdsResponse.data;
-    const imdbId = externalIds.imdb_id;
-
+    const imdbId = externalIdsResponse.data.imdb_id;
     if (!imdbId) {
-      logger.info(`⚠️ No IMDB ID found for TMDB TV show ${id}, falling back to TMDB similar`);
-      try {
-        const similarResponse = await tmdbGet(`/tv/${id}/similar`, {
-          params: {
-            api_key: TMDB_API_KEY,
-            language: 'en-US'
-          },
-          timeout: 10000
-        });
-
-        const tvShows = (similarResponse.data.results || []).slice(0, 12).map((show: {
-          id: number;
-          name: string;
-          overview: string;
-          poster_path: string | null;
-          backdrop_path: string | null;
-          first_air_date: string;
-          vote_average: number;
-          popularity: number;
-        }) => ({
-          id: show.id,
-          name: show.name,
-          overview: show.overview,
-          poster_path: show.poster_path,
-          backdrop_path: show.backdrop_path,
-          first_air_date: show.first_air_date,
-          vote_average: show.vote_average,
-          popularity: show.popularity,
-          isAvailableOnPlex: false
-        }));
-
-        return res.json({
-          results: tvShows,
-          source: 'tmdb',
-          total_results: tvShows.length
-        });
-      } catch (error) {
-        logger.error('Error fetching TMDB similar TV shows:', error);
-        return res.status(500).json({ error: 'Failed to fetch TV show recommendations' });
-      }
+      return serveTmdbFallback(`No IMDB ID found for TMDB TV show ${id}`);
     }
 
     // Check cache first using database
@@ -377,48 +342,8 @@ router.get('/:id/recommendations', async (req, res) => {
       await apiCacheService.setCachedResponse('related_tv_shows', traktData, id);
     }
 
-    // Ensure we have data from Trakt
     if (!traktData || traktData.length === 0) {
-      logger.info(`⚠️ No Trakt recommendations found for ${imdbId}, falling back to TMDB similar`);
-      try {
-        const similarResponse = await tmdbGet(`/tv/${id}/similar`, {
-          params: {
-            api_key: TMDB_API_KEY,
-            language: 'en-US'
-          },
-          timeout: 10000
-        });
-
-        const tvShows = (similarResponse.data.results || []).slice(0, 12).map((show: {
-          id: number;
-          name: string;
-          overview: string;
-          poster_path: string | null;
-          backdrop_path: string | null;
-          first_air_date: string;
-          vote_average: number;
-          popularity: number;
-        }) => ({
-          id: show.id,
-          name: show.name,
-          overview: show.overview,
-          poster_path: show.poster_path,
-          backdrop_path: show.backdrop_path,
-          first_air_date: show.first_air_date,
-          vote_average: show.vote_average,
-          popularity: show.popularity,
-          isAvailableOnPlex: false
-        }));
-
-        return res.json({
-          results: tvShows,
-          source: 'tmdb',
-          total_results: tvShows.length
-        });
-      } catch (error) {
-        logger.error('Error fetching TMDB similar TV shows:', error);
-        return res.status(500).json({ error: 'Failed to fetch TV show recommendations' });
-      }
+      return serveTmdbFallback(`No Trakt recommendations found for ${imdbId}`);
     }
 
     // Convert Trakt TV show data to our TVShow format with TMDB data
@@ -498,63 +423,16 @@ router.get('/:id/recommendations', async (req, res) => {
     // Filter out null results
     const validTVShows = tvShows.filter(show => show !== null) as EnrichedTVShow[];
 
+
     // Cache the enriched results (before filtering blocked shows - filter dynamically on cache hit)
     await apiCacheService.setCachedResponse('related_tv_shows_enriched', validTVShows, id);
 
     logger.info(`✅ Successfully enriched ${validTVShows.length} Trakt-powered recommendations for ${id}`);
 
-    // Filter out blocked TV shows dynamically
-    const filteredShows = await filterBlockedMedia(validTVShows, 'tv', 'recommendations');
-
-    res.json({
-      results: filteredShows,
-      source: 'trakt',
-      total_results: filteredShows.length
-    });
+    return serve(validTVShows, 'trakt');
   } catch (error) {
     logger.error('Error fetching Trakt recommendations:', error);
-
-    // Fallback to TMDB similar TV shows on error
-    logger.info('🔄 Trakt failed, falling back to TMDB similar TV shows');
-    try {
-      const similarResponse = await tmdbGet(`/tv/${id}/similar`, {
-        params: {
-          api_key: TMDB_API_KEY,
-          language: 'en-US'
-        },
-        timeout: 10000
-      });
-
-      const tvShows = (similarResponse.data.results || []).slice(0, 12).map((show: {
-        id: number;
-        name: string;
-        overview: string;
-        poster_path: string | null;
-        backdrop_path: string | null;
-        first_air_date: string;
-        vote_average: number;
-        popularity: number;
-      }) => ({
-        id: show.id,
-        name: show.name,
-        overview: show.overview,
-        poster_path: show.poster_path,
-        backdrop_path: show.backdrop_path,
-        first_air_date: show.first_air_date,
-        vote_average: show.vote_average,
-        popularity: show.popularity,
-        isAvailableOnPlex: false
-      }));
-
-      return res.json({
-        results: tvShows,
-        source: 'tmdb',
-        total_results: tvShows.length
-      });
-    } catch (fallbackError) {
-      logger.error('Error fetching TMDB similar TV shows:', fallbackError);
-      return res.status(500).json({ error: 'Failed to fetch TV show recommendations' });
-    }
+    return serveTmdbFallback('Trakt failed');
   }
 });
 
