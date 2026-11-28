@@ -1,10 +1,11 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Sparkles, Building2 } from '../../../shared/components/ui/icons';
 import { MovieListSection } from '../../../shared/components/ui/MovieListSection';
 import { PlexPlayerModal } from '../../streaming/components/PlexPlayerModal';
 import { Movie } from '../../../shared/types';
 import { useDetailsNavigation } from '../../../shared/hooks/useDetailsNavigation';
+import { excludeRelatedTitles, useRelatedTitles } from '../utils/relatedShelfDedupe';
 
 /** Response of GET /api/movies/:id/universe (see docs/API.md). */
 interface UniverseShelfData {
@@ -40,6 +41,11 @@ interface UniverseShelfProps {
   movieId: number;
   /** Wrapper classes; each details layout sets its own width and padding. */
   className?: string;
+  /**
+   * Hide films Related Movies already shows for this movie. Pass only while
+   * Related Movies is enabled; undefined filters nothing.
+   */
+  dedupeAgainstRelatedOf?: number;
 }
 
 /**
@@ -48,10 +54,11 @@ interface UniverseShelfProps {
  * nothing at all for most movies, so the page never shows a skeleton that then
  * disappears.
  */
-export const UniverseShelf: React.FC<UniverseShelfProps> = ({ movieId, className }) => {
+export const UniverseShelf: React.FC<UniverseShelfProps> = ({ movieId, className, dedupeAgainstRelatedOf }) => {
   const [shelf, setShelf] = useState<UniverseShelfData | null>(() => shelfCache.get(movieId) ?? null);
   const [playerMovie, setPlayerMovie] = useState<Movie | null>(null);
   const { navigateToMovie } = useDetailsNavigation();
+  const related = useRelatedTitles(dedupeAgainstRelatedOf);
 
   useEffect(() => {
     let cancelled = false;
@@ -70,14 +77,20 @@ export const UniverseShelf: React.FC<UniverseShelfProps> = ({ movieId, className
     if (movie.plexRatingKey) setPlayerMovie(movie);
   }, []);
 
-  if (!shelf) return null;
+  // Filter at render time: Related may land after the shelf.
+  const movies = useMemo(
+    () => (shelf ? excludeRelatedTitles(shelf.results, related, () => 'movie') : []),
+    [shelf, related],
+  );
+
+  if (!shelf || movies.length === 0) return null;
 
   return (
     <div className={className}>
       <MovieListSection
         title={shelf.title}
         icon={shelf.kind === 'universe' ? Sparkles : Building2}
-        movies={shelf.results}
+        movies={movies}
         loading={false}
         error={null}
         navigationContext="related"

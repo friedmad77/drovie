@@ -4,6 +4,7 @@ import { ContentListSection } from '../../../shared/components/ui/ContentListSec
 import { Movie, TVShow, CastMember } from '../../../shared/types';
 import { useMovieCache } from '../../../shared/contexts/MovieCacheContext';
 import { useDetailsNavigation } from '../../../shared/hooks/useDetailsNavigation';
+import { excludeRelatedTitles, useRelatedTitles, MediaKind } from '../utils/relatedShelfDedupe';
 
 interface ActorMoviesProps {
   actor: CastMember;
@@ -11,12 +12,21 @@ interface ActorMoviesProps {
   excludeContentId?: number;
   /** Custom title override. Defaults to "More from {actor.name}" */
   title?: string;
+  /**
+   * Movie details pages: hide titles Related Movies already shows for this
+   * movie. Pass only while Related Movies is enabled; undefined filters nothing.
+   */
+  dedupeAgainstRelatedOf?: number;
 }
 
 type ContentItem = Movie | TVShow;
 type ContentFilter = 'movies' | 'tv';
 
-export const ActorMovies: React.FC<ActorMoviesProps> = ({ actor, defaultFilter = 'movies', excludeContentId, title }) => {
+const isMovieItem = (item: ContentItem): item is Movie => 'title' in item && 'release_date' in item;
+const isTVItem = (item: ContentItem): item is TVShow => 'name' in item && 'first_air_date' in item;
+const kindOf = (item: ContentItem): MediaKind => (isMovieItem(item) ? 'movie' : 'tv');
+
+export const ActorMovies: React.FC<ActorMoviesProps> = ({ actor, defaultFilter = 'movies', excludeContentId, title, dedupeAgainstRelatedOf }) => {
   const [allContent, setAllContent] = useState<ContentItem[]>([]);
   const [filter, setFilter] = useState<ContentFilter>(defaultFilter);
   const [hoveredButton, setHoveredButton] = useState<ContentFilter | null>(null);
@@ -29,6 +39,7 @@ export const ActorMovies: React.FC<ActorMoviesProps> = ({ actor, defaultFilter =
   });
   const { navigateToMovie, navigateToTVShow } = useDetailsNavigation();
   const { getActorMovies, getCachedActorMovies, getActorTVShows, getCachedActorTVShows } = useMovieCache();
+  const related = useRelatedTitles(dedupeAgainstRelatedOf);
 
   // Only enable hover-driven UI affordances on devices that support hover.
   // Touch browsers can "stick" :hover states after taps; this prevents that for actor sections.
@@ -50,22 +61,27 @@ export const ActorMovies: React.FC<ActorMoviesProps> = ({ actor, defaultFilter =
     return () => mql.removeListener(handleChange);
   }, []);
 
-  // Filter content based on selected type and exclude current content
-  const content = React.useMemo(() => {
-    let filtered: ContentItem[];
-    if (filter === 'movies') {
-      filtered = allContent.filter((item): item is Movie => 'title' in item && 'release_date' in item);
-    } else {
-      filtered = allContent.filter((item): item is TVShow => 'name' in item && 'first_air_date' in item);
-    }
-    
-    // Exclude the current content if specified
-    if (excludeContentId !== undefined) {
-      filtered = filtered.filter(item => item.id !== excludeContentId);
-    }
-    
-    return filtered;
-  }, [allContent, filter, excludeContentId]);
+  // Everything this shelf may show: minus the current title, then minus what
+  // Related Movies shows. Filtered at render time because Related may land
+  // after this shelf.
+  const visibleContent = React.useMemo(() => {
+    const withoutCurrent = excludeContentId !== undefined
+      ? allContent.filter(item => item.id !== excludeContentId)
+      : allContent;
+    return excludeRelatedTitles(withoutCurrent, related, kindOf);
+  }, [allContent, excludeContentId, related]);
+
+  // True when the actor has titles but Related Movies already shows all of them.
+  const emptiedByRelated = React.useMemo(() => {
+    if (visibleContent.length > 0 || !related || related.length === 0) return false;
+    return allContent.some(item => item.id !== excludeContentId);
+  }, [visibleContent, related, allContent, excludeContentId]);
+
+  // Filter content based on selected type
+  const content = React.useMemo(
+    () => visibleContent.filter(filter === 'movies' ? isMovieItem : isTVItem),
+    [visibleContent, filter],
+  );
 
   useEffect(() => {
     const fetchActorContent = async () => {
@@ -143,8 +159,8 @@ export const ActorMovies: React.FC<ActorMoviesProps> = ({ actor, defaultFilter =
     }
   };
 
-  // Don't render if no actor provided
-  if (!actor) {
+  // Don't render if no actor provided, or if the dedupe left nothing to show
+  if (!actor || emptiedByRelated) {
     return null;
   }
 

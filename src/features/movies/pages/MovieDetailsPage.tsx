@@ -879,6 +879,7 @@ export const MovieDetailsPage: React.FC = () => {
       {movieId && isRelatedMoviesEnabled && (
         <UniverseShelf
           movieId={movieId}
+          dedupeAgainstRelatedOf={movieId}
           className="w-auto -mx-4 sm:-mx-6 lg:mx-auto lg:w-full lg:max-w-[1680px] pl-4 sm:pl-6 lg:pl-6 xl:pl-8 pr-0 relative z-10 pt-4 pb-4 [&>div]:mb-0"
         />
       )}
@@ -886,14 +887,14 @@ export const MovieDetailsPage: React.FC = () => {
       {/* First Actor Movies Section */}
       {cast.length > 0 && (
         <div className={`w-auto -mx-4 sm:-mx-6 lg:mx-auto lg:w-full lg:max-w-[1680px] pl-4 sm:pl-6 lg:pl-6 xl:pl-8 pr-0 relative z-10 pt-4 pb-4`}>
-          <ActorMovies actor={cast[0]} excludeContentId={movieId} />
+          <ActorMovies actor={cast[0]} excludeContentId={movieId} dedupeAgainstRelatedOf={isRelatedMoviesEnabled ? movieId : undefined} />
         </div>
       )}
 
       {/* Second Actor Movies Section */}
       {cast.length > 1 && (
         <div className={`w-auto -mx-4 sm:-mx-6 lg:mx-auto lg:w-full lg:max-w-[1680px] pl-4 sm:pl-6 lg:pl-6 xl:pl-8 pr-0 relative z-10 pt-4 pb-4`}>
-          <ActorMovies actor={cast[1]} excludeContentId={movieId} />
+          <ActorMovies actor={cast[1]} excludeContentId={movieId} dedupeAgainstRelatedOf={isRelatedMoviesEnabled ? movieId : undefined} />
         </div>
       )}
 
