@@ -10,6 +10,7 @@ import { createServiceLogger } from '../../../utils/logger';
 import { handleExternalAPIError } from '../../../shared/utils/apiErrorHandler';
 import { filterBlockedMovies } from '../../../shared/utils/blockedContentFilter';
 import { passesLanguageNotability } from '../../../shared/utils/notabilityFilter';
+import { passesRatingGate } from '../../../shared/utils/ratingGate';
 import { processWithConcurrencyLimit } from '../../../shared/utils/concurrency';
 import { posterUrl, backdropUrl, profileUrl } from '../../../shared/tmdb/imageUrls';
 
@@ -137,7 +138,7 @@ router.get('/', async (req, res) => {
 
     let filteredMovies: TMDBMovieHit[] = (movieResp.data.results ?? []).filter((m: TMDBMovieHit) =>
       m.release_date && m.release_date.trim() !== '' &&
-      m.vote_average > 0 &&
+      passesRatingGate(m) &&
       passesLanguageNotability(m, minForeignVoteCount) &&
       !m.adult
     );
@@ -145,7 +146,7 @@ router.get('/', async (req, res) => {
 
     const filteredTV: TMDBTVHit[] = (tvResp.data.results ?? []).filter((s: TMDBTVHit) =>
       s.first_air_date && s.first_air_date.trim() !== '' &&
-      s.vote_average > 0 &&
+      passesRatingGate(s) &&
       passesLanguageNotability(s, minForeignTvVoteCount)
     );
 
