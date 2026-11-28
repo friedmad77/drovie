@@ -113,6 +113,7 @@ export const MovieCard: React.FC<MovieCardProps> = ({
   const stageCaption = getTransferStageCaption(downloadingMovie?.putioTransfer.stage, {
     started: downloadingMovie?.putioTransfer.localProgress != null,
     plexMissing,
+    plexMismatch: downloadingMovie?.putioTransfer.plexMismatch != null,
   });
 
   // All hooks must be called before early returns

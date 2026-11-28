@@ -85,6 +85,7 @@ export const MobileMovieCard: React.FC<MobileMovieCardProps> = ({
   const stageCaption = getTransferStageCaption(downloadingMovie?.putioTransfer.stage, {
     started: downloadingMovie?.putioTransfer.localProgress != null,
     plexMissing,
+    plexMismatch: downloadingMovie?.putioTransfer.plexMismatch != null,
   });
 
   const isRequested = isMovieRequested(enrichedMovie.id);

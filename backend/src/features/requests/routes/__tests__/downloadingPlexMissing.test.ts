@@ -119,6 +119,38 @@ describe('GET /movie-requests/downloading — putioTransfer.plexMissing', () => 
   });
 });
 
+describe('GET /movie-requests/downloading — putioTransfer.plexMismatch', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (transferStateTracker.getStallStateByTransferId as jest.Mock).mockReturnValue(new Map());
+  });
+
+  it('joins the shared Plex-mismatch lookup', async () => {
+    mockQuery.mockResolvedValue({ rows: [] });
+
+    await getDownloadingHandler()({} as Request, createMockResponse());
+
+    expect(mockQuery.mock.calls[0][0]).toMatch(/LEFT JOIN LATERAL[\s\S]*FROM plex_movies pm/);
+    expect(mockQuery.mock.calls[0][0]).toMatch(/pmm\.mismatch_title/);
+  });
+
+  it('reports what Plex matched, or null', async () => {
+    mockQuery.mockResolvedValue({ rows: [
+      movieRow({ mismatch_title: 'The Runner', mismatch_year: 2026, mismatch_tmdb_id: 1386315 }),
+      movieRow({ id: 8, mismatch_title: null, mismatch_year: null, mismatch_tmdb_id: null }),
+    ] });
+    const res = createMockResponse();
+
+    await getDownloadingHandler()({} as Request, res);
+
+    const movies = (res.json as jest.Mock).mock.calls[0][0];
+    expect(movies.map((m: any) => m.putioTransfer.plexMismatch)).toEqual([
+      { title: 'The Runner', year: 2026, tmdbId: 1386315 },
+      null,
+    ]);
+  });
+});
+
 describe('GET /movie-requests/downloading — Radarr rows (PLX-222)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -145,7 +177,7 @@ describe('GET /movie-requests/downloading — Radarr rows (PLX-222)', () => {
       id: 9,
       putioTransfer: {
         id: null, status: 'downloading', progress: 42.5, speed: 4096, eta: 300,
-        sizeBytes: 2000, sizeLeftBytes: 1150, isStalled: false, plexMissing: false,
+        sizeBytes: 2000, sizeLeftBytes: 1150, isStalled: false, plexMissing: false, plexMismatch: null,
       },
     });
   });

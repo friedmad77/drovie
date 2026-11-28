@@ -1,4 +1,6 @@
 import React from 'react';
+import type { PlexMismatch } from '../utils/apiTypes';
+import { PLEX_MISSING_CAPTION, plexMismatchSentence } from '../utils/transferStageCaptions';
 
 export type TransferStage =
   | 'putio_download' | 'putio_finalize' | 'library_download' | 'library_copy' | 'plex_scan';
@@ -27,6 +29,11 @@ interface Props {
   bytesDone?: number | null;
   sizeBytes?: number | null;
   processorStale?: boolean;
+  // Plex warnings (REST-only, from the downloading list). Either replaces the
+  // stage caption: by then the stage is stale and the caption would mislead
+  // ("Waiting to start the library download" for a file already on Plex).
+  plexMissing?: boolean;
+  plexMismatch?: PlexMismatch | null;
 }
 
 /** Five internal stages collapse to four displayed steps. */
@@ -67,6 +74,7 @@ export const TransferStageStepper: React.FC<Props> = ({
   stage, putioProgress = 0, putioCompletionProgress = null, localProgress = null,
   localSpeed = null, localEta = null, putioSpeed = null, putioEta = null,
   bytesDone = null, sizeBytes = null, processorStale = false,
+  plexMissing = false, plexMismatch = null,
 }) => {
   const currentIndex = ORDER.indexOf(stage);
 
@@ -102,9 +110,13 @@ export const TransferStageStepper: React.FC<Props> = ({
   // to be wrong in. Kept in step with the card captions in
   // shared/utils/transferStageCaptions.ts; the wording differs (this is a
   // full-width panel) but the RULE must not.
-  const caption = stage === 'library_download' && localProgress == null
-    ? 'Waiting to start the library download'
-    : CAPTIONS[stage];
+  const plexWarning = plexMismatch ? plexMismatchSentence(plexMismatch)
+    : plexMissing ? PLEX_MISSING_CAPTION
+    : null;
+  const caption = plexWarning
+    ?? (stage === 'library_download' && localProgress == null
+      ? 'Waiting to start the library download'
+      : CAPTIONS[stage]);
 
   const isPutioStage = stage === 'putio_download' || stage === 'putio_finalize';
   const speed = localSpeed ?? (isPutioStage ? putioSpeed : null);
@@ -150,7 +162,7 @@ export const TransferStageStepper: React.FC<Props> = ({
       </div>
 
       <div className="flex items-center justify-between text-xs text-gray-400">
-        <span data-testid="stage-caption">{caption}</span>
+        <span data-testid="stage-caption" className={plexWarning ? 'text-amber-400 font-medium' : undefined}>{caption}</span>
         <span className="flex items-center gap-3">
           {percentText !== null && (
             <span data-testid="transfer-percent">{percentText}</span>

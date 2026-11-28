@@ -129,3 +129,31 @@ describe('TransferStageStepper', () => {
     expect(screen.getByTestId('transfer-eta')).toHaveTextContent('7s');
   });
 });
+
+describe('TransferStageStepper — Plex warnings', () => {
+  const runner = { title: 'The Runner', year: 2026, tmdbId: 1386315 };
+
+  it('replaces "waiting to start" with what Plex matched', () => {
+    render(<TransferStageStepper stage="library_download" localProgress={null} putioProgress={100} plexMismatch={runner} />);
+    expect(screen.getByTestId('stage-caption'))
+      .toHaveTextContent('Plex matched this as The Runner (2026). Fix the match in Plex.');
+  });
+
+  it('leaves the year out when Plex has none', () => {
+    render(<TransferStageStepper stage="library_download" localProgress={null} putioProgress={100}
+      plexMismatch={{ ...runner, year: null }} />);
+    expect(screen.getByTestId('stage-caption'))
+      .toHaveTextContent('Plex matched this as The Runner. Fix the match in Plex.');
+  });
+
+  it('says "Not found on Plex" when only plexMissing is set', () => {
+    render(<TransferStageStepper stage="library_download" localProgress={null} putioProgress={100} plexMissing />);
+    expect(screen.getByTestId('stage-caption')).toHaveTextContent('Not found on Plex');
+  });
+
+  it('prefers the mismatch over plexMissing', () => {
+    render(<TransferStageStepper stage="plex_scan" localProgress={null} putioProgress={100} plexMissing plexMismatch={runner} />);
+    expect(screen.getByTestId('stage-caption')).toHaveTextContent(/Plex matched this as The Runner/);
+  });
+});
+

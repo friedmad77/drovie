@@ -48,6 +48,7 @@ import arrRoutes from './features/acquisition/routes/arr';
 import processorRoutes from './features/external-services/routes/processor';
 import healthCheckRoutes from './features/admin/routes/health-checks';
 import { healthCheckService } from './features/admin/services/healthCheckService';
+import { plexMismatchSweep } from './features/external-services/services/plexMismatchSweep';
 import tvRequestRoutes from './features/tv-shows/routes/tv-show-requests';
 import tvShowRoutes from './features/tv-shows/routes/index';
 import availabilityRoutes from './features/admin/routes/availability';
@@ -474,6 +475,10 @@ if (process.env.NODE_ENV !== 'test') {
   // Timed health checks for the admin Home card and Status page (PLX-295).
   // First run is 30s after boot, so it never delays startup.
   healthCheckService.start();
+
+  // Tell admins when Plex indexes a download as a different movie. Every five
+  // minutes, first run a minute after boot. Never awaited.
+  plexMismatchSweep.start();
 
   // "Update available" (PLX-367): asks GitHub a minute after boot, then every
   // six hours, unless update_check_enabled is off. Never awaited.

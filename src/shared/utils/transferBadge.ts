@@ -11,10 +11,12 @@ export type TransferBadgeState = {
   // put.io finished >= 2h ago but Plex never indexed it: amber "Not on Plex"
   // rather than a blue "Downloading" that would imply bytes are still moving.
   plexMissing?: boolean;
+  // Plex indexed it as a different movie: amber "Wrong Plex match".
+  plexMismatch?: boolean;
 };
 
-export function transferBadgeClasses({ isDownloaded, isStalled, plexMissing }: TransferBadgeState): string {
-  if (plexMissing) {
+export function transferBadgeClasses({ isDownloaded, isStalled, plexMissing, plexMismatch }: TransferBadgeState): string {
+  if (plexMissing || plexMismatch) {
     return 'bg-amber-900/50 border border-amber-600 text-amber-300';
   }
   if (isDownloaded || !isStalled) {
@@ -23,7 +25,8 @@ export function transferBadgeClasses({ isDownloaded, isStalled, plexMissing }: T
   return 'bg-amber-900/50 border border-amber-600 text-amber-300';
 }
 
-export function transferBadgeText({ isDownloaded, isStalled, plexMissing }: TransferBadgeState): string {
+export function transferBadgeText({ isDownloaded, isStalled, plexMissing, plexMismatch }: TransferBadgeState): string {
+  if (plexMismatch) return 'Wrong Plex match';
   if (plexMissing) return 'Not on Plex';
   if (isDownloaded) return REQUEST_STATUS_LABELS.downloaded;
   return isStalled ? 'Stalled' : REQUEST_STATUS_LABELS.acquiring;

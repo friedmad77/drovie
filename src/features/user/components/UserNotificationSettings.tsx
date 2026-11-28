@@ -517,7 +517,7 @@ export function UserNotificationSettings() {
                 onPushChange={(enabled) => handlePreferenceChange('notify_on_admin_health', enabled)}
                 onEmailChange={() => {}}
                 label="Server Health"
-                description="Get notified when a server health check has a problem, and when it's fixed (admin-only)"
+                description="Get notified when a server health check has a problem, when it's fixed, and when Plex matches a download to the wrong movie (admin-only)"
                 pushDisabled={!adminEnabled || !subscribed || preferencesLoading || preferencesSaving}
                 emailDisabled={true}
                 showEmail={false}

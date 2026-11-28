@@ -412,6 +412,7 @@ export const MovieDetailsContainer: React.FC<MovieDetailsContainerProps> = ({
   const downloadStageCaption = getTransferStageCaption(downloadingMovie?.putioTransfer.stage, {
     started: downloadingMovie?.putioTransfer.localProgress != null,
     plexMissing,
+    plexMismatch: downloadingMovie?.putioTransfer.plexMismatch != null,
   });
 
 

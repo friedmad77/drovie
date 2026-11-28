@@ -218,6 +218,7 @@ const MovieRequestCard: React.FC<MovieRequestCardProps> = ({ request, onMovieCli
   const stageCaption = getTransferStageCaption(downloadingMovie?.putioTransfer.stage, {
     started: downloadingMovie?.putioTransfer.localProgress != null,
     plexMissing,
+    plexMismatch: downloadingMovie?.putioTransfer.plexMismatch != null,
   });
 
   const handleDownloadStart = () => {
@@ -246,9 +247,9 @@ const MovieRequestCard: React.FC<MovieRequestCardProps> = ({ request, onMovieCli
           {/* Status badge: the shared Ready pill until a download starts (PLX-345) */}
           <div className="absolute top-2 right-2 z-10">
             {isDownloaded || isDownloading ? (
-              <div className={`px-2 py-0.5 rounded text-xs font-bold flex items-center space-x-1 shadow-lg ${transferBadgeClasses({ isDownloaded, isStalled, plexMissing })}`}>
+              <div className={`px-2 py-0.5 rounded text-xs font-bold flex items-center space-x-1 shadow-lg ${transferBadgeClasses({ isDownloaded, isStalled, plexMissing, plexMismatch: downloadingMovie?.putioTransfer.plexMismatch != null })}`}>
                 <Download className="h-2.5 w-2.5" />
-                <span>{transferBadgeText({ isDownloaded, isStalled, plexMissing })}</span>
+                <span>{transferBadgeText({ isDownloaded, isStalled, plexMissing, plexMismatch: downloadingMovie?.putioTransfer.plexMismatch != null })}</span>
               </div>
             ) : (
               <ReadyBadge

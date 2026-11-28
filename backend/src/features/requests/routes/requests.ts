@@ -6,6 +6,7 @@ import { assertRequestAllowedForCap, ContentRestrictedError } from '../../parent
 import { approveMovieRequest, assertWithinRequestLimit, autoPickNewRequests, getAcquisitionProvider, ManualDownloadUnavailableError, MovieApprovalError, movieRequestAdmission, releaseDeletedRequests, RequestLimitError } from '../../acquisition';
 import { radarrQueueMonitor } from '../../acquisition/radarrQueueMonitor';
 import { plexMissingSql } from '../../external-services/services/plexMissing';
+import { plexMismatchJoinSql, toPlexMismatch } from '../../external-services/services/plexMismatch';
 import settingsService from '../../admin/services/settingsService';
 import emailService from '../../admin/services/emailService';
 import pushNotificationService from '../../external-services/services/pushNotificationService';
@@ -1518,6 +1519,7 @@ function radarrDownloadingRow(row: Record<string, any>, speed: number) {
       isStalled: false,
       stalledSince: null,
       plexMissing: false,
+      plexMismatch: null,
       sizeBytes: num(row.provider_size_bytes),
       sizeLeftBytes: num(row.provider_size_left_bytes),
     },
@@ -1553,9 +1555,13 @@ router.get('/downloading', authenticateToken, async (_req: AuthenticatedRequest,
         r.provider_eta_seconds,
         r.provider_updated_at,
         ${plexMissingSql('r')} AS plex_missing,
+        pmm.mismatch_title,
+        pmm.mismatch_year,
+        pmm.mismatch_tmdb_id,
         u.username as requester_name
       FROM requests r
       JOIN users u ON r.user_id = u.id
+      ${plexMismatchJoinSql('r', 'pmm')}
       WHERE r.status = 'acquiring'
       ORDER BY COALESCE(r.putio_transfer_added_at, r.provider_updated_at) DESC NULLS LAST
     `);
@@ -1600,7 +1606,9 @@ router.get('/downloading', authenticateToken, async (_req: AuthenticatedRequest,
           completedAt: row.putio_transfer_completed_at,
           isStalled: stall?.isStalled ?? false,
           stalledSince: stall?.stalledSince ?? null,
-          plexMissing: row.plex_missing === true
+          plexMissing: row.plex_missing === true,
+          // Plex indexed the download as a different movie (see plexMismatch.ts).
+          plexMismatch: toPlexMismatch(row)
         }
       };
     });

@@ -222,6 +222,7 @@ const UserRequestCard: React.FC<UserRequestCardProps> = ({
   const stageCaption = getTransferStageCaption(downloadingMovie?.putioTransfer.stage, {
     started: downloadingMovie?.putioTransfer.localProgress != null,
     plexMissing,
+    plexMismatch: downloadingMovie?.putioTransfer.plexMismatch != null,
   });
 
   return (

@@ -2,6 +2,7 @@
 // Handles VAPID keys, subscription management, and sending push notifications
 
 import webpush from 'web-push';
+import type { PlexMismatch } from './plexMismatch';
 import { pool } from '../../../shared/database/db';
 import { isNotificationEventEnabled, type NotificationEvent } from '../../admin/services/notificationEventSettings';
 import settingsService from '../../admin/services/settingsService';
@@ -46,7 +47,7 @@ export interface PushNotificationPayload {
   tag?: string;
   url?: string;
   requestId?: number | string;
-  type: 'request_acknowledgment' | 'admin_new_request' | 'media_available' | 'torrent_available' | 'taste_profile_updated' | 'admin_health';
+  type: 'request_acknowledgment' | 'admin_new_request' | 'media_available' | 'torrent_available' | 'taste_profile_updated' | 'admin_health' | 'admin_plex_mismatch';
   requireInteraction?: boolean;
   vibrate?: number[];
   silent?: boolean;
@@ -1433,6 +1434,68 @@ class PushNotificationService {
       logger.info(`Health alert "${title}": ${result.sent} sent, ${result.failed} failed`);
     } catch (error) {
       logger.error('Failed to send admin health notification:', error);
+    }
+  }
+
+  /**
+   * Tell admins Plex indexed a download as a different movie (see
+   * services/plexMismatch.ts). Same channels as health alerts: an inbox row for
+   * every admin even when push is off, and a push under notify_on_admin_health,
+   * since both mean "something on the server needs you". Each channel is
+   * isolated so a failed inbox write can't swallow the push. Never throws.
+   */
+  async sendAdminPlexMismatchNotification(data: {
+    requestId: string;
+    requestTitle: string;
+    requestTmdbId: number;
+    match: PlexMismatch;
+  }): Promise<void> {
+    const matched = data.match.year != null ? `${data.match.title} (${data.match.year})` : data.match.title;
+    const title = `${data.requestTitle} matched the wrong movie on Plex`;
+    const body = `Plex identified the download as ${matched}. Fix the match in Plex.`;
+    const url = `/movie/${data.requestTmdbId}`;
+    const tag = `admin-plex-mismatch-${data.requestId}`;
+
+    try {
+      const posterPath = await this.getPosterPathByRequestId(data.requestId, 'movie');
+      await notificationLogService.recordForAdmins({
+        type: 'admin_plex_mismatch',
+        title,
+        body,
+        data: {
+          url,
+          tag,
+          request_id: data.requestId,
+          media_title: data.requestTitle,
+          media_type: 'movie',
+          poster_path: posterPath,
+          matched_title: data.match.title,
+          matched_year: data.match.year,
+          matched_tmdb_id: data.match.tmdbId,
+        },
+      });
+    } catch (error) {
+      logger.error('Failed to record admin Plex mismatch inbox row:', error);
+    }
+
+    try {
+      const globalEnabled = await settingsService.getSetting('push_notifications_enabled');
+      if (globalEnabled?.value !== 'true') return;
+
+      const iconSetting = await settingsService.getSetting('push_default_icon_url');
+      const result = await this.sendNotificationWithUserFiltering({
+        title,
+        body,
+        icon: iconSetting?.value || '/static/images/icons/plex-request-icon.png',
+        badge: '/images/plex-request-badge-72.png',
+        tag,
+        type: 'admin_plex_mismatch',
+        url,
+        requestId: data.requestId,
+      }, 'notify_on_admin_health', { adminOnly: true });
+      logger.info(`Plex mismatch alert "${title}": ${result.sent} sent, ${result.failed} failed`);
+    } catch (error) {
+      logger.error('Failed to send admin Plex mismatch push:', error);
     }
   }
 

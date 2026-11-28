@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Download, CheckCircle, AlertCircle, Loader2, HardDrive, Clock, X } from './ui/icons';
 import { Card } from './ui/Card';
+import type { PlexMismatch } from '../utils/apiTypes';
+import { PLEX_MISSING_CAPTION, plexMismatchSentence } from '../utils/transferStageCaptions';
 import { TransferStageStepper, type TransferStage } from './TransferStageStepper';
 import { useServerEvents, type TransferProgressEvent } from '../contexts/ServerEventsContext';
 
@@ -52,6 +54,14 @@ interface TransferProgressProps {
    * client receives). Defaults to true so the admin path is unchanged.
    */
   restAccess?: boolean;
+  /**
+   * Plex warnings from the downloading list (REST-only, never on SSE): Plex
+   * never indexed the file, or indexed it as a different movie. Shown whether
+   * or not a final-mile `stage` has arrived, since a deployment without the
+   * processor never sends one.
+   */
+  plexMissing?: boolean;
+  plexMismatch?: PlexMismatch | null;
   onComplete?: (transferId: number) => void;
   onError?: (error: string) => void;
   onDismiss?: () => void;
@@ -79,6 +89,8 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
   initialSpeed = 0,
   initialEta = null,
   restAccess = true,
+  plexMissing = false,
+  plexMismatch = null,
   onComplete,
   onError,
   onDismiss
@@ -101,6 +113,9 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
   // carries it). `stageState` stays null on an older backend that never
   // emits `stage` — that's the fallback that keeps today's rendering intact.
   const [stageState, setStageState] = useState<StageState | null>(null);
+  const plexWarning = plexMismatch ? plexMismatchSentence(plexMismatch)
+    : plexMissing ? PLEX_MISSING_CAPTION
+    : null;
   // True once we know the REST endpoint is off-limits for this viewer. Set from
   // the `restAccess` prop up front, and defensively on a 401/403 so an
   // unexpected auth answer degrades to SSE-only instead of painting a red
@@ -402,6 +417,8 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
             bytesDone={isPutioStage ? transfer.downloaded : stageState.localBytesDone}
             sizeBytes={isPutioStage ? transfer.size : stageState.localSizeBytes}
             processorStale={stageState.processorStale}
+            plexMissing={plexMissing}
+            plexMismatch={plexMismatch}
           />
         ) : (
           <>
@@ -444,8 +461,17 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
               </div>
             )}
 
+            {/* Plex warning. Replaces the completion message: the transfer is
+                done, but "completed successfully" would lie about the file
+                being in the library. */}
+            {plexWarning && (
+              <div data-testid="plex-warning" className="text-xs text-amber-500 font-medium">
+                {plexWarning}
+              </div>
+            )}
+
             {/* Completion Message */}
-            {!isFinalizing && (transfer.status === 'COMPLETED' || transfer.percentDone >= 100 || (transfer.status === 'SEEDING' && transfer.percentDone >= 100)) && (
+            {!plexWarning && !isFinalizing && (transfer.status === 'COMPLETED' || transfer.percentDone >= 100 || (transfer.status === 'SEEDING' && transfer.percentDone >= 100)) && (
               <div className="text-xs text-green-600 font-medium">
                 ✓ Transfer completed successfully
               </div>

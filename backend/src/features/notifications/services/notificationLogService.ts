@@ -14,7 +14,8 @@ export type InboxNotificationType =
   | 'admin_new_request'
   | 'admin_torrent_available'
   | 'taste_profile_updated'
-  | 'admin_health';
+  | 'admin_health'
+  | 'admin_plex_mismatch';
 
 // Wire shape — snake_case to match the rest of the REST API (iOS decodes with
 // JSONDecoder.convertFromSnakeCase, web frontend follows the same convention).
