@@ -10,6 +10,16 @@ vi.mock('../../../../shared/components/ui/MovieListSection', () => ({
 }));
 vi.mock('../../../streaming/components/PlexPlayerModal', () => ({ PlexPlayerModal: () => null }));
 
+// Related Movies cache, keyed by the page's movie id.
+const relatedByMovie = new Map<number, { id: number; title: string }[]>();
+// The real cache re-creates getCachedRelatedMovies whenever it changes; tests
+// do the same by swapping cacheState.get.
+const makeGetter = () => (id: number) => relatedByMovie.get(id) ?? null;
+const cacheState = { get: makeGetter() };
+vi.mock('../../../../shared/contexts/MovieCacheContext', () => ({
+  useMovieCache: () => ({ getCachedRelatedMovies: cacheState.get }),
+}));
+
 import { UniverseShelf } from '../UniverseShelf';
 
 const fetchMock = vi.fn();
@@ -21,6 +31,8 @@ function respond(body: unknown, ok = true) {
 describe('UniverseShelf', () => {
   beforeEach(() => {
     fetchMock.mockReset();
+    relatedByMovie.clear();
+    cacheState.get = makeGetter();
     vi.stubGlobal('fetch', fetchMock);
   });
   afterEach(() => vi.unstubAllGlobals());
@@ -66,5 +78,58 @@ describe('UniverseShelf', () => {
 
     expect(screen.getByTestId('shelf')).toHaveTextContent('More from Pixar:Up');
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  describe('dedupe against Related Movies', () => {
+    const mcu = { shelf: { kind: 'universe', title: 'MCU', results: [{ id: 1, title: 'Iron Man' }, { id: 2, title: 'Thor' }, { id: 3, title: 'Hulk' }] } };
+
+    it('drops films that Related Movies already shows', async () => {
+      relatedByMovie.set(700, [{ id: 2, title: 'Thor' }]);
+      respond(mcu);
+
+      render(<UniverseShelf movieId={700} dedupeAgainstRelatedOf={700} />);
+
+      await waitFor(() => expect(screen.getByTestId('shelf')).toHaveTextContent('MCU:Iron Man,Hulk'));
+    });
+
+    it('renders nothing when Related Movies covers the whole shelf', async () => {
+      relatedByMovie.set(701, [{ id: 1, title: 'Iron Man' }, { id: 2, title: 'Thor' }, { id: 3, title: 'Hulk' }, { id: 4, title: 'Other' }]);
+      respond(mcu);
+
+      const { container } = render(<UniverseShelf movieId={701} dedupeAgainstRelatedOf={701} />);
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      expect(container).toBeEmptyDOMElement();
+    });
+
+    it('filters nothing while Related Movies has not loaded', async () => {
+      respond(mcu);
+
+      render(<UniverseShelf movieId={702} dedupeAgainstRelatedOf={702} />);
+
+      await waitFor(() => expect(screen.getByTestId('shelf')).toHaveTextContent('MCU:Iron Man,Thor,Hulk'));
+    });
+
+    it('filters nothing when not asked to dedupe (Related Movies disabled)', async () => {
+      relatedByMovie.set(703, [{ id: 2, title: 'Thor' }]);
+      respond(mcu);
+
+      render(<UniverseShelf movieId={703} />);
+
+      await waitFor(() => expect(screen.getByTestId('shelf')).toHaveTextContent('MCU:Iron Man,Thor,Hulk'));
+    });
+
+    it('dedupes when Related Movies lands after the shelf', async () => {
+      respond(mcu);
+
+      const { rerender } = render(<UniverseShelf movieId={704} dedupeAgainstRelatedOf={704} />);
+      await waitFor(() => expect(screen.getByTestId('shelf')).toHaveTextContent('MCU:Iron Man,Thor,Hulk'));
+
+      relatedByMovie.set(704, [{ id: 1, title: 'Iron Man' }]);
+      cacheState.get = makeGetter();
+      rerender(<UniverseShelf movieId={704} dedupeAgainstRelatedOf={704} />);
+
+      expect(screen.getByTestId('shelf')).toHaveTextContent('MCU:Thor,Hulk');
+    });
   });
 });
