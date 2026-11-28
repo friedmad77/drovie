@@ -20,6 +20,7 @@ import { tmdbGet } from '../../../shared/tmdb/tmdbClient';
 import { fetchMovieWithContentRating } from '../../../shared/tmdb/movieDetails';
 import { processWithConcurrencyLimit } from '../../../shared/utils/concurrency';
 import movieEnrichmentService from '../services/movieEnrichmentService';
+import { getCollectionParts, mergeCollectionFirst } from '../services/movieCollectionService';
 
 const router = Router();
 const logger = createServiceLogger('Movies-Discovery');
@@ -67,6 +68,27 @@ async function batchCheckPlexStatus(tmdbIds: number[]): Promise<Map<number, Plex
     }
   }
   return result;
+}
+
+/**
+ * Put the movie's own franchise entries (its TMDB collection) at the front of a
+ * Related Movies shelf. Trakt and TMDB `/similar` don't reliably return
+ * sequels or prequels; see movieCollectionService.
+ *
+ * `refreshPlex: false` is for callers that refresh Plex availability on the
+ * merged list themselves (the cache-hit paths), so parts aren't checked twice.
+ */
+async function withCollectionFirst(
+  id: string,
+  related: Movie[],
+  apiKey: string,
+  { refreshPlex }: { refreshPlex: boolean },
+): Promise<Movie[]> {
+  const movieId = Number(id);
+  const parts = await getCollectionParts(movieId, apiKey);
+  if (parts.length === 0) return related;
+  const partsReady = refreshPlex ? await refreshPlexAvailabilityWithFallback(parts) : parts;
+  return mergeCollectionFirst(partsReady, related, movieId);
 }
 
 /** Single-movie Plex status check with PlexService API fallback (for movies not in plex_availability). */
@@ -639,8 +661,10 @@ router.get('/:id/similar', async (req, res) => {
     if (cachedEnriched && cachedEnriched.length > 0) {
       logger.debug(`📦 Cache HIT for enriched similar movies for movie ${id}`);
 
-      // Refresh Plex availability (fast DB lookups), filter blocked + low-notability
-      const withFreshPlex = await refreshPlexAvailabilityWithFallback(cachedEnriched);
+      // Franchise entries first, then refresh Plex availability (fast DB lookups)
+      // over the whole shelf, then filter blocked + low-notability
+      const merged = await withCollectionFirst(id, cachedEnriched, TMDB_API_KEY, { refreshPlex: false });
+      const withFreshPlex = await refreshPlexAvailabilityWithFallback(merged);
       const notBlocked = await filterBlockedMovies(withFreshPlex, 'similar');
       const validMovies = await filterByNotability(notBlocked, 'movie', 'similar');
 
@@ -680,7 +704,12 @@ router.get('/:id/similar', async (req, res) => {
     const rawResults = (Array.isArray(similarData?.results) ? similarData.results : [])
       .filter((m: { original_language?: string; vote_count?: number }) => passesLanguageNotability(m, minForeignVoteCount));
     if (rawResults.length === 0) {
-      return res.json({ results: [], cached: false });
+      // An unreleased sequel often has no /similar results at all, but its
+      // franchise entries still belong on the shelf.
+      const partsOnly = await withCollectionFirst(id, [], TMDB_API_KEY, { refreshPlex: true });
+      const partsNotBlocked = await filterBlockedMovies(partsOnly, 'similar');
+      const partsValid = await filterByNotability(partsNotBlocked, 'movie', 'similar');
+      return res.json({ results: partsValid, cached: false });
     }
 
     // Full enrichment of similar movies
@@ -758,8 +787,9 @@ router.get('/:id/similar', async (req, res) => {
       logger.debug(`📦 Cached ${movies.length} enriched similar movies for movie ${id}`);
     }
 
-    // Filter out blocked + low-notability movies
-    const notBlocked = await filterBlockedMovies(movies);
+    // Franchise entries first, then filter out blocked + low-notability movies
+    const merged = await withCollectionFirst(id, movies, TMDB_API_KEY, { refreshPlex: true });
+    const notBlocked = await filterBlockedMovies(merged);
     const filteredMovies = await filterByNotability(notBlocked, 'movie', 'similar');
 
     res.json({ results: filteredMovies });
@@ -796,8 +826,10 @@ router.get('/:id/recommendations', async (req, res) => {
     if (cachedEnriched && cachedEnriched.length > 0) {
       logger.debug(`📦 Cache HIT for enriched recommendations for movie ${id}`);
 
-      // Refresh Plex availability (fast DB lookups), filter blocked + low-notability
-      const withFreshPlex = await refreshPlexAvailabilityWithFallback(cachedEnriched);
+      // Franchise entries first, then refresh Plex availability (fast DB lookups)
+      // over the whole shelf, then filter blocked + low-notability
+      const merged = await withCollectionFirst(id, cachedEnriched, TMDB_API_KEY, { refreshPlex: false });
+      const withFreshPlex = await refreshPlexAvailabilityWithFallback(merged);
       const notBlocked = await filterBlockedMovies(withFreshPlex, 'recommendations');
       const validMovies = await filterByNotability(notBlocked, 'movie', 'recommendations');
 
@@ -943,8 +975,9 @@ router.get('/:id/recommendations', async (req, res) => {
       logger.debug(`📦 Cached ${enrichedMovies.length} enriched recommendations for movie ${id}`);
     }
 
-    // Filter out blocked + low-notability movies
-    const notBlocked = await filterBlockedMovies(enrichedMovies);
+    // Franchise entries first, then filter out blocked + low-notability movies
+    const merged = await withCollectionFirst(id, enrichedMovies as Movie[], TMDB_API_KEY, { refreshPlex: true });
+    const notBlocked = await filterBlockedMovies(merged);
     const validMovies = await filterByNotability(notBlocked, 'movie', 'recommendations');
 
     logger.info(`✅ Returning ${validMovies.length} Trakt-powered recommendations for ${id}`);

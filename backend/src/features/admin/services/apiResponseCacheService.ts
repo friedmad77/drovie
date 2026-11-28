@@ -77,6 +77,7 @@ class ApiResponseCacheService {
       // Per-item caches (require identifier)
       case 'related_movies':
       case 'related_movies_enriched':
+      case 'movie_collection_enriched':
       case 'related_tv_shows':
       case 'related_tv_shows_enriched':
       case 'actor_movies':
@@ -208,7 +209,7 @@ class ApiResponseCacheService {
       // Determine if ttlOrIdentifier is a TTL (seconds) or an identifier
       // For cache types that require identifiers (related_movies, videos, etc.), identifiers are strings or large numbers (movie IDs)
       // For cache types that don't require identifiers (trending, featured-tv, etc.), numbers are TTL in seconds
-      const requiresIdentifier = ['related_movies', 'related_movies_enriched', 'related_tv_shows', 'related_tv_shows_enriched', 'actor_movies', 'videos', 'tv-videos', 'rotten_tomatoes', CacheType.TMDB_MOVIE_DETAILS, CacheType.TMDB_MOVIE_CREDITS, CacheType.TMDB_TV_CREDITS, 'youtube_stream'].includes(cacheType);
+      const requiresIdentifier = ['related_movies', 'related_movies_enriched', 'movie_collection_enriched', 'related_tv_shows', 'related_tv_shows_enriched', 'actor_movies', 'videos', 'tv-videos', 'rotten_tomatoes', CacheType.TMDB_MOVIE_DETAILS, CacheType.TMDB_MOVIE_CREDITS, CacheType.TMDB_TV_CREDITS, 'youtube_stream'].includes(cacheType);
 
       let identifier: string | number | undefined;
       let ttlSeconds: number | undefined = customTtlSeconds;
