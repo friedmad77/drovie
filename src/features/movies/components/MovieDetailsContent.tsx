@@ -15,6 +15,8 @@ import { TrailerModal } from '../../../shared/components/modals/TrailerModal';
 import { PlexPlayerModal, useStreamingEnabled } from '../../streaming';
 import { useRequests } from '../../../shared/contexts/RequestContext';
 import { useAuth } from '../../authentication/AuthContext';
+import { useDownloadingMovies } from '../contexts/DownloadingMoviesContext';
+import { plexWarningFlags } from '../../../shared/utils/transferStageCaptions';
 import { useSettings } from '../../../shared/contexts/SettingsContext';
 import { useViewportDetection } from '../../../shared/hooks/useViewportDetection';
 import { api } from '../../../shared/utils/api';
@@ -107,6 +109,10 @@ export const MovieDetailsContent: React.FC<MovieDetailsContentProps> = ({
 
   const { updateRequestStatus, fetchRequests } = useRequests();
   const { user } = useAuth();
+  const { downloadingMovies } = useDownloadingMovies();
+  const activeTransferPlex = plexWarningFlags(
+    downloadingMovies.find(m => m.id === activeTransfer?.requestId)?.putioTransfer
+  );
   const { isRelatedMoviesEnabled, isTorrentSearchEnabled } = useSettings();
   const { navigateToPerson } = useDetailsNavigation();
   const { isOnWatchlist, addToWatchlist, removeFromWatchlist } = useWatchlist();
@@ -812,6 +818,9 @@ export const MovieDetailsContent: React.FC<MovieDetailsContentProps> = ({
                 initialEta={activeTransfer.eta}
                 // /api/putio is requireAdmin; non-admins run SSE-only.
                 restAccess={!!user?.isAdmin}
+                // REST-only Plex warnings live on the downloading list, not on SSE.
+                plexMissing={activeTransferPlex.plexMissing}
+                plexMismatch={activeTransferPlex.plexMismatch}
                 onComplete={handleTransferComplete}
                 onError={handleTransferError}
                 onDismiss={handleDismissTransfer}
