@@ -58,17 +58,24 @@ describeWithDb('plexMismatchJoinSql (real Postgres)', () => {
         year INTEGER,
         tmdb_id INTEGER,
         is_active BOOLEAN DEFAULT true,
-        added_at TIMESTAMP
+        added_at TIMESTAMP,
+        created_at TIMESTAMP
       )
     `);
     const C = `(LOCALTIMESTAMP - INTERVAL '1 hour')`;
     await pool.query(`
-      INSERT INTO ${TEST_SCHEMA}.plex_movies (title, year, tmdb_id, is_active, added_at) VALUES
-        ('The Runner',        2026, 1386315, true,  ${C} + INTERVAL '20 minutes'),
-        ('Runner: Redux',     2026, 2,       true,  ${C} + INTERVAL '5 minutes'),
-        ('Gone Runner',       2026, 3,       false, ${C} + INTERVAL '5 minutes'),
-        ('Unrelated Film',    2026, 4,       true,  ${C} + INTERVAL '5 minutes'),
-        ('Early Bird',        2026, 5,       true,  ${C} - INTERVAL '5 minutes')
+      INSERT INTO ${TEST_SCHEMA}.plex_movies (title, year, tmdb_id, is_active, added_at, created_at) VALUES
+        ('The Runner',        2026, 1386315, true,  ${C} + INTERVAL '20 minutes', ${C} + INTERVAL '24 minutes'),
+        ('Runner: Redux',     2026, 2,       true,  ${C} + INTERVAL '5 minutes',  ${C} + INTERVAL '6 minutes'),
+        ('Gone Runner',       2026, 3,       false, ${C} + INTERVAL '5 minutes',  ${C} + INTERVAL '6 minutes'),
+        ('Unrelated Film',    2026, 4,       true,  ${C} + INTERVAL '5 minutes',  ${C} + INTERVAL '6 minutes'),
+        ('Early Bird',        2026, 5,       true,  ${C} - INTERVAL '6 minutes',  ${C} - INTERVAL '5 minutes'),
+        -- sync fallback stored a correct match with no TMDB id: not evidence of a wrong match
+        ('Nameless',          2026, NULL,    true,  ${C} + INTERVAL '5 minutes',  ${C} + INTERVAL '6 minutes'),
+        -- added_at is Node's wall clock (here New York, 5h behind the DB); created_at is the DB's
+        ('Skewed Clock',      2026, 6,       true,  ${C} - INTERVAL '5 hours',    ${C} + INTERVAL '15 minutes'),
+        -- in the library for days; added_at ahead only because Node's clock is east of the DB's
+        ('Old Classic',       2026, 7,       true,  ${C} + INTERVAL '20 minutes', ${C} - INTERVAL '2 days')
     `);
     await pool.query(`
       INSERT INTO ${TEST_SCHEMA}.requests
@@ -86,7 +93,10 @@ describeWithDb('plexMismatchJoinSql (real Postgres)', () => {
         (11, 'Runner',            2026, 1377237, 'movie',   'available', NULL,  ${C}),                          -- flipped by the valve, never confirmed
         (12, 'Runner',            2026, 1377237, 'movie',   'acquiring', false, NULL),                          -- put.io not finished
         (13, 'Early Bird',        2026, 13,      'movie',   'acquiring', false, ${C}),                          -- within the 10-minute slack
-        (14, 'Runner',            NULL, 1377237, 'movie',   'acquiring', false, ${C})                           -- no year on the request
+        (14, 'Runner',            NULL, 1377237, 'movie',   'acquiring', false, ${C}),                          -- no year on the request
+        (15, 'Nameless',          2026, 15,      'movie',   'acquiring', false, ${C}),                          -- Plex row has no TMDB id
+        (16, 'Skewed Clock',      2026, 16,      'movie',   'acquiring', false, ${C}),                          -- app and DB clocks differ
+        (17, 'Old Classic',       2026, 17,      'movie',   'acquiring', false, ${C})                           -- old library item
     `);
   });
 
@@ -107,12 +117,13 @@ describeWithDb('plexMismatchJoinSql (real Postgres)', () => {
     );
     const flagged = Object.fromEntries(rows.map(r => [r.id, toPlexMismatch(r)]));
 
-    expect(rows).toHaveLength(14);
+    expect(rows).toHaveLength(17);
     expect(flagged[1]).toEqual({ title: 'The Runner', year: 2026, tmdbId: 1386315 });
     expect(flagged[8]).toEqual({ title: 'Runner: Redux', year: 2026, tmdbId: 2 });
     expect(flagged[11]).toEqual({ title: 'The Runner', year: 2026, tmdbId: 1386315 });
     expect(flagged[13]).toEqual({ title: 'Early Bird', year: 2026, tmdbId: 5 });
-    for (const id of [2, 3, 4, 5, 6, 7, 9, 10, 12, 14]) {
+    expect(flagged[16]).toEqual({ title: 'Skewed Clock', year: 2026, tmdbId: 6 });
+    for (const id of [2, 3, 4, 5, 6, 7, 9, 10, 12, 14, 15, 17]) {
       expect({ id, match: flagged[id] }).toEqual({ id, match: null });
     }
   });

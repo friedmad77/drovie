@@ -51,13 +51,13 @@ describeWithDb('plexMismatchSweep.runOnce (real Postgres)', () => {
     await pool.query(`
       CREATE TABLE ${TEST_SCHEMA}.plex_movies (
         id SERIAL PRIMARY KEY, title VARCHAR(500) NOT NULL, year INTEGER,
-        tmdb_id INTEGER, is_active BOOLEAN DEFAULT true, added_at TIMESTAMP
+        tmdb_id INTEGER, is_active BOOLEAN DEFAULT true, added_at TIMESTAMP, created_at TIMESTAMP
       )
     `);
     await pool.query(`
-      INSERT INTO ${TEST_SCHEMA}.plex_movies (title, year, tmdb_id, added_at) VALUES
-        ('The Runner', 2026, 1386315, ${C} + INTERVAL '20 minutes'),
-        ('Heist',      2026, 50,      ${C} + INTERVAL '20 minutes')
+      INSERT INTO ${TEST_SCHEMA}.plex_movies (title, year, tmdb_id, added_at, created_at) VALUES
+        ('The Runner', 2026, 1386315, ${C} + INTERVAL '20 minutes', ${C} + INTERVAL '24 minutes'),
+        ('Heist',      2026, 50,      ${C} + INTERVAL '20 minutes', ${C} + INTERVAL '24 minutes')
     `);
   });
 

@@ -10,13 +10,25 @@
  * only after two hours.
  *
  * Rule: a movie request that put.io finished and Plex hasn't confirmed, plus an
- * active `plex_movies` row added since the download finished (10-minute slack
- * for clock skew) with the same normalized title, a year within one, and a
+ * active `plex_movies` row first synced since the download finished (10-minute
+ * slack) with the same normalized title, a year within one, and a KNOWN,
  * DIFFERENT TMDB id. Deliberately strict: a false "wrong match" alarm is worse
  * than falling back to the two-hour `plexMissing` flag. Once the match is fixed
  * in Plex the row's TMDB id equals the request's and the flag clears itself.
  *
- * Both timestamps are naive (legacy schema), so they are compared directly.
+ * Two traps this avoids:
+ * - A NULL `tmdb_id` is not evidence of a wrong match. The sync's fallback
+ *   path stores a correctly matched movie with no id when its detail fetch
+ *   fails, so treating NULL as "different" would alarm on a good download.
+ * - The time gate uses `created_at`, not `added_at`. Both are naive, but
+ *   `added_at` is written from Node (its local wall clock, i.e. the app's TZ),
+ *   while `putio_transfer_completed_at` and `created_at` are written by
+ *   Postgres in the DB session's zone. With the app on TZ=America/New_York and
+ *   the DB on UTC, an `added_at` comparison silently never matched.
+ *
+ * Known limit: two in-flight requests with the same normalized title ("Runner"
+ * and "The Runner") can flag each other once one lands; the data can't tell
+ * them apart.
  */
 
 export interface PlexMismatch {
@@ -45,11 +57,12 @@ export const plexMismatchJoinSql = (alias = 'r', joinAlias = 'pmm'): string => `
         OR (${alias}.status = 'available' AND ${alias}.plex_available IS NOT TRUE)
       )
       AND pm.is_active
-      AND pm.added_at >= ${alias}.putio_transfer_completed_at - INTERVAL '10 minutes'
+      AND pm.created_at >= ${alias}.putio_transfer_completed_at - INTERVAL '10 minutes'
       AND abs(pm.year - ${alias}.year) <= 1
-      AND pm.tmdb_id IS DISTINCT FROM ${alias}.tmdb_id
+      AND pm.tmdb_id IS NOT NULL
+      AND pm.tmdb_id <> ${alias}.tmdb_id
       AND ${normalizedTitleSql('pm.title')} = ${normalizedTitleSql(`${alias}.title`)}
-    ORDER BY pm.added_at DESC
+    ORDER BY pm.created_at DESC
     LIMIT 1
   ) ${joinAlias} ON true`;
 
