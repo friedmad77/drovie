@@ -734,7 +734,8 @@ interface PushPayload {
       | 'media_available'
       | 'torrent_available'
       | 'taste_profile_updated'
-      | 'admin_health';      // a health check broke or recovered; url is the Status page
+      | 'admin_health'       // a health check broke or recovered; url is the Status page
+      | 'admin_plex_mismatch'; // Plex indexed a download as a different movie; url is the movie page
   title: string;
   body: string;
   url?: string;          // Deep link path (e.g. "/plex/personalization/profile")
@@ -780,10 +781,13 @@ type InboxNotificationType =
   | 'admin_new_request'
   | 'admin_torrent_available'
   | 'taste_profile_updated'
-  | 'admin_health';
+  | 'admin_health'
+  | 'admin_plex_mismatch';
 ```
 
 `admin_health` rows (PLX-295) go to every admin when a health check has been a problem for two runs in a row, and again when it has been fine for six runs in a row (see the health section for the flapping rule, PLX-387). `data` carries `{ url, tag, check_id, recovered }`. They are written even when push is disabled globally; the push itself goes to admins with `notify_on_admin_health` on (its own preference since 2026-11-24, default on; it used to follow `notify_on_new_requests`). On iOS a tap opens Server Status.
+
+`admin_plex_mismatch` rows go to every admin, once per request, when Plex has indexed a finished download as a different movie (the same rule as `putioTransfer.plexMismatch` on `GET /api/movie-requests/downloading`). `data` carries `{ url, tag, request_id, media_title, media_type, poster_path, matched_title, matched_year, matched_tmdb_id }`; `url` is the requested movie's page. They are written even when push is disabled globally; the push itself goes to admins with `notify_on_admin_health` on.
 
 Each row's `data` JSON carries `{ url, tag }` plus type-specific fields (`request_id`, `media_title`, etc.). `request_id` and `media_id` are always JSON integers when present; the server normalizes them on write (PLX-346), because the iOS client decodes them as `Int`.
 
