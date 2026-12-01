@@ -1,6 +1,7 @@
 import { promises as fs } from 'fs';
 import path from 'path';
 import { createServiceLogger } from '../../../utils/logger';
+import { stripTrailingSlashes } from '../../../shared/utils/safeText';
 
 const logger = createServiceLogger('BundledJackett');
 
@@ -10,7 +11,7 @@ const logger = createServiceLogger('BundledJackett');
  * read-only into the app so the API key can be picked up without the owner
  * copying it by hand. Both locations can be overridden for other layouts.
  */
-const bundledUrl = () => (process.env.JACKETT_BUNDLED_URL || 'http://jackett:9117').replace(/\/+$/, '');
+const bundledUrl = () => stripTrailingSlashes(process.env.JACKETT_BUNDLED_URL || 'http://jackett:9117');
 const configDir = () => process.env.JACKETT_CONFIG_DIR || '/jackett-config';
 const uiPort = () => {
   const port = parseInt(process.env.JACKETT_UI_PORT ?? '', 10);

@@ -1,4 +1,5 @@
 import { createServiceLogger } from '../../../utils/logger';
+import { stripTrailingSlashes } from '../../../shared/utils/safeText';
 
 const logger = createServiceLogger('ArrClient');
 
@@ -65,7 +66,7 @@ export interface ArrConnection {
  */
 export function normalizeArrUrl(raw: string): string {
   let url = raw.trim();
-  url = url.replace(/\/+$/, '');
+  url = stripTrailingSlashes(url);
   url = url.replace(/\/api(\/v3)?$/i, '');
   return url;
 }

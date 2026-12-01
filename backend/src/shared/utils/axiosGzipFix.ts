@@ -1,4 +1,5 @@
 import axios, { InternalAxiosRequestConfig } from 'axios';
+import { urlHostMatches } from './safeText';
 
 /**
  * Some TMDB CloudFront cache entries (notably anything keyed off
@@ -29,11 +30,13 @@ export function installTmdbAcceptEncodingFix(): void {
  * Exported for unit tests. Mutates and returns the config so the
  * interceptor can chain it directly.
  */
+const TMDB_API_HOST = ['api.themoviedb.org'] as const;
+
 export function applyTmdbAcceptEncodingFix(config: InternalAxiosRequestConfig): InternalAxiosRequestConfig {
   const url = config.url || '';
   const baseURL = config.baseURL || '';
   const isTmdb =
-    url.includes('api.themoviedb.org') || baseURL.includes('api.themoviedb.org');
+    urlHostMatches(url, TMDB_API_HOST) || urlHostMatches(baseURL, TMDB_API_HOST);
   if (!isTmdb) return config;
 
   if (!config.headers) return config;

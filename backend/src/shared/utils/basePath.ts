@@ -1,3 +1,4 @@
+import { stripTrailingSlashes } from './safeText';
 /**
  * App base path for URLs the backend hands to browsers: push notification
  * links and icons, newsletter links, and the `APP_URL` fallback.
@@ -12,7 +13,7 @@ export const LEGACY_BASE_PATH = '/plex';
 
 /** Normalized base without trailing slash: '' at the root, or '/plex'. */
 export function getBasePath(raw: string | undefined = process.env.BASE_PATH): string {
-  const trimmed = (raw ?? '').trim().replace(/\/+$/, '');
+  const trimmed = stripTrailingSlashes((raw ?? '').trim());
   if (!trimmed) return '';
   return trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
 }

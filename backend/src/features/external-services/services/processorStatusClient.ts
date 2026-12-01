@@ -1,5 +1,6 @@
 import { existsSync } from 'fs';
 import { ProcessorFetchResult, PutioStatus } from '../types/processorStatus';
+import { stripTrailingSlashes } from '../../../shared/utils/safeText';
 
 const DEFAULT_PORT = 9494;
 export const DEFAULT_TIMEOUT_MS = 2000;
@@ -43,7 +44,7 @@ export function normalizeStatusdUrl(raw: string | null | undefined): string | nu
   try {
     const url = new URL(value);
     if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
-    return value.replace(/\/+$/, '');
+    return stripTrailingSlashes(value);
   } catch {
     return null;
   }

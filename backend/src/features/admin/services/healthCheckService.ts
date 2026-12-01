@@ -14,6 +14,7 @@ import apnsService, { type ApnsHealth } from '../../external-services/services/a
 import emailService from './emailService';
 import { onHealthChecksStale } from './healthCheckSignals';
 import { detectBundledJackett } from '../../setup/services/bundledJackettService';
+import { stripTrailingSlashes } from '../../../shared/utils/safeText';
 
 const logger = createServiceLogger('HealthChecks');
 
@@ -220,7 +221,7 @@ export async function checkJackett(): Promise<Outcome> {
       : 'Jackett isn\'t set up, so put.io requests find no releases.');
   }
   if (!config.enabled) return problem('Torrent search is turned off, so put.io requests find no releases.');
-  const base = config.url.replace(/\/+$/, '');
+  const base = stripTrailingSlashes(config.url);
   const key = encodeURIComponent(config.apiKey);
   const get = (path: string) => withTimeout(fetch(`${base}${path}`, { redirect: 'manual' }), JACKETT_TIMEOUT_MS);
   let response: Response;
@@ -381,7 +382,7 @@ export function iosPushOutcome(h: ApnsHealth, now: Date = new Date()): Outcome {
     return ok(`iPhone pushes go straight to Apple (${plural(h.devices.total, 'iPhone')} registered).`);
   }
 
-  const host = (h.relay?.url ?? 'the push relay').replace(/^https?:\/\//, '').replace(/\/+$/, '');
+  const host = stripTrailingSlashes((h.relay?.url ?? 'the push relay').replace(/^https?:\/\//, ''));
   const last = h.relay?.lastAttempt;
   if (last && !last.ok) {
     if (last.status === 403 || last.error === 'install_disabled') {

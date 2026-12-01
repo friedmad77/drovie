@@ -4,6 +4,7 @@ import { pool } from '../../../shared/database/db';
 import settingsService from './settingsService';
 import { createServiceLogger } from '../../../utils/logger';
 import { sseManager } from '../../../shared/services/sseManager';
+import { stripTrailingSlashes } from '../../../shared/utils/safeText';
 
 const logger = createServiceLogger('NASStorage');
 
@@ -1111,7 +1112,7 @@ class NASStorageService {
     if (!setting?.value) return [];
     return setting.value
       .split(/[\n,]/)
-      .map(p => p.trim().replace(/\/+$/, ''))
+      .map(p => stripTrailingSlashes(p.trim()))
       .filter(p => p.length > 0);
   }
 

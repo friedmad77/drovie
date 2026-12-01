@@ -10,6 +10,7 @@ import {
   isTraktRateLimitError,
   describeTraktError,
 } from '../../../shared/trakt/traktClient';
+import { stripTrailingSlashes } from '../../../shared/utils/safeText';
 
 const logger = createServiceLogger('Trakt');
 
@@ -1094,7 +1095,7 @@ class TraktService {
   static parseTraktUrl(url: string): { username: string; slug: string } | null {
     try {
       // Remove any trailing slashes and normalize the URL
-      const normalizedUrl = url.trim().replace(/\/+$/, '');
+      const normalizedUrl = stripTrailingSlashes(url.trim());
       
       // Support various Trakt URL formats:
       // https://trakt.tv/users/username/lists/list-name

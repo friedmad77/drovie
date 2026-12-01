@@ -46,7 +46,8 @@ router.get('/search', async (req, res) => {
     sort_order = 'desc'
   } = req.query;
 
-  if (!query) {
+  // `?query=a&query=b` arrives as an array; only a single string is a search.
+  if (typeof query !== 'string' || !query) {
     return res.status(400).json({ error: 'Search query is required' });
   }
 
@@ -346,7 +347,8 @@ router.get('/search/fast', async (req, res) => {
     region
   } = req.query;
 
-  if (!query) {
+  // `?query=a&query=b` arrives as an array; only a single string is a search.
+  if (typeof query !== 'string' || !query) {
     return res.status(400).json({ error: 'Search query is required' });
   }
 
@@ -494,7 +496,8 @@ router.get('/search/fast', async (req, res) => {
 router.get('/search/person', async (req, res) => {
   const { query, page } = req.query;
 
-  if (!query) {
+  // `?query=a&query=b` arrives as an array; only a single string is a search.
+  if (typeof query !== 'string' || !query) {
     return res.status(400).json({ error: 'Search query is required' });
   }
 
@@ -635,7 +638,8 @@ router.get('/person/popular', requireAuthToBypassPopularPeopleCache, async (req,
 router.get('/search/company', async (req, res) => {
   const { query, page } = req.query;
 
-  if (!query) {
+  // `?query=a&query=b` arrives as an array; only a single string is a search.
+  if (typeof query !== 'string' || !query) {
     return res.status(400).json({ error: 'Search query is required' });
   }
 

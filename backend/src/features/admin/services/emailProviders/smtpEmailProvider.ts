@@ -40,7 +40,7 @@ class SmtpEmailProvider implements EmailProvider {
     }
 
     // Gmail SMTP requires special handling for port 587
-    const isGmail = config.smtpHost?.toLowerCase().includes('smtp.gmail.com');
+    const isGmail = config.smtpHost?.trim().toLowerCase() === 'smtp.gmail.com';
     const port = config.smtpPort;
 
     this.transporter = nodemailer.createTransport({

@@ -863,7 +863,8 @@ router.patch('/:id', authenticateToken, requireAdmin, async (req: AuthenticatedR
       // Calculate next_sync_at based on the interval
       if (sync_interval_hours !== null) {
         // Schedule next sync from now + interval
-        updates.push(`next_sync_at = NOW() + INTERVAL '${sync_interval_hours} hours'`);
+        updates.push(`next_sync_at = NOW() + make_interval(hours => $${valueIndex++})`);
+        values.push(sync_interval_hours);
       } else {
         // Disable auto-sync by setting next_sync_at to null
         updates.push(`next_sync_at = NULL`);

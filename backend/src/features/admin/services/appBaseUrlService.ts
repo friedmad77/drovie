@@ -1,6 +1,7 @@
 import { pool } from '../../../shared/database/db';
 import { defaultAppUrl } from '../../../shared/utils/basePath';
 import { createServiceLogger } from '../../../utils/logger';
+import { stripTrailingSlashes } from '../../../shared/utils/safeText';
 
 const logger = createServiceLogger('AppBaseUrl');
 
@@ -22,7 +23,7 @@ let inFlight: Promise<string> | null = null;
 export function resolveAppBaseUrl(settingValue: string | null | undefined): string {
   const fromSetting = (settingValue ?? '').trim();
   const raw = fromSetting || (process.env.APP_URL ?? '').trim() || defaultAppUrl();
-  return raw.replace(/\/+$/, '');
+  return stripTrailingSlashes(raw);
 }
 
 async function load(): Promise<string> {

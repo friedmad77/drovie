@@ -453,9 +453,12 @@ router.get('/proxy-image', async (req, res) => {
       },
       // Disable automatic decompression - let us handle the raw stream
       decompress: false,
-      httpsAgent: new https.Agent({
-        rejectUnauthorized: false // Allow self-signed certificates
-      }),
+      // Only the operator's own Plex server may present a self-signed
+      // certificate. Fanart.tv and TMDB are public CDNs with real certificates,
+      // so they keep Node's default validation.
+      httpsAgent: matchedSource === 'Plex'
+        ? new https.Agent({ rejectUnauthorized: false })
+        : undefined,
       httpAgent: new http.Agent({
         timeout: 10000
       })
