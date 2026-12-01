@@ -73,10 +73,10 @@
     "vitest": "^4.1.12"
   },
   "overrides": {
-    "glob": ">=14.0.2",
+    "glob": ">=14.0.6 <15",
     "js-yaml": ">=4.3.0 <5",
     "lodash": "4.18.1",
-    "minimatch": ">=11.0.1",
+    "minimatch": ">=11.0.10",
     "rollup": ">=4.59.0",
     "immutable": ">=5.1.8",
     "flatted": ">=3.4.0",
