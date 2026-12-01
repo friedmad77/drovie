@@ -11,8 +11,11 @@
  * `joinUrl` is slash-agnostic in both directions — it tolerates a base with or
  * without a trailing slash and segments with or without leading slashes.
  */
+
+import { stripTrailingSlashes } from '../../../shared/utils/safeText';
+
 export function joinUrl(base: string, ...segments: Array<string | number | undefined | null>): string {
-  const trimmedBase = String(base ?? '').replace(/\/+$/, '');
+  const trimmedBase = stripTrailingSlashes(String(base ?? ''));
 
   const path = segments
     .filter((segment) => segment !== undefined && segment !== null && segment !== '')

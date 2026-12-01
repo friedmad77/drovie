@@ -52,7 +52,9 @@ export const TrailerModal: React.FC<TrailerModalProps> = ({
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
-        console.error(`Failed to fetch trailers for ${contentType} ${contentId}:`, {
+        // Constant format string: contentId comes from the URL, and a `%` in it
+        // would otherwise be read as a console format specifier.
+        console.error('Failed to fetch trailers for %s %s:', contentType, contentId, {
           status: response.status,
           statusText: response.statusText,
           error: errorData

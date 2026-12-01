@@ -9,6 +9,7 @@ import { createServiceLogger } from '../../../utils/logger';
 import { getActiveProvider, clearAllProviderCaches } from '../../admin/services/emailProviders';
 import { getOwnerPlexId, isSetupCompleted, SETUP_COMPLETED_KEY } from './ownerService';
 import { detectBundledJackett, readBundledApiKey } from './bundledJackettService';
+import { isPlausibleEmail, stripTrailingSlashes } from '../../../shared/utils/safeText';
 
 const logger = createServiceLogger('Setup');
 
@@ -60,7 +61,6 @@ export interface EmailSetupInput {
   resendFromName?: unknown;
 }
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export interface PlexServerConnection {
   uri: string;
@@ -188,7 +188,7 @@ async function fetchOwnedServers(ownerToken: string): Promise<Array<PlexServerOp
       accessToken: r.accessToken!,
       connections: (r.connections ?? [])
         .filter((c): c is { uri: string; local?: boolean; relay?: boolean } => typeof c.uri === 'string' && c.uri.length > 0)
-        .map(c => ({ uri: c.uri.replace(/\/+$/, ''), local: !!c.local, relay: !!c.relay }))
+        .map(c => ({ uri: stripTrailingSlashes(c.uri), local: !!c.local, relay: !!c.relay }))
         // Local first, relay last: the order the owner most likely wants.
         .sort((a, b) => Number(b.local) - Number(a.local) || Number(a.relay) - Number(b.relay)),
     }));
@@ -235,7 +235,7 @@ class SetupService {
     if (!server) {
       throw new SetupError('That server is not on your Plex account.', 404);
     }
-    const wanted = uri.replace(/\/+$/, '');
+    const wanted = stripTrailingSlashes(uri);
     if (!server.connections.some(c => c.uri === wanted)) {
       throw new SetupError('That address is not one plex.tv lists for this server.');
     }
@@ -293,7 +293,7 @@ class SetupService {
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       throw new SetupError('The address must start with http:// or https://.');
     }
-    const value = `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, '');
+    const value = stripTrailingSlashes(`${parsed.origin}${parsed.pathname}`);
     await upsertSetting('email_app_url', value, 'Application URL for links in emails', 'email_config', false);
     return value;
   }
@@ -349,7 +349,7 @@ class SetupService {
       try {
         const parsed = new URL(rawJackett);
         if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('protocol');
-        jackettUrl = `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, '');
+        jackettUrl = stripTrailingSlashes(`${parsed.origin}${parsed.pathname}`);
       } catch {
         throw new SetupError('Enter the Jackett address in full, like http://jackett:9117.');
       }
@@ -486,7 +486,7 @@ class SetupService {
         throw new SetupError('smtpSecure must be true or false.');
       }
       const fromAddress = filled(input.fromAddress);
-      if (!fromAddress || !EMAIL_PATTERN.test(fromAddress)) {
+      if (!fromAddress || !isPlausibleEmail(fromAddress)) {
         throw new SetupError('Enter the address email is sent from, like requests@example.com.');
       }
       const secure = typeof input.smtpSecure === 'boolean' ? input.smtpSecure : port === 465;
@@ -507,7 +507,7 @@ class SetupService {
         throw new SetupError('Enter your Resend API key.');
       }
       const fromEmail = filled(input.resendFromEmail);
-      if (!fromEmail || !EMAIL_PATTERN.test(fromEmail)) {
+      if (!fromEmail || !isPlausibleEmail(fromEmail)) {
         throw new SetupError('Enter the address email is sent from. Its domain must be verified in Resend.');
       }
       writes.push(['resend_from_email', fromEmail, 'From email address for Resend (must be from verified domain)', false]);

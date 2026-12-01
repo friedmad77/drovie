@@ -5,6 +5,7 @@ import configHelper from '../../../shared/utils/configHelper';
 import { markHealthChecksStale } from '../../admin/services/healthCheckSignals';
 import { createServiceLogger } from '../../../utils/logger';
 import { SetupError } from './setupService';
+import { stripTrailingSlashes } from '../../../shared/utils/safeText';
 
 const logger = createServiceLogger('StorageSetup');
 
@@ -75,7 +76,7 @@ export function normalizeContainerPath(raw: unknown): string | null {
   if (typeof raw !== 'string' || !raw.trim()) return null;
   const trimmed = raw.trim();
   if (!trimmed.startsWith('/')) return null;
-  const resolved = path.posix.normalize(trimmed).replace(/\/+$/, '');
+  const resolved = stripTrailingSlashes(path.posix.normalize(trimmed));
   return resolved || '/';
 }
 

@@ -2,6 +2,7 @@ import configHelper from '../../../shared/utils/configHelper';
 import plexSearchService from './plexSearchService';
 import { createServiceLogger } from '../../../utils/logger';
 import { plexFetch } from './plexHttpClient';
+import { randomBytes } from 'crypto';
 
 // Plex API response interface (local to this service)
 interface PlexApiResponse {
@@ -64,7 +65,7 @@ class PlexStreamingService {
 
     try {
       // Generate a unique session ID
-      const sessionId = `plex-request-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+      const sessionId = `plex-request-${Date.now()}-${randomBytes(4).toString('hex')}`;
 
       // Get media details including streams
       const mediaInfo = await this.getMediaInfo(ratingKey);

@@ -22,6 +22,7 @@ import { posterUrl as tmdbPosterUrl } from '../../../shared/tmdb/imageUrls';
 import rottenTomatoesService from '../../movies/services/rottenTomatoesService';
 import { getServerName } from './serverNameService';
 import { defaultAppUrl } from '../../../shared/utils/basePath';
+import { PROXIED_IMAGE_HOSTS, stripTrailingSlashes, urlHostMatches } from '../../../shared/utils/safeText';
 
 const logger = createServiceLogger('Newsletter');
 
@@ -356,9 +357,7 @@ function getProxiedImageUrl(imageUrl: string | null | undefined, baseUrl: string
   if (!imageUrl) return null;
 
   const needsProxy =
-    imageUrl.includes('fanart.tv') ||
-    imageUrl.includes('image.tmdb.org') ||
-    imageUrl.includes('themoviedb.org');
+    urlHostMatches(imageUrl, PROXIED_IMAGE_HOSTS);
 
   if (!needsProxy) {
     return imageUrl;
@@ -412,7 +411,7 @@ class NewsletterService {
     // Get the base URL for image proxying (used in email templates)
     const appUrlSetting = await settingsService.getSetting('email_app_url');
     const rawBaseUrl = appUrlSetting?.value || process.env.APP_URL || defaultAppUrl();
-    const baseUrl = rawBaseUrl.replace(/\/+$/, ''); // Remove trailing slashes
+    const baseUrl = stripTrailingSlashes(rawBaseUrl); // Remove trailing slashes
 
     logger.info(`Newsletter settings: lookbackDays=${lookbackDays}, maxMovies=${maxMovies}, maxTVShows=${maxTVShows}, maxHighlights=${maxHighlights}, baseUrl=${baseUrl}`);
 
@@ -1053,7 +1052,7 @@ class NewsletterService {
       // Get app URL for links (without trailing slash for consistent URL construction)
       const appUrlSetting = await settingsService.getSetting('email_app_url');
       const rawAppUrl = appUrlSetting?.value || process.env.APP_URL || defaultAppUrl();
-      const appUrl = rawAppUrl.replace(/\/+$/, ''); // Remove trailing slashes
+      const appUrl = stripTrailingSlashes(rawAppUrl); // Remove trailing slashes
 
       // Send to each recipient
       let successCount = 0;

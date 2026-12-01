@@ -11,6 +11,7 @@
 
 import { pool } from '../../../shared/database/db';
 import { createServiceLogger } from '../../../utils/logger';
+import { stripTrailingSlashes } from '../../../shared/utils/safeText';
 
 const logger = createServiceLogger('APNsRelay');
 
@@ -49,7 +50,7 @@ interface Credentials {
 }
 
 export function relayUrl(env: NodeJS.ProcessEnv = process.env): string {
-  return (env.APNS_RELAY_URL?.trim() || DEFAULT_RELAY_URL).replace(/\/+$/, '');
+  return stripTrailingSlashes(env.APNS_RELAY_URL?.trim() || DEFAULT_RELAY_URL);
 }
 
 async function readSetting(key: string): Promise<string | null> {

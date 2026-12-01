@@ -571,7 +571,9 @@ class BulkSearchService {
       throw new Error('Operation not found');
     }
 
-    if (!operation.tv_groupings || !operation.tv_groupings[groupingKey]) {
+    // Own keys only: `__proto__` or `constructor` must never resolve to a
+    // prototype that the assignment below would then mutate.
+    if (!operation.tv_groupings || !Object.prototype.hasOwnProperty.call(operation.tv_groupings, groupingKey)) {
       throw new Error('Grouping not found');
     }
 
@@ -612,7 +614,9 @@ class BulkSearchService {
       throw new Error('Operation not found');
     }
 
-    if (!operation.tv_groupings || !operation.tv_groupings[groupingKey]) {
+    // Own keys only: `__proto__` or `constructor` must never resolve to a
+    // prototype that the assignment below would then mutate.
+    if (!operation.tv_groupings || !Object.prototype.hasOwnProperty.call(operation.tv_groupings, groupingKey)) {
       throw new Error('Grouping not found');
     }
 

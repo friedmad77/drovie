@@ -4,6 +4,7 @@ import settingsService from '../../admin/services/settingsService';
 import torrentFilteringService from '../../torrents/services/torrentFilteringService';
 import torrentScoringService from '../../torrents/services/torrentScoringService';
 import { createServiceLogger } from '../../../utils/logger';
+import { isUnderBaseUrl } from '../../../shared/utils/safeText';
 
 const logger = createServiceLogger('Torrents');
 const router = Router();
@@ -458,8 +459,10 @@ router.get('/download', authenticateToken, async (req, res) => {
       return res.status(503).json({ error: 'Jackett not properly configured' });
     }
 
-    // Ensure the URL is from our configured Jackett instance for security
-    if (!url.startsWith(jackettConfig.url)) {
+    // Ensure the URL is from our configured Jackett instance for security.
+    // Compare parsed origins: a bare `startsWith` lets
+    // `http://jackett:9117.evil.test/` through for a base of `http://jackett:9117`.
+    if (!isUnderBaseUrl(url, jackettConfig.url)) {
       return res.status(400).json({ error: 'Invalid download URL' });
     }
 

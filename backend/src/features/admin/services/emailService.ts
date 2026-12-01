@@ -14,6 +14,7 @@ import { getAppBaseUrlSync } from './appBaseUrlService';
 import { isNotificationEventEnabled, EMAIL_PREFERENCE_EVENT } from './notificationEventSettings';
 import type { RequestAckEmailProps, MediaAvailableEmailProps, AdminRequestEmailProps, RequestRejectedEmailProps, TorrentAvailableAdminEmailProps } from '../emails';
 import { defaultAppUrl } from '../../../shared/utils/basePath';
+import { PROXIED_IMAGE_HOSTS, stripTrailingSlashes, urlHostMatches } from '../../../shared/utils/safeText';
 
 // SECURITY (F-8): escape user-controlled text before interpolating into email HTML.
 // Notification emails include request title/overview supplied by users, which would
@@ -189,9 +190,7 @@ class EmailService {
 
     // Check if the URL is from a source that needs proxying
     const needsProxy =
-      imageUrl.includes('fanart.tv') ||
-      imageUrl.includes('image.tmdb.org') ||
-      imageUrl.includes('themoviedb.org');
+      urlHostMatches(imageUrl, PROXIED_IMAGE_HOSTS);
 
     if (!needsProxy) {
       // Return as-is for Plex URLs or other sources
@@ -288,7 +287,7 @@ class EmailService {
     const config = await settingsService.getEmailConfig();
     
     // Gmail SMTP requires special handling for port 587
-    const isGmail = config.smtpHost?.toLowerCase().includes('smtp.gmail.com');
+    const isGmail = config.smtpHost?.trim().toLowerCase() === 'smtp.gmail.com';
     const port = config.smtpPort;
     
     this.transporter = nodemailer.createTransport({
@@ -2397,7 +2396,7 @@ ${getServerNameSync()}
       // Get app URL for React Email templates
       const appUrlSetting = await settingsService.getSetting('email_app_url');
       const rawAppUrl = appUrlSetting?.value || process.env.APP_URL || defaultAppUrl();
-      const appUrl = rawAppUrl.replace(/\/+$/, ''); // Remove trailing slashes
+      const appUrl = stripTrailingSlashes(rawAppUrl); // Remove trailing slashes
 
       // Check if we should use React Email (Resend provider)
       let result: EmailSendResult;
@@ -2547,7 +2546,7 @@ ${getServerNameSync()}
       // Get app URL for React Email templates
       const appUrlSetting = await settingsService.getSetting('email_app_url');
       const rawAppUrl = appUrlSetting?.value || process.env.APP_URL || defaultAppUrl();
-      const appUrl = rawAppUrl.replace(/\/+$/, ''); // Remove trailing slashes
+      const appUrl = stripTrailingSlashes(rawAppUrl); // Remove trailing slashes
 
       // Check if we should use React Email (Resend provider)
       let result: EmailSendResult;
@@ -2674,7 +2673,7 @@ ${getServerNameSync()}
       // Get app URL for React Email templates
       const appUrlSetting = await settingsService.getSetting('email_app_url');
       const rawAppUrl = appUrlSetting?.value || process.env.APP_URL || defaultAppUrl();
-      const appUrl = rawAppUrl.replace(/\/+$/, ''); // Remove trailing slashes
+      const appUrl = stripTrailingSlashes(rawAppUrl); // Remove trailing slashes
 
       // Check if we should use React Email (Resend provider)
       let result: EmailSendResult;
@@ -2836,7 +2835,7 @@ ${getServerNameSync()}
       // Get app URL for React Email templates
       const appUrlSetting = await settingsService.getSetting('email_app_url');
       const rawAppUrl = appUrlSetting?.value || process.env.APP_URL || defaultAppUrl();
-      const appUrl = rawAppUrl.replace(/\/+$/, ''); // Remove trailing slashes
+      const appUrl = stripTrailingSlashes(rawAppUrl); // Remove trailing slashes
 
       // Check if we should use React Email (Resend provider)
       let result: EmailSendResult;
@@ -3334,7 +3333,7 @@ ${getServerNameSync()}
 
       const appUrlSetting = await settingsService.getSetting('email_app_url');
       const rawAppUrl = appUrlSetting?.value || process.env.APP_URL || defaultAppUrl();
-      const appUrl = rawAppUrl.replace(/\/+$/, ''); // Remove trailing slashes
+      const appUrl = stripTrailingSlashes(rawAppUrl); // Remove trailing slashes
 
       // Sample movie data for testing all email templates
       const sampleMovieData = {
@@ -3898,7 +3897,7 @@ ${getServerNameSync()}
         // Use React Email with Resend
         const appUrlSetting = await settingsService.getSetting('email_app_url');
         const rawAppUrl = appUrlSetting?.value || process.env.APP_URL || defaultAppUrl();
-        const appUrl = rawAppUrl.replace(/\/+$/, ''); // Remove trailing slashes
+        const appUrl = stripTrailingSlashes(rawAppUrl); // Remove trailing slashes
         const subject = `❌ Your request for "${title}" could not be fulfilled`;
         const props = this.convertToRequestRejectedProps(data, appUrl);
         result = await resendEmailProvider.sendRequestRejectedEmail(

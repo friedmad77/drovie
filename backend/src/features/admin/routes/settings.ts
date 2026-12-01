@@ -19,6 +19,7 @@ import forYouAggregator from '../../personalization/services/forYouAggregator';
 import { backdropUrl } from '../../../shared/tmdb/imageUrls';
 import { defaultAppUrl } from '../../../shared/utils/basePath';
 import { getPlexSyncService } from '../../plex/services/plexSyncService';
+import { isPlausibleEmail, stripTrailingSlashes } from '../../../shared/utils/safeText';
 
 /** Keys the running Plex sync timer is armed from; saving one re-applies them. */
 const PLEX_SYNC_TIMER_KEYS = new Set(['plex_sync_enabled', 'plex_sync_interval_minutes']);
@@ -779,8 +780,7 @@ router.post('/email/test', authenticateToken, requireAdmin, async (req: Authenti
     }
     
     // Validate email format
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(toEmail)) {
+    if (!isPlausibleEmail(toEmail)) {
       return res.status(400).json({ error: 'Invalid email address format' });
     }
     
@@ -881,8 +881,7 @@ router.post('/resend/test', authenticateToken, requireAdmin, async (req: Authent
     }
 
     // Validate email format
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(toEmail)) {
+    if (!isPlausibleEmail(toEmail)) {
       return res.status(400).json({ error: 'Invalid email address format' });
     }
 
@@ -919,7 +918,7 @@ router.post('/resend/test', authenticateToken, requireAdmin, async (req: Authent
     // Get email app URL from settings (for publicly accessible email images)
     const appUrlSetting = await settingsService.getSetting('email_app_url');
     const rawAppUrl = appUrlSetting?.value || process.env.APP_URL || defaultAppUrl();
-    const appUrl = rawAppUrl.replace(/\/+$/, ''); // Remove trailing slashes
+    const appUrl = stripTrailingSlashes(rawAppUrl); // Remove trailing slashes
 
     // Production URL for image proxying (email clients need publicly accessible URLs)
     const productionBaseUrl = appUrl;
@@ -1376,8 +1375,7 @@ router.post('/smtp/test', authenticateToken, requireAdmin, async (req: Authentic
     }
 
     // Validate email format
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(toEmail)) {
+    if (!isPlausibleEmail(toEmail)) {
       return res.status(400).json({ error: 'Invalid email address format' });
     }
 
