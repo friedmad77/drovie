@@ -564,6 +564,18 @@ router.post('/delete-media', authenticateToken, requireAdmin, async (req: Authen
 
     // Process deletions
     for (const item of items) {
+      // A Plex rating key is a number. Anything else would be spliced into the
+      // path of an authenticated DELETE to the Plex server (`../` and friends).
+      if (typeof item?.plexRatingKey !== 'string' && typeof item?.plexRatingKey !== 'number'
+        || !/^\d{1,12}$/.test(String(item.plexRatingKey))) {
+        results.push({
+          plexRatingKey: String(item?.plexRatingKey ?? ''),
+          title: String(item?.title ?? ''),
+          success: false,
+          error: 'Invalid Plex rating key',
+        });
+        continue;
+      }
       try {
         const deleteUrl = `${baseUrl}/library/metadata/${item.plexRatingKey}?X-Plex-Token=${token}`;
         const response = await fetch(deleteUrl, {
