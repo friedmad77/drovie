@@ -203,14 +203,14 @@ export function NotificationTemplates({ settings, onSettingChange, emailProvider
                     label="Title"
                     value={settings.push_template_torrent_available_title || ''}
                     onChange={(e) => onSettingChange('push_template_torrent_available_title', e.target.value)}
-                    placeholder="{mediaEmoji} Admin: Torrents Available"
+                    placeholder="{mediaEmoji} Admin: Sources found"
                     disabled={!isPushEnabled}
                   />
                   <Input
                     label="Body"
                     value={settings.push_template_torrent_available_body || ''}
                     onChange={(e) => onSettingChange('push_template_torrent_available_body', e.target.value)}
-                    placeholder="{torrentCount} torrent(s) found for &quot;{mediaTitle}&quot;{mediaYear} (requested by {requesterName}){mediaDetails}"
+                    placeholder="{torrentCount} release(s) found for &quot;{mediaTitle}&quot;{mediaYear} (requested by {requesterName}){mediaDetails}"
                     disabled={!isPushEnabled}
                   />
                   <Input
